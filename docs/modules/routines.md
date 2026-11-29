@@ -108,6 +108,7 @@ Only one instance of Alma runs; opening it again shows the existing window. More
 | Dialog refresh | every 30 s |
 | Routine conversation title | `Rutina · <name> · dd/mm hh:mm` |
 | Completion/failure notices | only when the window is not focused; reminders always show, even focused |
+| With initiatives on (spec 035) | A finished task routine also becomes an initiative: a line in the day's conversation with its why line and feedback buttons (and Telegram or the phone as the policy chooses); the desktop notice above stays as it is and is not doubled |
 
 Schedule text reads like `lun, mar, mié, jue, vie a las 10:00` or «todos los días a las HH:MM», `cada 3 h` or `cada 90 min`, and `una vez, el <short date>`. All times use the computer's local time zone and clock; if the computer sleeps or Alma is closed nothing fires and the missed-run rules above apply on return. Summary of numbers: [limits reference](../references/limits.md).
 

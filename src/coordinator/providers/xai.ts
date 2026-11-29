@@ -204,7 +204,8 @@ export class XaiProvider implements Provider {
         model,
         messages: toOpenAiMessages(request.system, request.messages, this.id === 'deepseek' ? 'deepseek' : undefined),
         // DeepSeek maps every effort level (low…max) onto its own; xAI's chat models don't take one.
-        ...(this.id === 'deepseek' ? { reasoning_effort: request.effort } : {}),
+        // Meta's Muse Spark always reasons and bills it as output inside the limit: without a level a small limit ends with no answer. Its levels stop at xhigh.
+        ...(this.id === 'deepseek' ? { reasoning_effort: request.effort } : this.id === 'meta' ? { reasoning_effort: request.effort === 'max' ? 'xhigh' : request.effort } : {}),
         // DeepSeek documents max_tokens (its reasoning included); the rest take OpenAI's max_completion_tokens.
         ...(request.maxOutputTokens ? (this.id === 'deepseek' ? { max_tokens: request.maxOutputTokens } : { max_completion_tokens: request.maxOutputTokens }) : {}),
         ...(request.tools.length

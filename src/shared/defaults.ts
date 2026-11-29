@@ -1,5 +1,7 @@
 import { DREAM_CAP } from './dream/settings'
+import { defaultSearchSettings } from './search/settings'
 import { defaultTexts } from './i18n/defaultTexts'
+import { defaultInitiativeSettings } from './initiative/settings'
 import { defaultRemote } from './remote/settings'
 import type { Language } from './i18n/language'
 import type { AgentProfile, ProviderId, Settings, Thread } from './types'
@@ -110,7 +112,10 @@ export function defaultSettings(language: Language = 'es'): Settings {
       openai: { apiKey: '' },
       telegram: { apiKey: '' },
       elevenlabs: { apiKey: '' },
-      email: { apiKey: '' }
+      email: { apiKey: '' },
+      tavily: { apiKey: '' },
+      exa: { apiKey: '' },
+      brave: { apiKey: '' }
     },
     defaultAgentId: 'general',
     agents: defaultAgents(language),
@@ -125,7 +130,10 @@ export function defaultSettings(language: Language = 'es'): Settings {
     background: { runInTray: true, launchAtLogin: false },
     privacy: { threadRetentionDays: 0 },
     attachments: { noticeAcknowledged: [] },
+    chat: { showToolActivity: true },
     dream: { enabled: false, capUsd: DREAM_CAP.default },
+    search: defaultSearchSettings(),
+    initiatives: defaultInitiativeSettings(),
     vaults: [],
     activeVault: '',
     telegram: { enabled: true, allowedUsers: [], agentId: 'general', chatId: null, threadId: null },

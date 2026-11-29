@@ -26,7 +26,7 @@ describe('AC-3.7 web', () => {
       const body = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as URLSearchParams
       expect(body.get('kl')).toBe(ddgRegion(language))
       await fetchUrlTool.run({ url: 'https://example.com/a' }, ctxIn(language))
-      const headers = (fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].headers as Record<string, string>
+      const headers = (fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit])[1].headers as Record<string, string>
       expect(headers['Accept-Language']).toBe(acceptLanguage(language))
     }
   })

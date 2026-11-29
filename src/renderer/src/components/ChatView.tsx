@@ -6,6 +6,7 @@ import { addToMessage, fileAttachment, intakeMessages, pickSources, sourcesFromF
 import type { MessageAttachment } from '../../../shared/attach/compose'
 import type { IntakeSource } from '../../../shared/attach/intake'
 import { createSerial } from '../../../shared/attach/serial'
+import { shouldSendTyping } from '../../../shared/initiative/policy'
 import { canAttachTo, canSendMessage, unacknowledgedReaders } from '../../../shared/attach/display'
 import { useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
@@ -55,6 +56,8 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
   const [ask, setAsk] = useState<{ kind: 'secret'; name: string; answer(ok: boolean): void } | { kind: 'notice'; providers: ProviderId[]; answer(ok: boolean): void } | null>(null)
   const [editingTitle, setEditingTitle] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
+  /** When the composer last told the coordinator it is being typed in (spec 035 Q10): no text, at most every 15 s. */
+  const typingSentAt = useRef<number | undefined>(undefined)
   const stickToBottom = useRef(true)
   const agent = settings.agents.find((a) => a.id === thread.agentId)
   const modes = approvalModes(t)
@@ -212,6 +215,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
           drafts={drafts}
           approvals={approvals}
           running={running}
+          showToolActivity={settings.chat.showToolActivity}
         />
         {error && (
           <div className="error-banner">
@@ -269,7 +273,13 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
                   : t('chat.placeholder.default')
           }
           rows={compact ? 2 : 3}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value)
+            if (shouldSendTyping(typingSentAt.current, Date.now())) {
+              typingSentAt.current = Date.now()
+              void request({ method: 'initiative.typing' }).catch(() => {})
+            }
+          }}
           onPaste={(e) => {
             // Pictures and files copied in Explorer arrive as files; plain text pastes as usual.
             const pasted = [...e.clipboardData.files]

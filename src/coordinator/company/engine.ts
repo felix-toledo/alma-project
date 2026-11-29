@@ -143,7 +143,12 @@ export class CompanyEngine {
   }
 
   recordUsage(company: Company, memberId: string, provider: ProviderId, usage: Usage): void {
-    const spend = this.deps.store.addSpend(company.id, memberId, costOf(provider, usage))
+    this.recordSpendUsd(company, memberId, costOf(provider, usage))
+  }
+
+  /** A flat amount against the budget with the same warnings as tokens: what paid web search costs (spec 044 Q9). */
+  recordSpendUsd(company: Company, memberId: string, usd: number): void {
+    const spend = this.deps.store.addSpend(company.id, memberId, usd)
     const data = this.deps.store.data(company.id)
     const warn = (key: string, used: number, cap: number, who: string): void => {
       if (cap <= 0) return

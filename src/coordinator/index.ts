@@ -49,11 +49,28 @@ import { type RemoteTransport, TransportStartError } from './channels/remote/tra
 import { listImageModels } from './images'
 import { houseThreadTitle, routineThreadTitle } from './generated'
 import { houseRulePrompt } from './prompts/house'
-import { approvalNotice, reminderNotice, routineNotice, ruleFailedNotice } from './notices'
+import { approvalNotice, reminderNotice, routineNotice, ruleFailedNotice, searchKeyNotice } from './notices'
+import { testSearchKey } from './tools/search/probe'
+import { SearchSpendStore } from './tools/search/spend'
+import { SearchState } from './tools/search/state'
+import type { SearchHost } from './tools/search/types'
 import { erasePersonalFiles, exportPersonalData } from './privacy'
 import { PresenceService } from './presence'
 import { presenceThreshold } from '../shared/presence'
 import { DreamService } from './dream/service'
+import { ECONOMY_MODELS, pickDreamModel } from '../shared/dream/model'
+import { todaysAgenda } from '../shared/initiative/greeting'
+import { FollowupService } from './followup/service'
+import { FollowupStore } from './followup/store'
+import { productionReaders } from './followup/readers'
+import { followupResult } from './followup/tell'
+import { desktopChannel, phoneChannel, telegramChannel } from './initiative/channels'
+import { heartbeatPass } from './initiative/heartbeat'
+import { gatherSnapshot } from './initiative/snapshot'
+import { UnattendedApprovals } from './initiative/approvals'
+import { InitiativeService } from './initiative/service'
+import { InitiativeSources, MailSource } from './initiative/sources'
+import { InitiativeStore } from './initiative/store'
 import { hasKey } from '../shared/attach/readers'
 import { TelegramChannel } from './channels/telegram'
 import { WhatsAppChannel } from './channels/whatsapp'
@@ -61,7 +78,7 @@ import { CompanyEngine } from './company/engine'
 import { CompanyStore } from './company/store'
 import { HomeService } from './home'
 import { look } from './vision'
-import { testEmail } from './tools/email'
+import { emailConfigured, mailHeadersSince, testEmail } from './tools/email'
 import { folderHasFiles, initVault } from './vault-fs'
 import { VoiceAssistant } from './voice/assistant'
 import { conversationEnded } from './voice/speech'
@@ -86,6 +103,16 @@ let routines: RoutineRunner
 let presence: PresenceService | undefined
 /** The nightly dream and the morning greeting (spec 033), built at `init`. */
 let dream: DreamService | undefined
+/** Alma's initiatives (spec 035): the engine and the event sources that feed it, built at `init`. */
+let initiatives: InitiativeService | undefined
+let initiativeSources: InitiativeSources | undefined
+let initiativeStore: InitiativeStore | undefined
+/** Approvals of runs nobody started in that conversation: sent to Telegram and denied after 24 hours (spec 035 group 5). */
+let unattendedApprovals: UnattendedApprovals | undefined
+/** What Alma follows up on (spec 035 group 8): its own store and tick, reading only. */
+let followups: FollowupService | undefined
+/** Conversations with a run the person started themselves: what "busy" means for the desktop (spec 035 Q10). */
+const personRuns = new Set<string>()
 let dataDir = ''
 let embedder: WorkerEmbedder | null = null
 let knowledge: KnowledgeBase | null = null
@@ -248,6 +275,8 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
 
   const controller = new AbortController()
   runs.set(threadId, controller)
+  const ownRun = !options.unattended && !company && !thread.companyId
+  if (ownRun) personRuns.add(threadId)
   broadcast({ type: 'run.started', threadId })
 
   const done = runAgent(profile, thread.messages, {
@@ -274,6 +303,9 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     unattended: options.unattended,
     inboxDir: inboxDir(),
     attachments,
+    search: searchHost,
+    // Offered to attended runs only; `offersFollowups` decides (spec 035 plan §12 O-7).
+    followups: followups ?? null,
     sendTelegramPhoto: (jpeg, caption) => telegram.notifyPhoto(jpeg, caption),
     onUsage: company ? (usage, provider) => companies.recordUsage(company, profile.id, provider, usage) : undefined
   })
@@ -286,14 +318,171 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     })
     .finally(() => {
       runs.delete(threadId)
+      personRuns.delete(threadId)
       store.save(thread.id)
       broadcast({ type: 'thread.updated', summary: summarize(thread) })
     })
   // Callers that don't await `done` must not trigger unhandled rejections.
   done.catch(() => {})
   // The person's own message, not a routine, a house rule or a company's conversation: a wake signal for the greeting (spec 033 BR-12).
-  if (!options.unattended && !company && !thread.companyId) dream?.personMessage(threadId, done)
+  if (ownRun) {
+    dream?.personMessage(threadId, done)
+    // The person's own prompt counts for the allowance when it is sent (spec 035 BR-19, AC-9.4); a routine, house rule or company run never reaches here.
+    initiatives?.personPrompt(thread.channel === 'telegram' ? 'telegram' : 'desktop')
+  }
   return { done }
+}
+
+/** An assistant line appended to a conversation and shown at once. */
+function appendMessage(thread: Thread, message: ChatMessage): void {
+  thread.messages.push(message)
+  store.save(thread.id)
+  broadcast({ type: 'message', scope: { threadId: thread.id }, message })
+  broadcast({ type: 'thread.updated', summary: summarize(thread) })
+}
+
+/** Company tasks that wait on the person, one line each. */
+function waitingCompanyTasks(): string[] {
+  return settings.companies.flatMap((company) => {
+    try {
+      return companies.snapshot(company.id).tasks.filter((task) => task.assignee === 'user' && task.status !== 'done').map((task) => `${company.name}: ${task.title}`)
+    } catch {
+      return []
+    }
+  })
+}
+
+/** The initiative engine (spec 035): channel strategies and collaborators injected, the decisions in shared/initiative. */
+function createInitiatives(): InitiativeService {
+  const log = (line: string): void => console.warn(line)
+  const state = new InitiativeStore(join(dataDir, 'initiative-state.json'), log)
+  initiativeStore = state
+  // The mail source (spec 035 AC-2.7): a header list every 3 hours when its own switch is on; the heartbeat reads what it holds.
+  const mail = new MailSource({
+    settings: () => settings,
+    now: () => new Date(),
+    focus: () => 'unknown',
+    configured: () => emailConfigured(settings),
+    online: async () => (await host.request({ action: 'net.online' })).ok,
+    list: (since) => mailHeadersSince(settings, since),
+    store: state,
+    log
+  })
+  return new InitiativeService({
+    mail,
+    store: state,
+    settings: () => settings,
+    now: () => new Date(),
+    // Windows Focus cannot be read (plan §12 O-2): the clock alone decides.
+    focus: () => 'unknown',
+    log,
+    audit,
+    runActive: () => personRuns.size > 0,
+    choice: () => {
+      const row = pickDreamModel((provider) => hasKey(settings, provider, process.env), ECONOMY_MODELS)
+      return row ? { provider: row.provider, model: row.model } : null
+    },
+    broadcast: (status) => broadcast({ type: 'initiative.status', status }),
+    // The heartbeat: a pass over the snapshot with no tools; its spend joins the follow-up judgments' (spec 035 Q21).
+    heartbeat: {
+      spentToday: () => followups?.spentToday() ?? 0,
+      run: (signal) =>
+        heartbeatPass(
+          {
+            settings: () => settings,
+            now: () => new Date(),
+            judge: () => {
+              const row = pickDreamModel((provider) => hasKey(settings, provider, process.env), ECONOMY_MODELS)
+              return row ? { provider: getProvider(row.provider, settings), row } : null
+            },
+            online: async () => (await host.request({ action: 'net.online' })).ok,
+            snapshot: () =>
+              gatherSnapshot({
+                now: () => new Date(),
+                reminders: () => todaysAgenda(settings.routines, routines.snapshot(), new Date()).reminders,
+                routines: () => todaysAgenda(settings.routines, routines.snapshot(), new Date()).routines,
+                approvals: () => approvals.pending().map((approval) => approval.toolName),
+                companyTasks: waitingCompanyTasks,
+                threads: () => store.list().map(({ title, updatedAt }) => ({ title, updatedAt })),
+                memories: async () => (await knowledge?.memories()) ?? [],
+                mailHeaders: () => mail.headers()
+              }),
+            spentToday: () => followups?.spentToday() ?? 0,
+            recordSpend: (usd) => followups?.recordSpend(usd),
+            audit
+          },
+          signal
+        )
+    },
+    // The greeting without a dream goes through the dream's own delivery (spec 035 AC-6.1).
+    dream: { canFallback: () => dream?.canFallback() ?? false, fallbackWake: (text, telegramAfter) => dream?.fallbackWake(text, telegramAfter) ?? Promise.resolve(false) },
+    greetingItems: () => {
+      const agenda = todaysAgenda(settings.routines, routines.snapshot(), new Date())
+      return { reminders: agenda.reminders, routines: agenda.routines, approvals: approvals.pending().length, companyTasks: waitingCompanyTasks() }
+    },
+    answered: (threadId, id, answer) => {
+      try {
+        const message = threadId ? store.get(threadId).messages.find((m) => m.initiative?.id === id) : undefined
+        if (!threadId || !message?.initiative) return
+        message.initiative.answered = answer
+        store.save(threadId)
+      } catch {
+        // The conversation was deleted: nothing to mark.
+      }
+    },
+    channels: [
+      desktopChannel({
+        store: state,
+        language: () => settings.language,
+        now: () => new Date(),
+        greetingThread: () => dream?.todayThread(),
+        createThread: (title) => {
+          const thread = store.create(settings.defaultAgentId, settings.defaultWorkspace)
+          thread.title = title
+          store.save(thread.id)
+          broadcast({ type: 'thread.updated', summary: summarize(thread) })
+          return thread.id
+        },
+        append: (threadId, message) => {
+          if (!store.list().some((t) => t.id === threadId)) return false
+          appendMessage(store.get(threadId), message)
+          return true
+        },
+        notify: (title, body, threadId) => toParent({ type: 'notify', title, body, threadId })
+      }),
+      telegramChannel({
+        available: () => settings.telegram.enabled && settings.telegram.chatId !== null && telegram.currentStatus().state === 'online',
+        notify: (initiative) => telegram.notifyInitiative(initiative),
+        appendLine: (text) => appendMessage(channelConversation('telegram'), { role: 'assistant', content: [{ type: 'text', text }], ts: Date.now() })
+      }),
+      // A content-free push, only with remote access and the History scope on (spec 035 Q13).
+      phoneChannel({ available: () => settings.remote.enabled && settings.remote.scopes.history, notify: async () => remote?.notifyInitiative() })
+    ]
+  })
+}
+
+/** The follow-ups (spec 035 group 8): readers, the judging model and the way to tell the person are injected; every decision is in shared/followup. */
+function createFollowups(): FollowupService {
+  const log = (line: string): void => console.warn(line)
+  return new FollowupService({
+    store: new FollowupStore(join(dataDir, 'followups.json'), log),
+    settings: () => settings,
+    now: () => new Date(),
+    readers: productionReaders({ settings: () => settings, search: searchHost }),
+    // The heartbeat's model, the dream's economy row (plan §9 item 3); no key, no judgment.
+    judge: () => {
+      const row = pickDreamModel((provider) => hasKey(settings, provider, process.env), ECONOMY_MODELS)
+      return row ? { provider: getProvider(row.provider, settings), row } : null
+    },
+    // The result goes through the engine's one policy (spec 035 AC-8.15).
+    tell: async (record, outcome) => void (await initiatives?.offer(followupResult(record, outcome, settings.language, new Date(), crypto.randomUUID()))),
+    audit,
+    log,
+    id: () => crypto.randomUUID(),
+    broadcast: (items) => broadcast({ type: 'followup.list', items }),
+    // What Alma starts on its own shares the day's pool with notable messages (AC-9.4).
+    allowance: { read: () => initiatives?.allowance() ?? { used: 0, limit: 0 }, use: () => initiatives?.useAllowance() }
+  })
 }
 
 /** The nightly dream's service (spec 033): every collaborator injected, the decisions in shared/dream. */
@@ -328,7 +517,13 @@ function createDream(): DreamService {
     telegram: { notify: (text) => telegram.notify(text), append: (text) => say(channelConversation('telegram'), text) },
     push: { notifyGreeting: async () => remote?.notifyGreeting() },
     landing: (threadId) => toParent({ type: 'landing', threadId }),
-    devices: async () => (await loadRemoteDevices()).map((device) => device.id)
+    devices: async () => (await loadRemoteDevices()).map((device) => device.id),
+    // Spec 035: the engine is the greeting's second author when the dream wrote none, and adds what it folded.
+    onNoGreeting: (telegramAfter) => initiatives?.onNoGreeting(telegramAfter),
+    greetingExtras: () => initiatives?.greetingExtras() ?? null,
+    // What the dream found worth interrupting for goes to the engine, after its commit point (spec 035 AC-9.2).
+    notable: (items) => initiativeSources?.dreamNotable(items),
+    appendLine: (threadId, text) => say(store.get(threadId), text)
   })
 }
 
@@ -398,6 +593,7 @@ const telegram = new TelegramChannel({
   transcribe: (audio, mime) => voice.transcribeFile(audio, mime),
   saveImage: saveInboxImage,
   onEvent: quiet.onEvent(onEvent),
+  initiativeFeedback: (id, answer) => initiatives?.feedback(id, answer, 'telegram') ?? false,
   respondApproval: quiet.respondApproval((approvalId, decision) => approvals.respond(approvalId, decision, 'telegram')),
   onStatus: (status) => broadcast({ type: 'telegram.status', status }),
   home: {
@@ -707,6 +903,14 @@ const inboxDir = (): string => join(dataDir, 'inbox')
 
 // Created on init: the files people attach to a message (spec 030), indexed under inbox/attachments.
 let attachments: AttachmentStore
+// Web search (spec 044): the rests live for the whole session, the spend counter on disk next to the other data.
+let searchSpend: SearchSpendStore
+const searchState = new SearchState()
+const searchHost: SearchHost = {
+  state: searchState,
+  spend: { read: (month) => searchSpend.read(month), add: (month, usd) => searchSpend.add(month, usd) },
+  keyRejected: (provider) => toParent({ type: 'notify', ...searchKeyNotice(settings.language, provider), always: true })
+}
 // The page's requests about them (store, remove, preview, open, readers, threads.open); created on init next to the store.
 let attachmentService: AttachmentService
 
@@ -725,6 +929,7 @@ function notifyHome(title: string, body: string, photo?: Buffer): void {
 ${body}`) : telegram.notify(`${title}
 ${body}`)
   void sent.catch((error: Error) => console.error('[telegram] home:', error.message))
+  initiativeSources?.houseNotice({ title, body })
 }
 
 /** A rule that needs judgment fired: an agent works on it in a conversation of its own. */
@@ -891,7 +1096,11 @@ function launchRoutine(routine: Routine): { threadId?: string; done: Promise<voi
   store.save(thread.id)
   const { done } = startRun(thread.id, routine.prompt, { unattended: true })
   const finished = done.then(
-    () => toParent({ type: 'notify', ...routineNotice(settings.language, routine.name, { ok: true, threadTitle: thread.title }), threadId: thread.id }),
+    () => {
+      toParent({ type: 'notify', ...routineNotice(settings.language, routine.name, { ok: true, threadTitle: thread.title }), threadId: thread.id })
+      // What it found, or the conversation's title when it said nothing; the notice above is unchanged (plan §12 O-9).
+      initiativeSources?.routineFinished({ routineId: routine.id, name: routine.name, threadId: thread.id, body: lastAnswer(thread.id).slice(0, 600) || thread.title })
+    },
     (error: Error) => toParent({ type: 'notify', ...routineNotice(settings.language, routine.name, { ok: false, message: error.message }), threadId: thread.id })
   )
   return { threadId: thread.id, done: finished }
@@ -1057,6 +1266,23 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       return routines.snapshot()
     case 'dream.status':
       return dream?.status() ?? null
+    case 'initiative.status':
+      return initiatives?.status() ?? null
+    case 'initiative.feedback':
+      initiatives?.feedback(request.id, request.answer)
+      return null
+    case 'initiative.reenable':
+      initiatives?.reenable(request.category)
+      return null
+    case 'initiative.typing':
+      initiatives?.typing()
+      return null
+    case 'followup.list':
+      return followups?.list() ?? []
+    case 'followup.cancel':
+      return followups?.cancel(request.id) ?? false
+    case 'search.test':
+      return testSearchKey(request.provider, settings.providers[request.provider].apiKey, searchState, settings.language, AbortSignal.timeout(30_000))
     case 'routines.runNow': {
       const routine = settings.routines.find((r) => r.id === request.routineId)
       if (!routine) throw new Error(translate(settings.language, 'error.routineMissing'))
@@ -1159,6 +1385,9 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       erasePersonalFiles(inboxDir())
       presence?.clear()
       dream?.clear()
+      initiatives?.clear()
+      unattendedApprovals?.clear()
+      followups?.clear()
       await voice.forgetProfile()
       // Every device revoked as in AC-6.2 (AC-9.4): the person already confirmed, so
       // no second ask. Counts only in the entry, like the thread count.
@@ -1222,6 +1451,7 @@ process.parentPort.on('message', (event) => {
       packaged = message.packaged
       defaultVaultPath = message.defaultVaultPath
       initAudit(dataDir, 'coordinator')
+      searchSpend = new SearchSpendStore(join(dataDir, 'search-spend.json'))
       attachments = new AttachmentStore(inboxDir(), { opened: (id, at) => store.markOpened(id, at), log: attachmentLog(audit) })
       store = new ThreadStore(message.dataDir, () => settings.language, (id) => attachments.deleteForThread(id))
       attachmentService = new AttachmentService({ store: attachments, threads: store, settings: () => settings, host })
@@ -1239,11 +1469,42 @@ process.parentPort.on('message', (event) => {
         const landing = dream.desktopLanding()
         if (landing) toParent({ type: 'landing', threadId: landing })
       }
+      initiatives = createInitiatives()
+      initiativeSources = new InitiativeSources({ offer: (candidate) => initiatives?.offer(candidate) ?? Promise.resolve(), settings: () => settings, now: () => new Date(), id: () => crypto.randomUUID() })
+      // Deferred lines wait for the person to be free (spec 035 AC-3.4).
+      setInterval(() => void initiatives?.tick(), 30_000).unref()
+      if (initiativeStore) {
+        unattendedApprovals = new UnattendedApprovals({
+          onEvent: quiet.onEvent(onEvent),
+          // A run no person started in that conversation; the Telegram conversation keeps 004's behaviour (AC-5.3).
+          isUnattended: (threadId) => runs.has(threadId) && !personRuns.has(threadId) && threadId !== settings.telegram.threadId,
+          enabled: () => settings.initiatives.enabled && settings.initiatives.sources.approvals,
+          broker: approvals,
+          telegram: {
+            available: () => settings.telegram.enabled && settings.telegram.chatId !== null && telegram.currentStatus().state === 'online',
+            send: (approval) => telegram.sendApproval(approval),
+            expire: (chatId, messageId) => telegram.expireMessage(chatId, messageId)
+          },
+          store: initiativeStore,
+          offer: (candidate) => initiatives?.offer(candidate) ?? Promise.resolve(),
+          language: () => settings.language,
+          now: () => Date.now(),
+          id: () => crypto.randomUUID(),
+          log: (line) => console.warn(line)
+        })
+        unattendedApprovals.watch()
+        // On boot and every minute (spec 035 AC-5.2, AC-5.4).
+        void unattendedApprovals.sweep()
+        setInterval(() => void unattendedApprovals?.sweep(), 60_000).unref()
+      }
+      followups = createFollowups()
+      // Due checks run one at a time; a check never rejects (spec 035 AC-8.4).
+      setInterval(() => void followups?.check(), 30_000).unref()
       presence = new PresenceService({
         file: join(dataDir, 'presence.json'),
         now: () => new Date(),
         thresholdMs: presenceThreshold(packaged, process.env),
-        consumers: () => (dream ? [dream] : []),
+        consumers: () => [...(dream ? [dream] : []), ...(initiatives ? [initiatives] : [])],
         log: (line) => console.warn(line)
       })
       presence.consumersChanged()
@@ -1302,7 +1563,11 @@ process.parentPort.on('message', (event) => {
       break
     case 'presence':
       // Sleep interrupts a running dream; the resume is a catch-up moment (spec 033 AC-4.4, AC-2.2).
-      if (presence?.receive(message.event) === 'resume') dream?.resumed().catch((error: unknown) => console.error(`[dream] the resume check failed: ${error instanceof Error ? error.name : 'error'}`))
+      if (presence?.receive(message.event) === 'resume') {
+        dream?.resumed().catch((error: unknown) => console.error(`[dream] the resume check failed: ${error instanceof Error ? error.name : 'error'}`))
+        // One overdue check per follow-up, not one per missed interval (spec 035 AC-8.11).
+        void followups?.resumed()
+      }
       break
     case 'landing.used':
       dream?.landingUsed(message.threadId)

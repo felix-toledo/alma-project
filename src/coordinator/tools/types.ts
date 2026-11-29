@@ -7,6 +7,8 @@ import type { CompanyEngine } from '../company/engine'
 import type { Company } from '../../shared/types'
 import type { KnowledgeBase } from '../knowledge/base'
 import type { HomeService } from '../home'
+import type { FollowupHost } from '../../shared/followup/tool'
+import type { SearchHost } from './search/types'
 
 /**
  * read: never needs approval. write/exec: go through the approval policy.
@@ -71,6 +73,10 @@ export interface ToolContext {
   attachments?: AttachmentReader
   /** Present only in a run that may create or edit companies (spec 029). */
   authoring?: CompanyAuthoringHost
+  /** Web search state shared by every run (spec 044): the rests, the monthly spend and the rejected-key notice. */
+  search?: SearchHost
+  /** Spec 035: the follow-ups, present only in an attended run (plan §12 O-7). */
+  followups?: FollowupHost
   /** The user's linked WhatsApp, when it's turned on. */
   whatsapp?: {
     resolve(to: string): Promise<{ jid: string; label: string }>
@@ -105,9 +111,9 @@ export interface ToolDefinition<I = unknown> {
  */
 export class ToolError extends Error {
   readonly text: ToolText
-  constructor(key: MessageKey, params?: ToolText['params']) {
+  constructor(key: MessageKey, params?: ToolText['params'], options?: ErrorOptions) {
     const text: ToolText = { key, ...(params ? { params } : {}) }
-    super(translateText('en', text))
+    super(translateText('en', text), options)
     this.text = text
   }
 }

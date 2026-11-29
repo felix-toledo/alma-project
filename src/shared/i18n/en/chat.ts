@@ -31,5 +31,7 @@ export const chat = {
   'model.label': 'Model',
   'model.agentDefault': "{name}'s · {provider} {model}",
   'model.auto': '(automatic)',
-  'model.noAgent': "The agent's"
+  'model.noAgent': "The agent's",
+  'chat.tools.used': { one: 'Used {count} tool', other: 'Used {count} tools' },
+  'chat.tools.working': 'Using tools…'
 } as const

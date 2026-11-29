@@ -1,6 +1,4 @@
-import type { Language } from '../../../shared/i18n/language'
 import { isMessageKey, type MessageKey } from '../../../shared/i18n/messages'
-import { namesOf } from '../../../shared/i18n/names'
 import type { AgentProfile, ApprovalMode } from '../../../shared/types'
 import type { T } from '../i18n/useT'
 
@@ -26,16 +24,6 @@ export function agentName(agents: AgentProfile[], id: string): string {
 
 export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path
-}
-
-/** The vault note a knowledge tool call is about, so the chat can link to it. */
-export function knowledgeNotePath(name: string, input: unknown, result: string | undefined, language: Language = 'es'): string | undefined {
-  const data = (input ?? {}) as Record<string, unknown>
-  if (name === 'read_note' && typeof data.path === 'string') return data.path
-  // `remember` says which file it wrote; otherwise the memory file under the app language's name.
-  if (name === 'remember' || name === 'forget') return result ? (/\bin (Alma\/[^\s)]+\.md)\)\.?$/.exec(result)?.[1] ?? `Alma/${namesOf('names.memoryFile')[language]}`) : undefined
-  if (name === 'save_knowledge') return result ? /(\S+\.md)\b/.exec(result)?.[1] : undefined
-  return undefined
 }
 
 export function toolLabel(name: string, t: T): string {

@@ -9,7 +9,9 @@ import { authorize, type ApprovalBroker } from './approval'
 import { expandAttachments } from './attachments/expand'
 import { readAttachmentTool } from './attachments/read-tool'
 import type { AttachmentReader } from './attachments/store'
+import type { FollowupHost } from '../shared/followup/tool'
 import { compactHistory } from './context'
+import { FOLLOWUP_RULE } from './prompts/initiative'
 import { CHANNEL_GUIDES, companyBlock, DELEGATE_BLOCK, environmentBlock, fragmentsBlock, HOME_GUIDE, KNOWLEDGE_GUIDE, memoriesBlock, replyLanguageRule, SUBAGENT_BLOCK } from './prompts/system'
 import type { KnowledgeBase } from './knowledge/base'
 import { knowledgeTools } from './knowledge/tools'
@@ -21,6 +23,7 @@ import { companyTools } from './tools/company'
 import { companyAuthoringTools, offersCompanyAuthoring } from './tools/company-authoring'
 import { homeTools, lookAtImageTool } from './tools/home'
 import type { HomeService } from './home'
+import { followUpTool, offersFollowups } from './tools/followup'
 import { OFFICE_GUIDE } from './tools/office'
 import { routineTools } from './tools/routines'
 import { emailConfigured, emailTools } from './tools/email'
@@ -29,6 +32,7 @@ import { endVoiceConversationTool } from './tools/voice'
 import { webTools } from './tools/web'
 import { whatsAppTools } from './tools/whatsapp'
 import { jsonSchemaOf, ToolError, truncateMiddle, type AuditDetail, type CompanyAuthoringHost, type Host, type ToolContext, type ToolDefinition } from './tools/types'
+import type { SearchHost } from './tools/search/types'
 
 const MAX_ITERATIONS = 80
 const DELEGATE_TOOL = 'delegate_task'
@@ -72,6 +76,10 @@ export interface RunContext {
   sendTelegramPhoto?(jpeg: Buffer, caption: string): Promise<boolean>
   /** The attachments store: `read_attachment` and the history expansion read through it, sub-agents included (spec 030). */
   attachments?: AttachmentReader
+  /** Web search state shared by every run (spec 044). */
+  search?: SearchHost
+  /** Spec 035: the follow-ups; offered only where `offersFollowups` says so. */
+  followups?: FollowupHost | null
   /** Every model turn's token usage (company budgets). */
   onUsage?(usage: Usage, provider: ProviderId): void
 }
@@ -90,6 +98,7 @@ export function appTools(ctx: RunContext): ToolDefinition[] {
     ...(ctx.whatsapp ? whatsAppTools : []),
     ...(ctx.company ? companyTools : []),
     ...(ctx.authoring && offersCompanyAuthoring({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? companyAuthoringTools : []),
+    ...(offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups }) ? [followUpTool] : []),
     ...(ctx.depth === 0 && ctx.thread.channel === 'voice' ? [endVoiceConversationTool] : [])
   ]
 }
@@ -143,6 +152,8 @@ function systemPrompt(profile: AgentProfile, ctx: RunContext, canDelegate: boole
   parts.push(ATTACHMENTS_SYSTEM_SENTENCE)
   if (ctx.depth > 0) parts.push(SUBAGENT_BLOCK)
   if (canDelegate) parts.push(DELEGATE_BLOCK)
+  // Present only with the tool (spec 035 AC-8.1): in English, whatever the app language.
+  if (offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups })) parts.push(FOLLOWUP_RULE)
   const channel = ctx.depth === 0 && ctx.thread.channel ? CHANNEL_GUIDES[ctx.thread.channel] : ''
   if (channel) parts.push(channel)
   if (ctx.company) parts.push(companyContext(ctx.company, ctx.getSettings()))
@@ -359,6 +370,8 @@ async function executeTool(
     home: ctx.home ?? undefined,
     inboxDir: ctx.inboxDir,
     attachments: ctx.attachments,
+    search: ctx.search,
+    followups: ctx.followups ?? undefined,
     sendTelegramPhoto: ctx.sendTelegramPhoto
   }
   const failed = (error: unknown, note: 'toolstate.invalidInput' | 'toolstate.failed'): ToolResult => {

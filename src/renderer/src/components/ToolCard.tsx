@@ -3,8 +3,8 @@ import type { Block, PendingApproval, Thread, ToolState } from '../../../shared/
 import { shownToolText } from '../../../shared/i18n/messages'
 import { useLanguage, useT, type T } from '../i18n/useT'
 import { request } from '../lib/coordinator'
-import { generatedImagePath, reviewerReasonShown } from '../../../shared/cards'
-import { knowledgeNotePath, toolLabel, toolSummary } from '../lib/format'
+import { generatedImagePath, knowledgeNotePath, reviewerReasonShown } from '../../../shared/cards'
+import { toolLabel, toolSummary } from '../lib/format'
 import { openNote } from '../vault/vaultLib'
 import type { Draft } from '../lib/state'
 import { CompanyProposalCard } from './CompanyProposalCard'
@@ -22,6 +22,7 @@ interface Props {
   approval?: PendingApproval
   drafts: Record<string, Draft>
   approvals: PendingApproval[]
+  showToolActivity: boolean
 }
 
 const statusText = (status: ToolState['status'], t: T): string => t(`toolcard.status.${status}`)
@@ -97,7 +98,7 @@ function Elapsed({ from, to }: { from: number; to?: number }): React.JSX.Element
   return <span className="muted small">{seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}</span>
 }
 
-export function ToolCard({ thread, use, result, state, approval, drafts, approvals }: Props): React.JSX.Element {
+export function ToolCard({ thread, use, result, state, approval, drafts, approvals, showToolActivity }: Props): React.JSX.Element {
   const t = useT()
   const language = useLanguage()
   // What Alma wrote for the card follows the language of the moment (a live switch included); older results show as stored.
@@ -191,6 +192,7 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
                   drafts={drafts}
                   approvals={approvals}
                   running={run.status === 'running'}
+                  showToolActivity={showToolActivity}
                 />
               </div>
             </>

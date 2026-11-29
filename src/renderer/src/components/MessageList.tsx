@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
+import type { Answer } from '../../../shared/initiative/feedback'
 import type { Block, ChatMessage, PendingApproval, Thread } from '../../../shared/types'
 import type { Draft } from '../lib/state'
 import { splitMessage } from '../../../shared/attachments'
-import { useT } from '../i18n/useT'
+import { draftToolsView, hasPersonOutput, planToolSlots, type ToolBlockView } from '../../../shared/chat/toolActivity'
+import { initiativeFooter } from '../../../shared/initiative/footer'
+import { useLanguage, useT } from '../i18n/useT'
+import { request } from '../lib/coordinator'
 import { SentAttachments } from './AttachmentChips'
 import { Markdown } from './Markdown'
 // biome-ignore lint/suspicious/noImportCycles: tool cards render nested message lists (sub-agent runs)
@@ -19,6 +23,7 @@ interface Props {
   drafts: Record<string, Draft>
   approvals: PendingApproval[]
   running: boolean
+  showToolActivity: boolean
 }
 
 function Thinking({ text, live }: { text: string; live?: boolean }): React.JSX.Element {
@@ -34,8 +39,34 @@ function Thinking({ text, live }: { text: string; live?: boolean }): React.JSX.E
   )
 }
 
-export function MessageList({ thread, messages, draft, drafts, approvals, running }: Props): React.JSX.Element {
+/** Why Alma wrote this on its own, and the three answers (spec 035 AC-4.1): the same small ghost buttons as the approval card, no toast. */
+function InitiativeFooter({ message }: { message: ChatMessage }): React.JSX.Element | null {
+  const language = useLanguage()
+  const [local, setLocal] = useState<Answer>()
+  const footer = initiativeFooter(message, language, local)
+  if (!footer || !message.initiative) return null
+  const { id } = message.initiative
+  const answer = (value: Answer): void => {
+    setLocal(value)
+    void request({ method: 'initiative.feedback', id, answer: value })
+  }
+  return (
+    <div className="row">
+      <span className="muted small">{footer.why}</span>
+      {footer.actions.map((action) => (
+        <button key={action.answer} className="ghost small touch-target" onClick={() => answer(action.answer)}>
+          {action.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function MessageList({ thread, messages, draft, drafts, approvals, running, showToolActivity }: Props): React.JSX.Element {
   const t = useT()
+  const language = useLanguage()
+  // Messages whose folded tool cards the person opened (spec 040 AC-2.7); never saved.
+  const [unfolded, setUnfolded] = useState<Set<number>>(new Set())
   const results = useMemo(() => {
     const map = new Map<string, ToolResult>()
     for (const message of messages) {
@@ -59,9 +90,19 @@ export function MessageList({ thread, messages, draft, drafts, approvals, runnin
       approval={approvals.find((a) => a.toolUseId === block.id)}
       drafts={drafts}
       approvals={approvals}
+      showToolActivity={showToolActivity}
     />
   )
 
+  const toolView = (block: Extract<Block, { type: 'tool_use' }>): ToolBlockView => ({
+    id: block.id,
+    status: thread.toolStates[block.id]?.status,
+    hasPendingApproval: approvals.some((a) => a.toolUseId === block.id || (block.name === 'delegate_task' && !!thread.subagents[block.id] && a.subagentId === thread.subagents[block.id].id)),
+    hasPersonOutput: hasPersonOutput(block, results.get(block.id), language)
+  })
+
+  const uncommitted = draft?.tools.filter((tool) => !committedToolIds.has(tool.id)) ?? []
+  const draftView = draftToolsView(uncommitted.length, showToolActivity)
   const last = messages[messages.length - 1]
   const waitingForModel = running && !draft && (!last || last.role === 'user')
 
@@ -88,15 +129,39 @@ export function MessageList({ thread, messages, draft, drafts, approvals, runnin
             </div>
           )
         }
+        const uses = message.content.filter((b): b is Extract<Block, { type: 'tool_use' }> => b.type === 'tool_use')
+        const open = unfolded.has(index)
+        const slots = planToolSlots(uses.map(toolView), showToolActivity, open)
+        const toggle = (): void => setUnfolded((set) => {
+          const next = new Set(set)
+          if (!next.delete(index)) next.add(index)
+          return next
+        })
         return (
           <div key={index} className="msg assistant">
             {message.content.map((block, i) => {
               if (block.type === 'thinking') return <Thinking key={i} text={block.thinking} />
               if (block.type === 'text') return <Markdown key={i} text={block.text} />
-              if (block.type === 'tool_use') return renderTool(block)
-              return null
+              if (block.type !== 'tool_use') return null
+              const slot = slots[uses.indexOf(block)]
+              return (
+                <Fragment key={block.id}>
+                  {slot.summary &&
+                    (slot.summary.live ? (
+                      <div className="working">
+                        <span className="spinner" /> {t('chat.tools.working')}
+                      </div>
+                    ) : (
+                      <button className="thinking-toggle touch-target" onClick={toggle} aria-expanded={open}>
+                        {t('chat.tools.used', { count: slot.summary.count })} {open ? <Icon icon={ChevronDown} size="sm" /> : <Icon icon={ChevronRight} size="sm" />}
+                      </button>
+                    ))}
+                  {slot.card && renderTool(block)}
+                </Fragment>
+              )
             })}
             {message.notice && <div className="notice">{message.notice}</div>}
+            <InitiativeFooter message={message} />
           </div>
         )
       })}
@@ -105,9 +170,13 @@ export function MessageList({ thread, messages, draft, drafts, approvals, runnin
         <div className="msg assistant live">
           {draft.thinking && !draft.text && draft.tools.length === 0 && <Thinking text={draft.thinking} live />}
           {draft.text && <Markdown text={draft.text} />}
-          {draft.tools
-            .filter((tool) => !committedToolIds.has(tool.id))
-            .map((tool) => (
+          {draftView === 'line' && (
+            <div className="working">
+              <span className="spinner" /> {t('chat.tools.working')}
+            </div>
+          )}
+          {draftView === 'cards' &&
+            uncommitted.map((tool) => (
               <div key={tool.id} className="tool-card pending">
                 <div className="tool-head">
                   <span className="spinner" /> <strong>{tool.name}</strong> <span className="muted">{t('chat.preparing')}</span>

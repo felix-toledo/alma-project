@@ -27,7 +27,7 @@ Open the dialog from the sidebar («Configuración»), from the empty state, fro
 | MCP (`mcp`) | Servers, **Agregar Chrome**, **+ Agregar servidor**, **Importar mcp.json**, **Reconectar**. | [mcp](mcp.md) |
 | Casa (`home`) | Engine mode, judgment agent, a read-only line with the model that looks at pictures and a button to «Imágenes» (the vision provider and model are no longer chosen here), accounts. | [home](home.md) |
 | Acceso remoto (`remote`) | Off-by-default switch, Tailscale wizard, pairing QR, paired phones, the six scopes (chat, approvals, house, cameras, Notes, Conversations) with the sub-switches for locks and alarms and for continuing conversations, the folders excluded from the phone, recent activity. | [remote-access](remote-access.md) |
-| General (`general`) | Default working folder, run in tray, launch with Windows, conversation retention, **Exportar mis datos…**, **Borrar mi historial**. | [security](security.md) for privacy |
+| General (`general`) | Default working folder, run in tray, launch with Windows, **Chat** group (show or fold the tools Alma uses, [spec 040](../../.specify/specs/040-tool-activity-visibility/spec.md)), conversation retention, **Exportar mis datos…**, **Borrar mi historial**. | [security](security.md) for privacy |
 | Sonido y ambiente (`ambience`) | Interface sounds, background music, volume, moving background. | [app-shell](app-shell.md) |
 
 Steps for the two most common jobs:

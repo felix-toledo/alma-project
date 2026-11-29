@@ -2,6 +2,7 @@
 // languages; the caller passes the language in effect when the event happened.
 import type { Language } from '../shared/i18n/language'
 import { translate } from '../shared/i18n/messages'
+import type { KeyedProvider } from '../shared/search/rules'
 
 export interface Notice {
   title: string
@@ -66,4 +67,9 @@ export function companyNotice(language: Language, notice: CompanyNotice): Notice
         body: translate(language, 'notice.company.meetingBody', { topic: notice.topic })
       }
   }
+}
+
+/** A saved web search key was rejected (spec 044 AC-2.5). The provider is named; the key never is. */
+export function searchKeyNotice(language: Language, provider: KeyedProvider): Notice {
+  return { title: translate(language, 'settings.search.title'), body: translate(language, 'settings.search.keyRejected', { provider: provider[0].toUpperCase() + provider.slice(1) }) }
 }

@@ -6,7 +6,14 @@ import type { CompanyProposalView } from './companyAuthoring'
 import type { MessageAttachment } from './attach/compose'
 import type { RefusalReason } from './attach/rules'
 import type { PresenceEvent } from './presence'
+import type { ChatSettings } from './chat/toolActivity'
 import type { DreamSettings, DreamStatusView } from './dream/settings'
+import type { FailureKind, KeyedProvider } from './search/rules'
+import type { SearchSettings } from './search/settings'
+import type { FollowupView } from './followup/tool'
+import type { Answer as InitiativeAnswer } from './initiative/feedback'
+import type { InitiativeSettings } from './initiative/settings'
+import type { InitiativeStatusView } from './initiative/status'
 import type { FlowStep,HomeEngineStatus, HomePlan, HomeSettings, HomeSnapshot, JudgmentRule, CameraWatch, HomeAutomation } from './home'
 
 export type ProviderId = 'anthropic' | 'xai' | 'deepseek' | 'vercel' | 'meta'
@@ -107,6 +114,10 @@ export interface ProviderSecrets {
   elevenlabs: { apiKey: string }
   /** The mailbox's app password (IMAP/SMTP), stored encrypted like the API keys. */
   email: { apiKey: string }
+  /** Web search keys (spec 044), tried in this order before the keyless engines. Sealed like the others; the renderer only learns that one exists. */
+  tavily: { apiKey: string }
+  exa: { apiKey: string }
+  brave: { apiKey: string }
 }
 
 export type WakeWord = 'hola_alma'
@@ -317,8 +328,14 @@ export interface Settings {
   privacy: { threadRetentionDays: number }
   /** Providers the person was already told receive attached content (spec 030 AC-3.1). */
   attachments: { noticeAcknowledged: ProviderId[] }
+  /** What the chat draws of the tools Alma uses (spec 040). */
+  chat: ChatSettings
   /** The nightly dream (spec 033): off by default, with a nightly cost cap in USD. */
   dream: DreamSettings
+  /** Web search (spec 044): provider-native search switch and its monthly cap. */
+  search: SearchSettings
+  /** Alma's initiatives (spec 035): off by default, with sources, channels, quiet hours and caps. */
+  initiatives: InitiativeSettings
   /** Vault folders the user opened (absolute paths). */
   vaults: string[]
   /** The vault every conversation draws knowledge from; empty = none. */
@@ -477,6 +494,9 @@ export interface PublicSettings extends Omit<Settings, 'providers' | 'companySec
     telegram: { hasKey: boolean; fromEnv: boolean }
     elevenlabs: { hasKey: boolean; fromEnv: boolean }
     email: { hasKey: boolean; fromEnv: boolean }
+    tavily: { hasKey: boolean; fromEnv: boolean }
+    exa: { hasKey: boolean; fromEnv: boolean }
+    brave: { hasKey: boolean; fromEnv: boolean }
   }
 }
 
@@ -488,6 +508,12 @@ export interface TelegramStatus {
 }
 
 export type SecretProviderId = keyof ProviderSecrets
+
+/** What "Probar" shows: a pass, or why not (`kind` is missing when no key is saved). */
+export interface SearchTestResult {
+  ok: boolean
+  kind?: FailureKind
+}
 
 export interface InstagramStatus {
   connected: boolean
@@ -541,6 +567,8 @@ export interface ChatMessage {
   notice?: string
   /** What the person attached to this user message (spec 030 BR-21); the store holds the files. */
   attachments?: MessageAttachment[]
+  /** Set when Alma wrote this on its own initiative (spec 035): the footer shows why and the three answers. `why` is the reason, in the language it was written. */
+  initiative?: { id: string; category: string; why: string; notable?: boolean; answered?: InitiativeAnswer }
 }
 
 export type ToolStatus = 'pending-approval' | 'reviewing' | 'running' | 'done' | 'denied' | 'error'
@@ -808,6 +836,16 @@ export type CoordinatorRequest =
   | { method: 'threads.open'; threadId: string }
   /** The status line under the dream switch (spec 033 AC-1.5); answers a `DreamStatusView`. */
   | { method: 'dream.status' }
+  /** Alma's initiatives (spec 035): the settings card's status, the three answers, turning a silenced topic back on and the composer's typing signal (no text). */
+  | { method: 'initiative.status' }
+  | { method: 'initiative.feedback'; id: string; answer: InitiativeAnswer }
+  | { method: 'initiative.reenable'; category: string }
+  | { method: 'initiative.typing' }
+  /** Spec 035 AC-8.9: the follow-ups Alma is keeping, and cancelling one; `followup.list` answers a `FollowupView[]`. */
+  | { method: 'followup.list' }
+  | { method: 'followup.cancel'; id: string }
+  /** Tries the saved web search key with one query (spec 044 AC-3.4); answers a `SearchTestResult`. The renderer never sends a key. */
+  | { method: 'search.test'; provider: KeyedProvider }
 
 export type StoreResult = { ok: true; attachment: MessageAttachment } | { ok: false; reason: RefusalReason }
 export type PreviewResult = { state: 'removed' | 'unknown' } | { state: 'present'; mediaType?: string; base64?: string }
@@ -839,7 +877,7 @@ export type LiveEvent =
   | { type: 'subagent.started'; threadId: string; run: SubagentRun }
   | { type: 'subagent.finished'; threadId: string; subagentId: string; status: SubagentRun['status'] }
   | { type: 'approval.request'; approval: PendingApproval }
-  | { type: 'approval.resolved'; approvalId: string }
+  | { type: 'approval.resolved'; approvalId: string; expired?: boolean }
   | { type: 'approval.reason'; approvalId: string; reasonShown: string }
   | { type: 'thread.updated'; summary: ThreadSummary }
   | { type: 'mcp.status'; servers: McpServerStatus[] }
@@ -866,6 +904,9 @@ export type LiveEvent =
   | { type: 'home.flow'; step: FlowStep }
   /** The dream's status changed (spec 033 AC-1.5). */
   | { type: 'dream.status'; status: DreamStatusView }
+  | { type: 'initiative.status'; status: InitiativeStatusView }
+  /** The follow-ups changed (spec 035 AC-8.9). */
+  | { type: 'followup.list'; items: FollowupView[] }
 
 export type EventEnvelope = { kind: 'event'; event: LiveEvent }
 export type CoordinatorMessage = ResponseEnvelope | EventEnvelope

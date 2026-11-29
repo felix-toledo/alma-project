@@ -53,5 +53,8 @@ export const general = {
   'instagram.testModeLabel': 'Fill in the post but do not tap “Share”',
   'instagram.testModeNote': 'Leave it on the first few times: the agent uploads the image and writes the text in an Instagram window, and you check that everything came out right. When you turn it off, after your approval the agent taps “Share” by itself.',
   'instagram.beforeTitle': 'Before automating',
-  'instagram.beforeNote': 'Instagram does not allow automating actions without its authorization. If it detects automated posts it may block actions temporarily or, if it keeps happening, suspend the account. Post sparingly (1 or 2 posts per day). If Instagram changes its page, automatic posting may fail: in that case the window stays open so you can finish by hand.'
+  'instagram.beforeNote': 'Instagram does not allow automating actions without its authorization. If it detects automated posts it may block actions temporarily or, if it keeps happening, suspend the account. Post sparingly (1 or 2 posts per day). If Instagram changes its page, automatic posting may fail: in that case the window stays open so you can finish by hand.',
+  'settings.chat.title': 'Chat',
+  'settings.chat.showTools': 'Show the tools Alma uses',
+  'settings.chat.showToolsHint': 'When off, finished actions fold away; the ones waiting for your approval and the ones that failed stay visible.'
 } as const

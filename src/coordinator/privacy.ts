@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 /** What goes into an export: what the person said and what Alma remembers of them. Never keys or sessions. */
-const EXPORTED = ['threads', 'companies', 'audit', 'routines-state.json', 'voice-profile.json']
+const EXPORTED = ['threads', 'companies', 'audit', 'routines-state.json', 'voice-profile.json', 'initiative-state.json', 'followups.json']
 
 /**
  * Copies the personal data under `dataDir` into a new folder inside `targetDir` and returns its path. `vaultFiles`:

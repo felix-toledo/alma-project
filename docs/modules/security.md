@@ -37,6 +37,7 @@ For an agent, these are limits, not tools: it cannot reach the local network wit
 | File confinement | `src/coordinator/tools/paths.ts` (`resolveInWorkspace`) |
 | Command environment | `src/coordinator/tools/shell.ts` (`commandEnv`) |
 | Export, erase, retention | `src/coordinator/privacy.ts`, `applyRetention` in `src/coordinator/index.ts` |
+| Initiative heartbeat: no tools offered, snapshot built by code, third-party text framed as data, spend capped per day | `src/coordinator/initiative/{heartbeat,snapshot}.ts`, `src/shared/initiative/heartbeat.ts` (see [PRIVACY](../security/PRIVACY.md), section 2) |
 | Owner-only channels | `src/coordinator/channels/telegram.ts`, `whatsapp.ts` |
 | Chat attachments: allow-list, names, secret-name warning, masking, metadata strip, sweep rule | `src/shared/attach/{rules,classify,request,names,secrets,exif,sweep}.ts` (pure, tested without a window) |
 | Chat attachments: store, id-only access, `read_attachment`, history expansion, sweep timer | `src/coordinator/attachments/{store,service,expand,read-tool}.ts` |
@@ -97,7 +98,9 @@ What leaves the machine (BR-9 of the spec, outbound hosts checked against the co
 | The vision provider (chosen in «Configuración → Imágenes» since spec 038, else the provider of the agent chain) | The pictures; with a provider chosen and no model, also a request for its model list with the person's key | House cameras and watches, plan photos, `look_at_image` (`src/coordinator/vision.ts`), including pictures attached in chat. A provider chosen without a model is used only after the person confirmed it by name (the acknowledgement gate, `resolveVision`); a typed provider and model, including one carried over from Casa, is used without it |
 | The provider answering a chat with attachments (spec 030) | The reference line of each attachment (id, name, size) with the message; the masked text of a file only when the agent calls `read_attachment` | After the person accepted the provider notice (once per provider); a sub-agent's provider is not in the notice |
 | `api.openai.com`, Meta, `api.elevenlabs.io` | Audio for transcription; text to read aloud; image prompts | Only if STT/TTS/images are set to those. Defaults are local (`stt: local`, `tts: kokoro`) |
-| `html.duckduckgo.com` and any public site | Every `web_search` query, your IP, and any URL the model chose | `web_search`, `fetch_url` |
+| `api.tavily.com`, `api.exa.ai`, `api.search.brave.com` | Every `web_search` query, your IP and the key you saved for that service | A key saved in «Configuración → Proveedores» (spec 044); tried first |
+| Anthropic (a separate Messages request) | The `web_search` query | «Use the model provider's own search» on, with an Anthropic key (spec 044) |
+| `html.duckduckgo.com`, `lite.duckduckgo.com`, `www.bing.com` (the keyless steps, always last) and any public site | Every `web_search` query, your IP, and any URL the model chose | `web_search`, `fetch_url` |
 | `api.telegram.org`, WhatsApp, Instagram, your IMAP/SMTP server | Messages, photos, bot token in file-download URLs, posts (after approval), credentials and mail | Channels enabled |
 | `huggingface.co` | One-time model downloads, no personal data | First use |
 | MCP servers you add | Whatever the tools send them | Tool calls |

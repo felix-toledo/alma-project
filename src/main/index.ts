@@ -41,7 +41,7 @@ import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, RE
 import { movedExclusions } from './remote-exclusions'
 import { type TrackerInput, type TrackerState, trackPresence } from './presence'
 import { renderSvgToPng } from './render'
-import { decrypt, encrypt, SettingsStore } from './settings'
+import { decrypt, encrypt, SECRET_PROVIDERS, SettingsStore } from './settings'
 
 // Separate profile (settings + conversations) for testing or portable use.
 if (process.env.ALMA_USER_DATA) app.setPath('userData', process.env.ALMA_USER_DATA)
@@ -534,7 +534,7 @@ function registerIpc(): void {
   handle('settings:update', (_event, patch: Partial<PublicSettings>): PublicSettings => updateSettings(patch))
 
   handle('settings:setApiKey', (_event, provider: SecretProviderId, apiKey: string): PublicSettings => {
-    if (!['anthropic', 'xai', 'deepseek', 'vercel', 'meta', 'openai', 'telegram', 'elevenlabs', 'email'].includes(provider)) throw new Error(mainError(settings.get().language, 'unknown-provider'))
+    if (!SECRET_PROVIDERS.includes(provider)) throw new Error(mainError(settings.get().language, 'unknown-provider'))
     pushSettings(settings.setApiKey(provider, apiKey))
     audit({ action: apiKey ? 'secret.set' : 'secret.clear', actor: 'user', target: provider, outcome: 'ok' })
     return settings.getPublic()

@@ -4,9 +4,16 @@ import { BUILTIN_TOOLS, CLAUDE_MODELS, emailServersFor, looksLikeApiKey, PROVIDE
 import { hasSeeRule, SEE_PROVIDERS, seeCandidates } from '../../../shared/images/models'
 import { resolveVision } from '../../../shared/images/vision'
 import { importMcpJson } from '../../../shared/mcp-import'
+import { ECONOMY_MODELS } from '../../../shared/dream/model'
+import { followupRow, type FollowupView } from '../../../shared/followup/tool'
 import type { DreamFailure } from '../../../shared/dream/schedule'
 import { acceptDreamPatch, DREAM_CAP, type DreamStatusView } from '../../../shared/dream/settings'
+import { acceptInitiativePatch, INITIATIVE_BOUNDS, INITIATIVE_CHANNELS, INITIATIVE_SOURCES, type InitiativeSettings } from '../../../shared/initiative/settings'
+import type { InitiativeStatusView } from '../../../shared/initiative/status'
+import { KEYED_PROVIDERS, NATIVE_PRICE_PER_1000_USD, testVerdict, type KeyedProvider } from '../../../shared/search/rules'
+import { acceptSearchPatch } from '../../../shared/search/settings'
 import { formatDateTime, formatUsd } from '../../../shared/i18n/format'
+import { isMessageKey } from '../../../shared/i18n/messages'
 import type {
   AgentProfile,
   Effort,
@@ -17,6 +24,7 @@ import type {
   McpServerStatus,
   ProviderId,
   PublicSettings,
+  SearchTestResult,
   SecretProviderId,
   TelegramSettings,
   TelegramStatus,
@@ -129,7 +137,7 @@ function useModels(source: ModelSource): { models: string[]; error: string; load
 }
 
 /** Providers with models; the other secrets (Telegram, ElevenLabs, mail) live in their own tabs. */
-type ModelProviderId = Exclude<SecretProviderId, 'telegram' | 'elevenlabs' | 'email'>
+type ModelProviderId = Exclude<SecretProviderId, 'telegram' | 'elevenlabs' | 'email' | KeyedProvider>
 
 const PROVIDER_INFO: Record<ModelProviderId, { envVar: string; source: ModelSource }> = {
   anthropic: { envVar: 'ANTHROPIC_API_KEY', source: 'anthropic' },
@@ -252,7 +260,122 @@ function ProvidersTab(props: Props): React.JSX.Element {
       <ProviderCard provider="vercel" {...props} />
       <ProviderCard provider="meta" {...props} />
       <ProviderCard provider="openai" {...props} />
+      <SearchCard {...props} />
     </>
+  )
+}
+
+/** Where each service hands out a key (plan §10, checked 2026-11-28). */
+const SEARCH_SERVICES: Record<KeyedProvider, { name: string; keyUrl: string }> = {
+  tavily: { name: 'Tavily', keyUrl: 'https://app.tavily.com' },
+  exa: { name: 'Exa', keyUrl: 'https://dashboard.exa.ai/api-keys' },
+  brave: { name: 'Brave', keyUrl: 'https://api-dashboard.search.brave.com' }
+}
+
+/** Web search (spec 044): one section, one key per service, and the opt-in provider-native search with its monthly cap. */
+function SearchCard({ settings, onChange, onSettingsReplaced }: Pick<Props, 'settings' | 'onChange' | 'onSettingsReplaced'>): React.JSX.Element {
+  const t = useT()
+  const language = useLanguage()
+  const [provider, setProvider] = useState<KeyedProvider>('tavily')
+  const [key, setKey] = useState('')
+  const [testing, setTesting] = useState(false)
+  const [verdict, setVerdict] = useState<ReturnType<typeof testVerdict> | null>(null)
+  const [draft, setDraft] = useState(String(settings.search.native.capUsd))
+  const [invalid, setInvalid] = useState(false)
+  const info = settings.providers[provider]
+  useEffect(() => setDraft(String(settings.search.native.capUsd)), [settings.search.native.capUsd])
+  useEffect(() => setVerdict(null), [provider, info.hasKey])
+
+  const saveKey = async (value: string): Promise<void> => {
+    onSettingsReplaced(await window.desktop.settings.setApiKey(provider, value))
+    setKey('')
+  }
+  const test = (): void => {
+    setTesting(true)
+    setVerdict(null)
+    request<SearchTestResult>({ method: 'search.test', provider })
+      .then((result) => setVerdict(testVerdict(result)))
+      .catch(() => setVerdict('offline'))
+      .finally(() => setTesting(false))
+  }
+  const saveCap = (): void => {
+    const value = Number(draft)
+    const next = acceptSearchPatch(settings.search, { native: { capUsd: value } })
+    setInvalid(next.native.capUsd !== value)
+    if (next.native.capUsd !== value) setDraft(String(settings.search.native.capUsd))
+    else if (value !== settings.search.native.capUsd) void onChange({ search: next })
+  }
+  return (
+    <div className="card">
+      <div className="row space">
+        <h3>{t('settings.search.title')}</h3>
+        <span className={`badge ${info.hasKey ? 'ok' : 'warn'}`}>{info.hasKey ? t('providers.keySaved') : t('providers.notSet')}</span>
+      </div>
+      <p className="muted small">{t('settings.search.about')}</p>
+      <label className="field">
+        <span>{t('settings.search.provider')}</span>
+        <select className="touch-target" value={provider} onChange={(e) => setProvider(e.target.value as KeyedProvider)}>
+          {KEYED_PROVIDERS.map((id) => (
+            <option key={id} value={id}>
+              {SEARCH_SERVICES[id].name}
+              {settings.providers[id].hasKey ? '' : ` · ${t('providers.notSet')}`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="row">
+        <input
+          type="password"
+          placeholder={info.hasKey ? t('providers.replaceKey') : t('providers.pasteKey')}
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          className="grow"
+        />
+        <button className="primary" disabled={!key.trim()} onClick={() => void saveKey(key)}>
+          {t('common.save')}
+        </button>
+        {info.hasKey && (
+          <button className="ghost" onClick={() => void saveKey('')}>
+            {t('common.delete')}
+          </button>
+        )}
+      </div>
+      <div className="row">
+        <button className="ghost small" disabled={!info.hasKey || testing} onClick={test}>
+          {testing ? t('providers.testing') : t('settings.search.test')}
+        </button>
+        {verdict && <span className={`${verdict === 'ok' ? 'text-ok' : 'text-danger'} small`} role="status">{t(`settings.search.test.${verdict}`)}</span>}
+        <a className="small" href={SEARCH_SERVICES[provider].keyUrl} target="_blank" rel="noreferrer">
+          {t('settings.search.getKey')}
+        </a>
+      </div>
+      <label className="check touch-target">
+        <input type="checkbox" checked={settings.search.native.enabled} onChange={(e) => void onChange({ search: { native: { ...settings.search.native, enabled: e.target.checked } } })} />
+        {t('settings.search.native')}
+      </label>
+      <p className="muted small">{t('settings.search.nativeHint', { price: `${formatUsd(language, NATIVE_PRICE_PER_1000_USD)} / 1000` })}</p>
+      {settings.search.native.enabled && (
+        <>
+          <label className="field">
+            <span>{t('settings.search.cap')}</span>
+            <input
+              type="number"
+              className="touch-target"
+              min={0.01}
+              step={0.01}
+              value={draft}
+              aria-invalid={invalid}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={saveCap}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') saveCap()
+              }}
+            />
+          </label>
+          {invalid && <p className="text-danger small" role="alert">{t('settings.search.capInvalid')}</p>}
+        </>
+      )}
+    </div>
   )
 }
 
@@ -787,7 +910,17 @@ function GeneralTab({ settings, onChange }: Props): React.JSX.Element {
           {t('general.background.login')}
         </label>
       </div>
+      <div className="card">
+        <h3>{t('settings.chat.title')}</h3>
+        <p className="muted small">{t('settings.chat.showToolsHint')}</p>
+        <label className="check touch-target">
+          <input type="checkbox" checked={settings.chat.showToolActivity} onChange={(e) => void onChange({ chat: { showToolActivity: e.target.checked } })} />
+          {t('settings.chat.showTools')}
+        </label>
+      </div>
       <DreamCard settings={settings} onChange={onChange} />
+      <InitiativeCard settings={settings} onChange={onChange} />
+      <FollowupList />
       <PrivacyCard settings={settings} onChange={onChange} />
     </>
   )
@@ -851,7 +984,7 @@ function DreamCard({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>)
       {invalid && <p className="text-danger small" role="alert">{t('dream.capInvalid')}</p>}
       {status && (
         <p className="muted small">
-          {status.choice ? t('dream.model', { model: status.choice.model, provider: PROVIDER_NAMES[status.choice.provider] }) : t('dream.noModel')}
+          {status.choice ? t('dream.model', { model: status.choice.model, provider: PROVIDER_NAMES[status.choice.provider] }) : t('dream.noModel', { providers: [...new Set(ECONOMY_MODELS.map((r) => PROVIDER_NAMES[r.provider]))].join(', ') })}
         </p>
       )}
       <p className="muted small" role="status">
@@ -864,6 +997,160 @@ function DreamCard({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>)
               : t(last.outcome === 'capped' ? 'dream.status.capped' : 'dream.status.last', { date: date(last.at), cost: usd(last.costUsd) })}
         {failure && ` ${t(`dream.failure.${failureKey[failure.reason]}`, { date: date(failure.at) })}`}
       </p>
+    </div>
+  )
+}
+
+/** A number saved when it is committed; the one `accept` refuses goes back to what it was (spec 035 AC-1.3). */
+function BoundedNumber({ label, value, min, max, step, accept }: { label: string; value: number; min: number; max: number; step: number; accept(value: number): boolean }): React.JSX.Element {
+  const t = useT()
+  const [draft, setDraft] = useState(String(value))
+  const [invalid, setInvalid] = useState(false)
+  useEffect(() => setDraft(String(value)), [value])
+  const commit = (): void => {
+    const ok = accept(Number(draft))
+    setInvalid(!ok)
+    if (!ok) setDraft(String(value))
+  }
+  return (
+    <>
+      <label className="field">
+        <span>{label}</span>
+        <input type="number" className="touch-target" min={min} max={max} step={step} value={draft} aria-invalid={invalid} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+      </label>
+      {invalid && <p className="text-danger small" role="alert">{t('initiative.settings.invalid')}</p>}
+    </>
+  )
+}
+
+/** Alma's initiatives (spec 035): the master switch, where it may look and tell, quiet hours, the budget and the caps. */
+function InitiativeCard({ settings, onChange }: Pick<Props, 'settings' | 'onChange'>): React.JSX.Element {
+  const t = useT()
+  const [status, setStatus] = useState<InitiativeStatusView | null>(null)
+  const config = settings.initiatives
+  useEffect(() => {
+    void request<InitiativeStatusView>({ method: 'initiative.status' })
+      .then(setStatus)
+      .catch(() => setStatus(null))
+    return onEvent((event) => {
+      if (event.type === 'initiative.status') setStatus(event.status)
+    })
+  }, [settings.providers, settings.initiatives.enabled])
+  const save = (patch: Partial<InitiativeSettings>): void => void onChange({ initiatives: acceptInitiativePatch(config, patch) })
+  const number = (key: 'heartbeatCapUsd' | 'followupCapUsd' | 'budgetPerChannel') => (value: number): boolean => {
+    const next = acceptInitiativePatch(config, { [key]: value })
+    if (next[key] !== value) return false
+    if (value !== config[key]) void onChange({ initiatives: next })
+    return true
+  }
+  const category = (name: string): string => (isMessageKey(`initiative.category.${name}`) ? t(`initiative.category.${name}` as 'initiative.category.other') : name)
+  const blocked = status?.heartbeat.blockedBy
+  const blockedKey = { 'no-key': 'noKey', offline: 'offline', cap: 'cap', quiet: 'quiet', 'read-only': 'readOnly' } as const
+  const mailBlocked = status?.mail?.blockedBy
+  const mailKey = { 'no-account': 'noAccount', login: 'login', offline: 'offline' } as const
+  return (
+    <div className="card">
+      <h3>{t('initiative.settings.title')}</h3>
+      <p className="muted small">{t('initiative.settings.about')}</p>
+      <label className="check touch-target">
+        <input type="checkbox" checked={config.enabled} onChange={(e) => save({ enabled: e.target.checked })} />
+        {t('initiative.settings.switch')}
+      </label>
+      <p className="muted small">{t('initiative.settings.sources')}</p>
+      {INITIATIVE_SOURCES.map((source) => (
+        <label key={source} className="check touch-target">
+          <input type="checkbox" checked={config.sources[source]} onChange={(e) => save({ sources: { ...config.sources, [source]: e.target.checked } })} />
+          {t(`initiative.settings.source.${source}`)}
+        </label>
+      ))}
+      <p className="muted small">{t('initiative.settings.channels')}</p>
+      {INITIATIVE_CHANNELS.map((channel) => (
+        <label key={channel} className="check touch-target">
+          <input type="checkbox" checked={config.channels[channel]} onChange={(e) => save({ channels: { ...config.channels, [channel]: e.target.checked } })} />
+          {t(`initiative.settings.channel.${channel}`)}
+        </label>
+      ))}
+      <p className="muted small">{t('initiative.settings.quietHours')}</p>
+      <div className="row">
+        <label className="field">
+          <span>{t('initiative.settings.quietFrom')}</span>
+          <input type="time" className="touch-target" value={config.quietHours.from} onChange={(e) => save({ quietHours: { ...config.quietHours, from: e.target.value } })} />
+        </label>
+        <label className="field">
+          <span>{t('initiative.settings.quietTo')}</span>
+          <input type="time" className="touch-target" value={config.quietHours.to} onChange={(e) => save({ quietHours: { ...config.quietHours, to: e.target.value } })} />
+        </label>
+      </div>
+      <label className="check touch-target">
+        <input type="checkbox" checked={config.notableAtNight} onChange={(e) => save({ notableAtNight: e.target.checked })} />
+        {t('initiative.settings.notableAtNight')}
+      </label>
+      <BoundedNumber label={t('initiative.settings.budget')} value={config.budgetPerChannel} {...INITIATIVE_BOUNDS.budgetPerChannel} step={1} accept={number('budgetPerChannel')} />
+      <BoundedNumber label={t('initiative.settings.cap')} value={config.heartbeatCapUsd} {...INITIATIVE_BOUNDS.heartbeatCapUsd} step={0.01} accept={number('heartbeatCapUsd')} />
+      <BoundedNumber label={t('initiative.settings.followupCap')} value={config.followupCapUsd} {...INITIATIVE_BOUNDS.followupCapUsd} step={0.01} accept={number('followupCapUsd')} />
+      {status && (
+        <>
+          <p className="muted small">
+            {status.choice
+              ? t('initiative.settings.model', { model: status.choice.model, provider: PROVIDER_NAMES[status.choice.provider] })
+              : t('initiative.settings.noModel', { providers: [...new Set(ECONOMY_MODELS.map((r) => PROVIDER_NAMES[r.provider]))].join(', ') })}
+          </p>
+          <p className="muted small" role="status">
+            {t('initiative.settings.counts', { ...status.counts, budget: status.budget })} {t('initiative.settings.allowance', status.allowance)}
+            {blocked && ` ${t(`initiative.settings.heartbeat.status.${blockedKey[blocked]}`)}`}
+            {mailBlocked && ` ${t(`initiative.settings.mail.status.${mailKey[mailBlocked]}`)}`}
+            {status.pausedChannels.length > 0 && ` ${t('initiative.settings.paused', { channels: status.pausedChannels.map((c) => t(`initiative.settings.channel.${c}`)).join(', ') })}`}
+          </p>
+          <p className="muted small">{t('initiative.settings.silenced')}</p>
+          {status.silenced.length === 0 && <p className="muted small">{t('initiative.settings.silenced.none')}</p>}
+          {status.silenced.map((name) => (
+            <div key={name} className="row">
+              <span>{category(name)}</span>
+              <button className="ghost small touch-target" onClick={() => void request({ method: 'initiative.reenable', category: name })}>
+                {t('initiative.settings.reenable')}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** What Alma is following up on (spec 035 AC-8.9, BR-16): every active one, with a cancel. Nothing Alma schedules for itself is hidden. */
+function FollowupList(): React.JSX.Element {
+  const t = useT()
+  const language = useLanguage()
+  const [items, setItems] = useState<FollowupView[]>([])
+  useEffect(() => {
+    void request<FollowupView[]>({ method: 'followup.list' })
+      .then(setItems)
+      .catch(() => setItems([]))
+    return onEvent((event) => {
+      if (event.type === 'followup.list') setItems(event.items)
+    })
+  }, [])
+  return (
+    <div className="card">
+      <h3>{t('followup.settings.title')}</h3>
+      {items.length === 0 && <p className="muted small">{t('followup.settings.empty')}</p>}
+      {items.map((item) => {
+        const row = followupRow(item, language)
+        return (
+          <div key={item.id} className="row">
+            <span>
+              {row.what}, {row.cadence}
+              <span className="muted small">
+                {' '}
+                {row.until} · {row.last} · {row.cost}
+              </span>
+            </span>
+            <button className="ghost small touch-target" onClick={() => void request({ method: 'followup.cancel', id: item.id })}>
+              {t('followup.cancel')}
+            </button>
+          </div>
+        )
+      })}
     </div>
   )
 }

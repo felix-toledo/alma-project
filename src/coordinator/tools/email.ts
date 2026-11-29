@@ -129,6 +129,45 @@ export const emailReadTool = defineTool({
   }
 })
 
+/** Spec 035 (follow-ups): the headers of what one address sent since a time. Reads and nothing else; the cheap test of a mail follow-up compares them in code (AC-8.4, AC-8.12). */
+export async function mailRepliesSince(settings: Settings, from: string, since: number): Promise<{ uid: number; date: number; from: string }[]> {
+  const address = /<([^>]+)>/.exec(from)?.[1] ?? from.trim()
+  return withMailbox(settings, undefined, async (client) => {
+    const uids = (await client.search({ from: address, since: new Date(since) }, { uid: true })) || []
+    const found: { uid: number; date: number; from: string }[] = []
+    if (!uids.length) return found
+    for await (const message of client.fetch(uids.slice(-50), { envelope: true, internalDate: true }, { uid: true })) {
+      found.push({ uid: message.uid, date: new Date(message.internalDate ?? message.envelope?.date ?? 0).getTime(), from: describeAddress(message.envelope?.from) })
+    }
+    return found
+  })
+}
+
+/** Spec 035 AC-2.7 (the mail source): sender, subject and date of what arrived since a time. Only the envelope is fetched, never a body; at most the latest 50. */
+export async function mailHeadersSince(settings: Settings, since: number): Promise<{ from: string; subject: string; date: number }[]> {
+  return withMailbox(settings, undefined, async (client) => {
+    const uids = (await client.search({ since: new Date(since) }, { uid: true })) || []
+    const found: { from: string; subject: string; date: number }[] = []
+    if (!uids.length) return found
+    for await (const message of client.fetch(uids.slice(-50), { envelope: true, internalDate: true }, { uid: true })) {
+      const date = new Date(message.internalDate ?? message.envelope?.date ?? 0).getTime()
+      // IMAP `since` is a whole day: the exact moment is filtered here.
+      if (date >= since) found.push({ from: describeAddress(message.envelope?.from), subject: message.envelope?.subject ?? '', date })
+    }
+    return found
+  })
+}
+
+/** Spec 035: the text of one mail by uid, in the default folder like mailRepliesSince. */
+export async function mailBody(settings: Settings, uid: number): Promise<string> {
+  return withMailbox(settings, undefined, async (client) => {
+    const message = await client.fetchOne(String(uid), { source: true }, { uid: true })
+    if (!message || !message.source) throw new ToolError('tool.email.notFound', { uid })
+    const mail = await simpleParser(message.source)
+    return truncateMiddle(mail.text?.trim() || (mail.html ? htmlToText(mail.html).text : '') || '(no text)', 20_000)
+  })
+}
+
 export const emailSendTool = defineTool({
   name: 'email_send',
   description:

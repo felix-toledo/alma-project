@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { importMcpJson } from '../src/shared/mcp-import'
 import type { ChatMessage } from '../src/shared/types'
 import { toAnthropicMessages } from '../src/coordinator/providers/anthropic'
-import { errorMessageOf, pickDefaultGrokModel, toOpenAiMessages, XaiProvider } from '../src/coordinator/providers/xai'
+import { errorMessageOf, META, pickDefaultGrokModel, toOpenAiMessages, XaiProvider } from '../src/coordinator/providers/xai'
 
 const history: ChatMessage[] = [
   { role: 'user', content: [{ type: 'text', text: 'leé a.txt' }], ts: 0 },
@@ -149,5 +149,35 @@ describe('xAI errors', () => {
     expect(errorMessageOf('{"detail":"nope"}')).toBe('nope')
     expect(errorMessageOf('{"code":"Bad request"}')).toBe('Bad request')
     expect(errorMessageOf('upstream exploded')).toBe('upstream exploded')
+  })
+})
+
+describe('Meta reasoning effort', () => {
+  it('sends Muse Spark the reasoning level, or its reasoning eats the whole output limit and the answer comes back empty', async () => {
+    const bodies: { reasoning_effort?: string; max_completion_tokens?: number }[] = []
+    const server = createServer((req, res) => {
+      let raw = ''
+      req.on('data', (chunk) => (raw += chunk))
+      req.on('end', () => {
+        bodies.push(JSON.parse(raw))
+        res.writeHead(400, { 'content-type': 'application/json' })
+        res.end('{"error":{"message":"stop here"}}')
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
+    try {
+      const provider = new XaiProvider('meta-test', baseUrl, META)
+      for (const effort of ['low', 'high', 'max'] as const) {
+        await provider
+          .streamTurn({ model: 'muse-spark-1.3', effort, maxOutputTokens: 4000, system: 's', tools: [], messages: [{ role: 'user', content: [{ type: 'text', text: 'hola' }], ts: 0 }], signal: new AbortController().signal, onText: () => {}, onThinking: () => {}, onToolStart: () => {} })
+          .catch(() => {})
+      }
+    } finally {
+      server.close()
+    }
+    // Meta's ceiling is xhigh (its docs list minimal to xhigh), so our max maps to it.
+    expect(bodies.map((b) => b.reasoning_effort)).toEqual(['low', 'high', 'xhigh'])
+    expect(bodies[0]?.max_completion_tokens).toBe(4000)
   })
 })

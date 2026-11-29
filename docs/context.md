@@ -223,7 +223,7 @@ A local, loopback or LAN address that `fetch_url` refuses to reach.
 _Avoid_: internal URL, localhost (the rule is wider than localhost)
 
 **Secret slot**:
-One of the named places where an encrypted secret lives in settings (`anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, `email`), plus one mailbox password per company.
+One of the named places where an encrypted secret lives in settings (`anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, `email`, and the web search keys `tavily`, `exa`, `brave`), plus one mailbox password per company.
 _Avoid_: key store, credential
 
 **Public settings**:
@@ -418,6 +418,38 @@ _Avoid_: morning brief, digest, daily summary
 The once-a-day decision that the person's day has started, the day running from 02:00 to 02:00 local. Spec 034 gives it when the screen is unlocked, the PC resumes, the person touches a PC left unlocked, or Alma starts (however it was started), each after an absence of 4 hours or more (a constant); a start with no known last activity, or an unlock whose lock was never seen, gives none. For the morning greeting, the person's first message of the day also counts. A signal is given only when a consumer can use it at that moment (for the greeting: written, or a catch-up dream running); one no consumer can use does not use up the day. Consumers get only "the person is back now". Only the date of the last signal and the last known activity time are stored, only while a consumer is on, never exported and cleared by «Borrar mi historial»; nothing about it leaves the PC.
 _Avoid_: presence, activity, heartbeat, wake-up
 
+## Language: initiatives
+
+Spec [035](../.specify/specs/035-alma-initiatives/spec.md): Alma tells the person things on its own. It tells, it offers, it reads: it never acts outward by itself. All of it is behind one master switch, off by default.
+
+**Initiative**:
+Something Alma tells the person without being asked: a finished routine, a house notice, a pending approval, something its heartbeat found, a notable find of the nightly dream or the result of a follow-up. It is a line in the day's conversation with a "why" line and three feedback buttons (useful, not now, never this), and may also go to Telegram and the phone, as one policy decides.
+_Avoid_: notification (that is only the desktop's delivery of one), alert, proactive message
+
+**Heartbeat**:
+A cheap model pass every 90 minutes outside the quiet hours over a snapshot of the person's day (reminders, routines, pending approvals, company tasks waiting, titles and times of recent conversations, the memory file, new mail headers when that source is on). It has no tools and answers structured JSON that code validates; what it finds becomes candidates for the policy. Not the wake signal and not the dream.
+_Avoid_: polling, cron, background agent
+
+**Quiet hours**:
+The window (23:00 to 08:00 by default) in which Alma starts nothing on its own; what it would have said is folded into the next greeting. A Focus mode counts as quiet when it can be read; when it cannot, the clock alone decides. The greeting, and urgent follow-up results, are exempt.
+_Avoid_: do not disturb, night mode
+
+**Push budget**:
+How many initiatives one channel (desktop, Telegram, phone) receives per day: 3 by default, the day starting at 02:00. The fourth is folded into the next greeting. Results of what the person asked for and approval notices do not count, and notable finds use the allowance instead.
+_Avoid_: rate limit, quota
+
+**Unattended approval**:
+An approval asked by a run nobody started in that conversation (a routine, a house rule, a company agent). With initiatives on it is also sent to the bound Telegram chat with the same buttons, and one nobody answers for 24 hours is denied. An approval in a conversation the person is using never expires.
+_Avoid_: background approval, remote approval
+
+**Follow-up**:
+A background check Alma creates for itself (or on request) after handing something outside: the reply to a mail it sent, or a look-up that found nothing yet. It has a target, a cadence, a life and a cost cap, is persisted, listed and cancellable, and reads and nothing else. A cheap test in code runs first; the model is paid for only when something changed.
+_Avoid_: watch, reminder (that is the person's own), routine (that runs a full agent)
+
+**Allowance**:
+The day's pool of things Alma starts on its own: notable messages and follow-ups it creates unasked. It is 5 until the person has 5 days of use and then follows their average prompts per day. A follow-up the person asked for does not use it.
+_Avoid_: quota, limit
+
 ## Language: images and interface
 
 **Composition**:
@@ -451,6 +483,14 @@ _Avoid_: theme, skin
 **Focus halo**:
 The glow and 1.06 scale drawn around the focused or hovered control, the base of keyboard and gamepad navigation.
 _Avoid_: focus ring, outline
+
+**Search chain**:
+The ordered list of places `web_search` asks (spec 044): the keyed providers whose key is saved (Tavily, Exa, Brave), the opt-in provider-native search, then the keyless engines. A failure moves to the next; the keyless engines are always last.
+_Avoid_: search fallback, search cascade
+
+**Provider-native search**:
+A web search that the model provider itself runs (Anthropic's server-side web search), asked for as a separate paid request by `web_search`, never as part of the agent's own turn. Off by default, with a monthly cap.
+_Avoid_: built-in search, model search
 
 **Reminder toast**:
 The in-app notice of a due reminder that stays until the person closes it, shown in addition to the Windows notification because Windows can drop toasts.

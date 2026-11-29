@@ -190,8 +190,10 @@ function applyEvent(state: AppState, event: LiveEvent): AppState {
     case 'remote.pairing':
     case 'remote.devices':
     case 'remote.tested':
-    // The dream card in settings keeps its own state.
+    // The dream, initiative and follow-up cards in settings keep their own state.
     case 'dream.status':
+    case 'initiative.status':
+    case 'followup.list':
       return state
   }
 }

@@ -178,6 +178,16 @@ Columns: **value** · **what it limits** · **module** · **file:line**.
 | 60 characters (57 + "…") | Reminder name derived from its message | routines | `coordinator/tools/routines.ts:64` |
 | 1 minute | Minimum interval the scheduler itself accepts for an interval schedule | routines | `shared/schedule.ts:28`, `shared/schedule.ts:41` |
 
+## Web search (spec 044)
+
+| value | what it limits | module | file:line |
+|---|---|---|---|
+| 20 s, then 5 s | `STEP_TIMEOUT_MS` for the first step, `FAST_TIMEOUT_MS` for every later step once one got no HTTP answer (timeout or network error); worst case 20 s + 7 x 5 s | [web and mail](../modules/web-and-mail.md) | `shared/search/rules.ts` |
+| 30 minutes | `REST_MS`: a quota, server or block failure rests; a rejected key rests until it is replaced or tested again | web and mail | `shared/search/rules.ts` |
+| USD 2 a month, default | `NATIVE_CAP_DEFAULT`: the cap on paid native search (`search.native.capUsd`), counted in `<dataDir>/search-spend.json`, new month = zero | web and mail | `shared/search/rules.ts` |
+| 1 search per request | `max_uses` of Anthropic's side request | web and mail | `coordinator/tools/search/native.ts` |
+| 500 characters | Exa's highlight length per result | web and mail | `coordinator/tools/search/exa.ts` |
+
 ## Nightly dream and morning greeting (spec 033)
 
 | value | what it limits | module | file:line |
@@ -188,7 +198,7 @@ Columns: **value** · **what it limits** · **module** · **file:line**.
 | 7 days | `READ_WINDOW_MS`: no dream reads a message older than this before its start (the first dream, after a pause, or for conversations the cap left unread) | vault and knowledge | `shared/dream/input.ts:9` |
 | 600 characters of each end | `KEEP_CHARS`: a tool result longer than 1,400 characters is cut to its two ends, in the dream as in the history compaction | vault and knowledge / [chat](../modules/chat.md) | `shared/trim.ts:4` |
 | 60,000 characters | `BATCH_CHARS`: transcript per model call; oldest conversations first, a larger one split at message boundaries | vault and knowledge | `shared/dream/input.ts:66` |
-| 4,000 tokens; 600 tokens | `BATCH_OUTPUT_TOKENS`, `GREETING_OUTPUT_TOKENS`: the output assumed per batch call and per greeting call when estimating the cost (the estimate counts input tokens as characters / 4) | vault and knowledge | `coordinator/dream/runner.ts:21`, `coordinator/dream/runner.ts:23`, `shared/dream/model.ts:30` |
+| 4,000 tokens; 2,000 tokens | `BATCH_OUTPUT_TOKENS`, `GREETING_OUTPUT_TOKENS`: the output assumed per batch call and per greeting call when estimating the cost (the estimate counts input tokens as characters / 4) | vault and knowledge | `coordinator/dream/runner.ts:21`, `coordinator/dream/runner.ts:23`, `shared/dream/model.ts:30` |
 | 12,000 characters | `GREETING_INPUT_CHARS`: the greeting call's input reserved under the cap while reading, so a capped dream can still greet | vault and knowledge | `coordinator/dream/runner.ts:25` |
 | 3 to 300 characters; 1 to 1,200 characters | A memory line the dream adds or writes as a replacement; the greeting | vault and knowledge | `shared/dream/output.ts:11-12`, `shared/dream/output.ts:25` |
 | 4,000 characters | The memory total the dream leaves: removals, then replacements, then additions in order while they fit; a file that starts over it may only shrink | vault and knowledge | `shared/dream/apply.ts` (`applyChanges`) |
@@ -277,5 +287,17 @@ Columns: **value** · **what it limits** · **module** · **file:line**.
 | 4 hours | `WAKE_ABSENCE_MS`: the shortest absence that gives a wake signal (spec 034); a constant. An unpackaged run reads `ALMA_PRESENCE_THRESHOLD_MS` (a positive integer of ms) instead, for manual tests; a packaged build ignores it | app shell | `shared/presence.ts:17`, `shared/presence.ts:22` |
 | 1 minute | `IDLE_POLL_MS`: how often main reads the system idle time; also the shortest period without input reported as an idle return | app shell | `shared/presence.ts:19`, `main/presence.ts` |
 | 02:00 local | `DAY_START_HOUR`: the wake-signal day starts here (at most one signal a day) | app shell | `shared/presence.ts:5` |
+| 5 active, 5 minutes, 60 minutes, 168 hours, 24 hours | Follow-up limits (spec 035 Q19): active follow-ups, the fastest reply check, the fastest web look-up check, the longest life, the life when Alma gives none. Editable in the settings within 1 to 10, 1 to 60, 15 to 1 440, 1 to 336 and 1 to 336; an interval below the limit is raised and a life above it shortened | web and mail | `shared/initiative/settings.ts` (`INITIATIVE_BOUNDS`), `shared/followup/rules.ts` (`decideCreate`) |
+| 90 minutes | `HEARTBEAT_INTERVAL_MS`: the heartbeat pass (spec 035 Q5), only outside the quiet hours (23:00 to 08:00 by default) and not while a run of the person is in progress; a pass that could not run (no key, offline, read-only mode) is tried again at the next 30 s tick | initiatives | `shared/initiative/heartbeat.ts` |
+| USD 0.10 (0.01 to 2) | Heartbeat daily cap (`initiatives.heartbeatCapUsd`): a call that would cross it is not made; follow-up judgments spend from the same day's total | initiatives | `coordinator/initiative/heartbeat.ts`, `shared/initiative/settings.ts` |
+| 1 500 tokens, 12 000 characters | A heartbeat pass: output limit and the snapshot's cut; no tools | initiatives | `shared/initiative/heartbeat.ts` |
+| 3 days | How far back the heartbeat lists conversation titles | initiatives | `coordinator/initiative/snapshot.ts` |
+| 1 per 30 s, 5 per 10 minutes | Event candidates per source (routine finished, house notice) | initiatives | `shared/initiative/rate.ts` |
+| USD 0.05 | Follow-up cost cap: a judgment call that would cross it is not made and the follow-up ends as capped; judgments also count toward the heartbeat's daily cap (USD 0.10 by default) | web and mail | `shared/initiative/settings.ts`, `shared/followup/rules.ts` (`judgmentAffordable`) |
+| 400 tokens, 6 000 characters | A follow-up judgment call: output limit and the input cut; no tools | web and mail | `coordinator/followup/judge.ts` |
+| 30 s, one at a time | The follow-up tick and its concurrency; a due check records its own time, so a PC that slept gets one overdue check, not one per missed interval | web and mail | `coordinator/index.ts`, `coordinator/followup/service.ts` |
+| 3 hours | `MAIL_CHECK_MS`: the mail source lists new headers (sender, subject, date) outside the quiet hours, with its own switch (off by default); at most the 100 newest are held for the next pass, 50 are fetched per check | initiatives, web and mail | `shared/initiative/heartbeat.ts`, `coordinator/initiative/sources.ts`, `coordinator/tools/email.ts` |
+| 24 hours | `APPROVAL_TIMEOUT_MS`: an approval of an unattended run (routine, house rule, company agent) that nobody answers is denied (spec 035 Q15); a conversation the person is using never expires. Needs initiatives and the approvals source on | initiatives, telegram | `shared/initiative/approval.ts` |
+| 60 s | The sweep that expires unattended approvals (also once at start) | initiatives | `coordinator/index.ts`, `coordinator/initiative/approvals.ts` |
 
 Written by hand from the code; when you add a row, verify the name in the code.

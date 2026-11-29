@@ -3,7 +3,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path'
 import * as z from 'zod/v4'
 import { sanitizeAttachmentSettings } from '../shared/attach/settings'
+import { acceptChatPatch, sanitizeChatSettings } from '../shared/chat/toolActivity'
 import { acceptDreamPatch, sanitizeDreamSettings } from '../shared/dream/settings'
+import { acceptSearchPatch, sanitizeSearchSettings } from '../shared/search/settings'
+import { acceptInitiativePatch, sanitizeInitiativeSettings } from '../shared/initiative/settings'
 import { applyMetaDefault, DEFAULT_AGENTS, defaultSettings, OFFICE_TOOLS } from '../shared/defaults'
 import { type Language, parseLanguage, resolveLanguage } from '../shared/i18n/language'
 import { acceptImagesPatch, migrateLegacyVision, omitLegacyVision, sanitizeImagesSettings } from '../shared/images/vision'
@@ -13,6 +16,9 @@ import { mainError } from './messages'
 import type { PublicSettings, SecretProviderId, Settings } from '../shared/types'
 
 const ENC_PREFIX = 'enc:'
+
+/** The slots `settings:setApiKey` accepts. */
+export const SECRET_PROVIDERS: readonly SecretProviderId[] = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta', 'openai', 'telegram', 'elevenlabs', 'email', 'tavily', 'exa', 'brave']
 
 const languageSchema = z.enum(['es', 'en'])
 
@@ -108,7 +114,10 @@ export class SettingsStore {
           openai: { apiKey: this.open(stored.providers?.openai?.apiKey ?? '') },
           telegram: { apiKey: this.open(stored.providers?.telegram?.apiKey ?? '') },
           elevenlabs: { apiKey: this.open(stored.providers?.elevenlabs?.apiKey ?? '') },
-          email: { apiKey: this.open(stored.providers?.email?.apiKey ?? '') }
+          email: { apiKey: this.open(stored.providers?.email?.apiKey ?? '') },
+          tavily: { apiKey: this.open(stored.providers?.tavily?.apiKey ?? '') },
+          exa: { apiKey: this.open(stored.providers?.exa?.apiKey ?? '') },
+          brave: { apiKey: this.open(stored.providers?.brave?.apiKey ?? '') }
         },
         telegram: { ...base.telegram, ...stored.telegram },
         voice: { ...base.voice, ...stored.voice },
@@ -126,7 +135,10 @@ export class SettingsStore {
         background: { ...base.background, ...stored.background },
         privacy: { ...base.privacy, ...stored.privacy },
         attachments: sanitizeAttachmentSettings(stored.attachments),
+        chat: sanitizeChatSettings(stored.chat),
         dream: sanitizeDreamSettings(stored.dream),
+        search: sanitizeSearchSettings(stored.search),
+        initiatives: sanitizeInitiativeSettings(stored.initiatives),
         routines: stored.routines ?? []
       }
       if (!merged.agents?.length) merged.agents = base.agents
@@ -180,7 +192,10 @@ export class SettingsStore {
         openai: { apiKey: encrypt(this.settings.providers.openai.apiKey) },
         telegram: { apiKey: encrypt(this.settings.providers.telegram.apiKey) },
         elevenlabs: { apiKey: encrypt(this.settings.providers.elevenlabs.apiKey) },
-        email: { apiKey: encrypt(this.settings.providers.email.apiKey) }
+        email: { apiKey: encrypt(this.settings.providers.email.apiKey) },
+        tavily: { apiKey: encrypt(this.settings.providers.tavily.apiKey) },
+        exa: { apiKey: encrypt(this.settings.providers.exa.apiKey) },
+        brave: { apiKey: encrypt(this.settings.providers.brave.apiKey) }
       },
       companySecrets: Object.fromEntries(Object.entries(this.settings.companySecrets).map(([id, value]) => [id, encrypt(value)]))
     }
@@ -207,22 +222,32 @@ export class SettingsStore {
         openai: { hasKey: !!providers.openai.apiKey, fromEnv: !!process.env.OPENAI_API_KEY },
         telegram: { hasKey: !!providers.telegram.apiKey, fromEnv: !!process.env.TELEGRAM_BOT_TOKEN },
         elevenlabs: { hasKey: !!providers.elevenlabs.apiKey, fromEnv: !!process.env.ELEVENLABS_API_KEY },
-        email: { hasKey: !!providers.email.apiKey, fromEnv: false }
+        email: { hasKey: !!providers.email.apiKey, fromEnv: false },
+        // No environment variable is read for the search keys.
+        tavily: { hasKey: !!providers.tavily.apiKey, fromEnv: false },
+        exa: { hasKey: !!providers.exa.apiKey, fromEnv: false },
+        brave: { hasKey: !!providers.brave.apiKey, fromEnv: false }
       }
     }
   }
 
   /** Applies a partial update from the renderer. Provider secrets are changed only through setApiKey. */
   update(patch: Partial<PublicSettings>): Settings {
-    const { providers, companyPasswords: _derived, language, dream, images, home, ...rest } = patch
+    const { providers, companyPasswords: _derived, language, chat, dream, search, initiatives, images, home, ...rest } = patch
     // Validated before anything changes, so a bad value leaves the settings untouched.
     const parsed = language === undefined ? undefined : languageSchema.safeParse(language)
     if (parsed && !parsed.success) throw new Error(mainError(this.settings.language, 'invalid-language'))
     const chosen = parsed?.data
     const previous = this.settings.language
     this.settings = { ...this.settings, ...rest }
+    // A malformed switch keeps the previous value (spec 040 AC-1.3).
+    if (chat !== undefined) this.settings.chat = acceptChatPatch(this.settings.chat, chat)
     // A bad cap or switch keeps the previous value (spec 033 AC-1.3).
     if (dream !== undefined) this.settings.dream = acceptDreamPatch(this.settings.dream, dream)
+    // Same for web search: a bad cap or switch keeps the previous value (spec 044).
+    if (search !== undefined) this.settings.search = acceptSearchPatch(this.settings.search, search)
+    // Same for the initiatives (spec 035 AC-1.3).
+    if (initiatives !== undefined) this.settings.initiatives = acceptInitiativePatch(this.settings.initiatives, initiatives)
     // `images` is replaced whole, so a patch that leaves the see choice out or malforms it keeps the current one (spec 038 AC-1.8).
     if (images !== undefined) this.settings.images = acceptImagesPatch(this.settings.images, images)
     // The old House vision keys never come back (AC-3.4).

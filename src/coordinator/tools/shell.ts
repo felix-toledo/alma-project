@@ -6,7 +6,7 @@ import { defineTool, toolText, truncateMiddle } from './types'
 const MAX_OUTPUT_CHARS = 200_000
 
 /** Keys Alma itself reads from the environment: a command the model runs has no business seeing them. */
-const APP_SECRET_ENV = new Set(['ANTHROPIC_API_KEY', 'XAI_API_KEY', 'DEEPSEEK_API_KEY', 'AI_GATEWAY_API_KEY', 'META_API_KEY', 'OPENAI_API_KEY', 'ELEVENLABS_API_KEY', 'TELEGRAM_BOT_TOKEN'])
+const APP_SECRET_ENV = new Set(['ANTHROPIC_API_KEY', 'XAI_API_KEY', 'DEEPSEEK_API_KEY', 'AI_GATEWAY_API_KEY', 'META_API_KEY', 'OPENAI_API_KEY', 'ELEVENLABS_API_KEY', 'TELEGRAM_BOT_TOKEN', 'TAVILY_API_KEY', 'EXA_API_KEY', 'BRAVE_API_KEY'])
 
 /** The environment for a model-run command: the user's own, minus Alma's provider keys. */
 export function commandEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {

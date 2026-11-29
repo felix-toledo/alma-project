@@ -53,7 +53,7 @@ Details that matter and are easy to miss, all in `approval.ts`:
 | Group | How it is offered | Tools |
 |---|---|---|
 | Profile tools ("builtin") | Only the names listed in the agent's `profile.tools` (see `builtinTools`, `src/coordinator/tools/index.ts`) | 12: `read_file`, `list_dir`, `search_files`, `write_file`, `edit_file`, `run_command`, `generate_image`, `compose_image`, `instagram_publish`, `office_read`, `office_create`, `office_edit` |
-| App tools | Offered to every agent regardless of its profile (`appTools()`, `agent.ts:62`), each gated by a condition (table below) | 47 |
+| App tools | Offered to every agent regardless of its profile (`appTools()`, `agent.ts:62`), each gated by a condition (table below) | 48 |
 | Delegation | `delegate_task`, only if `profile.canDelegate`, depth 0, there is at least one other non-company agent, and the agent is not in a company (`agent.ts:260`) | 1 |
 | MCP | All tools of connected MCP servers, only if `profile.allowMcp` | variable, named `mcp__<server>__<tool>` |
 
@@ -70,6 +70,7 @@ Conditions for the app tools (`agent.ts:62-74`):
 | Vault and knowledge (7) | There is an active vault (`ctx.knowledge`). In a company run, it is the company's vault |
 | Routines (4), web (2), `send_telegram`, `look_at_image`, `read_attachment` | Always. Spec 031 adds no tool and no `ToolRisk`: files sent from the paired phone are read with the same `read_attachment` in phone-started runs, and it still never asks |
 | Home (19) | The house service exists, the setting `home.enabled` is on, and the agent is not a company agent |
+| `follow_up` (1, risk `memory`, plan §12 O-6) | An attended, top-level run of an agent with no company seat, when the follow-up service exists (`offersFollowups`, spec 035 plan §12 O-7): never in routine, house-rule or company runs, nor in a sub-agent |
 | Mail (3) | Mail is configured: address, IMAP host, SMTP host and the app password are all set (`emailConfigured`, `tools/email.ts:12`) |
 | WhatsApp (2) | The linked WhatsApp is on (a company only gets it when `company.whatsapp` is set) |
 | Company (7) | Only when the run belongs to a company agent. These are the "company-only" tools |
@@ -148,7 +149,7 @@ Availability: **profile** = needs the name in `profile.tools`; **app** = offered
 
 | name | module | risk | approval | purpose | source file |
 |---|---|---|---|---|---|
-| `web_search` | web and mail | `read` | never asks | Search the web; returns title, link and snippet | `tools/web.ts:116` |
+| `web_search` | web and mail | `read` | never asks | Search the web; returns title, link and snippet. Tries Tavily, Exa, Brave (keys saved), Anthropic's own search (opt-in, paid), then DuckDuckGo html, lite and Bing (spec 044) | `tools/web.ts:116` |
 | `fetch_url` | web and mail | `read` | never asks | Fetch a page and return it as text; private hosts are refused | `tools/web.ts:145` |
 
 ### Mail (app tools, standalone, only when mail is configured)

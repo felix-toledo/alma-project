@@ -19,10 +19,12 @@ import {
   toggleControl,
   type MenuView
 } from './home-menu'
+import type { Answer as InitiativeAnswer } from '../../shared/initiative/feedback'
 import { APPROVAL_INPUT_LIMIT, approvalButtons, approvalPrompt, approvalToast, describeTelegramError } from './texts'
 
 const TELEGRAM_LIMIT = 4096
 const STATUS_EDIT_MS = 1500
+const INITIATIVE_ANSWERS = ['useful', 'notNow', 'never'] as const
 
 export interface TelegramDeps {
   settings(): Settings
@@ -40,6 +42,8 @@ export interface TelegramDeps {
   saveImage?(bytes: Buffer, name: string): string
   onEvent(listener: (event: LiveEvent) => void): () => void
   respondApproval(approvalId: string, decision: 'allow' | 'deny' | 'always'): void
+  /** Records the answer to an initiative (spec 035 AC-4.1); false when the id is unknown or already answered. */
+  initiativeFeedback?(id: string, answer: InitiativeAnswer): boolean
   onStatus(status: TelegramStatus): void
   /** The house behind the /home panel; snapshot() is null while it is off or still connecting. */
   home?: {
@@ -99,6 +103,7 @@ export class TelegramChannel {
   private runningToken = ''
   private status: TelegramStatus = { state: 'off' }
   private approvalMessages = new Map<string, { chatId: number; messageId: number; text: string }>()
+  private initiativeMessages = new Map<string, { chatId: number; messageId: number; text: string }>()
   private offApprovals: (() => void) | null = null
   private homeTokens = new HomeTokens()
 
@@ -131,14 +136,7 @@ export class TelegramChannel {
   private async start(token: string): Promise<void> {
     this.setStatus({ state: 'connecting' })
     const bot = new Bot(token)
-    // Without this, any error thrown in a handler stops polling for good (ALMA's bot went silent that way).
-    bot.catch((error) => console.error('[telegram]', error.error))
-    bot.command('start', (ctx) => this.onStart(ctx))
-    bot.command('nuevo', (ctx) => this.onNew(ctx))
-    bot.on('message:text', (ctx) => this.onText(ctx, ctx.message.text))
-    bot.on(['message:voice', 'message:audio'], (ctx) => this.onVoice(ctx))
-    bot.on('message:photo', (ctx) => this.onPhoto(ctx))
-    bot.on('callback_query:data', (ctx) => this.onCallback(ctx))
+    this.wire(bot)
     try {
       await bot.init()
     } catch (error) {
@@ -155,12 +153,27 @@ export class TelegramChannel {
       })
   }
 
+  private wire(bot: Bot): void {
+    // Without this, any error thrown in a handler stops polling for good (ALMA's bot went silent that way).
+    bot.catch((error) => console.error('[telegram]', error.error))
+    // grammY handles updates one by one, so a handler that waits for a whole run would hold the queue while the run
+    // waits for an approval button press that is queued behind it. Runs start detached; the callbacks stay awaited.
+    const detach = (work: Promise<void>): void => void work.catch((error) => console.error('[telegram]', error))
+    bot.command('start', (ctx) => this.onStart(ctx))
+    bot.command('nuevo', (ctx) => this.onNew(ctx))
+    bot.on('message:text', (ctx) => detach(this.onText(ctx, ctx.message.text)))
+    bot.on(['message:voice', 'message:audio'], (ctx) => detach(this.onVoice(ctx)))
+    bot.on('message:photo', (ctx) => detach(this.onPhoto(ctx)))
+    bot.on('callback_query:data', (ctx) => this.onCallback(ctx))
+  }
+
   async stop(): Promise<void> {
     const bot = this.bot
     this.bot = null
     this.offApprovals?.()
     this.offApprovals = null
     this.approvalMessages.clear()
+    this.initiativeMessages.clear()
     if (bot?.isRunning()) await bot.stop().catch(() => {})
   }
 
@@ -169,6 +182,22 @@ export class TelegramChannel {
     const chatId = this.deps.settings().telegram.chatId
     if (!this.bot || chatId === null) return false
     for (const piece of splitForTelegram(text)) await this.bot.api.sendMessage(chatId, piece)
+    return true
+  }
+
+  /** An initiative with its why line and, unless it is a reply, the three feedback buttons (spec 035 AC-4.1). False when there is no bound chat. */
+  async notifyInitiative(initiative: { id: string; text: string; why: string; buttons?: boolean }): Promise<boolean> {
+    const chatId = this.deps.settings().telegram.chatId
+    if (!this.bot || chatId === null) return false
+    const text = `${initiative.text}
+
+${initiative.why}`.slice(0, TELEGRAM_LIMIT)
+    const keyboard = new InlineKeyboard()
+    if (initiative.buttons !== false) {
+      for (const answer of INITIATIVE_ANSWERS) keyboard.text(this.text(`initiative.feedback.${answer}`), `in:${initiative.id}:${answer}`)
+    }
+    const message = await this.bot.api.sendMessage(chatId, text, initiative.buttons === false ? undefined : { reply_markup: keyboard })
+    if (initiative.buttons !== false) this.initiativeMessages.set(initiative.id, { chatId, messageId: message.message_id, text })
     return true
   }
 
@@ -296,11 +325,23 @@ ${ctx.message!.caption}` : ''}`)
       const sent = this.approvalMessages.get(event.approvalId)
       if (!sent) return
       this.approvalMessages.delete(event.approvalId)
-      void this.bot.api.editMessageText(sent.chatId, sent.messageId, `${sent.text}\n\n${this.text('tg.answered')}`).catch(() => {})
+      void this.bot.api.editMessageText(sent.chatId, sent.messageId, `${sent.text}\n\n${this.text(event.expired ? 'tg.expired' : 'tg.answered')}`).catch(() => {})
     }
   }
 
-  private async askApproval(chatId: number, approval: PendingApproval): Promise<void> {
+  /** An approval of an unattended run (spec 035 AC-5.1); the ids come back so a restart can edit the message. Null when there is no bound chat. */
+  async sendApproval(approval: PendingApproval): Promise<{ chatId: number; messageId: number } | null> {
+    const chatId = this.deps.settings().telegram.chatId
+    if (!this.bot || chatId === null) return null
+    return this.askApproval(chatId, approval)
+  }
+
+  /** A message an earlier run left behind: the fixed expired line, and no keyboard (spec 035 AC-5.4). */
+  async expireMessage(chatId: number, messageId: number): Promise<void> {
+    await this.bot?.api.editMessageText(chatId, messageId, this.text('tg.expired'))
+  }
+
+  private async askApproval(chatId: number, approval: PendingApproval): Promise<{ chatId: number; messageId: number }> {
     const language = this.deps.settings().language
     const text = approvalPrompt(language, approval)
     const buttons = approvalButtons(language)
@@ -311,6 +352,7 @@ ${ctx.message!.caption}` : ''}`)
     keyboard.text(buttons.deny, `ap:${approval.approvalId}:deny`)
     const message = await this.bot!.api.sendMessage(chatId, text, { reply_markup: keyboard })
     this.approvalMessages.set(approval.approvalId, { chatId, messageId: message.message_id, text })
+    return { chatId, messageId: message.message_id }
   }
 
   private async onCallback(ctx: Context): Promise<void> {
@@ -319,10 +361,25 @@ ${ctx.message!.caption}` : ''}`)
       if (!this.check(ctx)) return void (await ctx.answerCallbackQuery())
       return this.onHomeCallback(ctx, data)
     }
+    const initiative = /^in:([\w-]+):(useful|notNow|never)$/.exec(data)
+    if (initiative) return this.onInitiativeCallback(ctx, initiative[1], initiative[2] as InitiativeAnswer)
     const match = /^ap:([\w-]+):(allow|always|deny)$/.exec(data)
     if (!match || !this.check(ctx)) return void (await ctx.answerCallbackQuery())
     this.deps.respondApproval(match[1], match[2] as 'allow' | 'always' | 'deny')
     await ctx.answerCallbackQuery({ text: approvalToast(this.deps.settings().language, match[2] as 'allow' | 'always' | 'deny') })
+  }
+
+  /** A tap on an initiative's buttons: only the bound chat answers, and the keyboard goes away once it is recorded. */
+  private async onInitiativeCallback(ctx: Context, id: string, answer: InitiativeAnswer): Promise<void> {
+    if (!this.check(ctx) || !this.deps.initiativeFeedback?.(id, answer)) return void (await ctx.answerCallbackQuery())
+    await ctx.answerCallbackQuery({ text: this.text('tg.answered') })
+    const sent = this.initiativeMessages.get(id)
+    this.initiativeMessages.delete(id)
+    // Not editing with a keyboard removes it; a message from before a restart is not in the map, so only its buttons go.
+    if (sent) void this.bot?.api.editMessageText(sent.chatId, sent.messageId, `${sent.text}
+
+${this.text('tg.answered')}`).catch(() => {})
+    else void ctx.editMessageReplyMarkup().catch(() => {})
   }
 
   /** A tap on the Casa panel. Every action re-reads the live snapshot, so a tap always sees the house as it is now. */

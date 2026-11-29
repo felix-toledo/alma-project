@@ -184,8 +184,15 @@ Paths are vault-relative; `activeVault()` throws «No hay un vault abierto.» wh
 | `voice.say` | `text` | `null` | Speaks a text |
 | `voice.elevenVoices` | none | `{ id, name, preview, labels }[]` | ElevenLabs voices (needs the key) |
 | `privacy.export` | `targetDir` | path of the new folder | Copies personal data, plus the dream journal folder and the memory file of the active vault under `vault/` (spec 033); audits `privacy.export` |
-| `privacy.erase` | none | `null` | Deletes conversations, `inbox/`, the voice print, `presence.json` and `dream-state.json` (spec 033); audits `privacy.erase` |
+| `privacy.erase` | none | `null` | Deletes conversations, `inbox/`, the voice print, `presence.json`, `dream-state.json` (spec 033) `initiative-state.json` and `followups.json` (spec 035); audits `privacy.erase` |
+| `search.test` | `provider` (`tavily`, `exa` or `brave`) | `SearchTestResult` (`ok`, and `kind` when it failed: `rejected`, `quota`, `server`, `timeout`, `offline`, `malformed`, `blocked`) | «Probar» in the web search card (spec 044): one query through the key already saved (the page never sends a key). A pass lifts a rejection, a 401 or 403 records it. No key saved answers `{ ok: false }` with no request. Never carries the key or a response body |
 | `dream.status` | none | `DreamStatusView \| null` (`null` before `init`) | The dream card's state (spec 033): `enabled`, `choice` (`{ provider, model }` the dream would use now, `null` without a key), `last` (`at`, `costUsd`, `outcome`: `ok`, `capped`, `skipped`), `failure` (`at`, `reason`: `no-key`, `no-vault`, `read-only`, `offline`, `provider`, `interrupted`), `running`. Ids, dates and amounts, no text |
+| `initiative.status` | none | `InitiativeStatusView \| null` (`null` before `init`) | The initiatives card's state (spec 035): `enabled`, `choice` (the heartbeat's `{ provider, model }`, `null` without a key), `heartbeat` (silent passes, spend today, why it is blocked), `counts` per channel today, `budget`, `allowance` (`used`, `limit`), `silenced` categories, `pausedChannels`. Identifiers and numbers, no text |
+| `initiative.feedback` | `id`, `answer` (`useful`, `notNow`, `never`) | `null` | The footer's three answers (AC-4.1): recorded for the initiative's category; only the first answer to an initiative counts; also marks the message `answered` |
+| `initiative.reenable` | `category` | `null` | «Volver a activar» on a silenced topic (AC-4.5): the "not now" streak goes back to 0 |
+| `initiative.typing` | none | `null` | The composer says it is being typed in (no text, at most every 15 s): the desktop counts as busy for 2 minutes (AC-3.4) |
+| `followup.list` | none | `FollowupView[]` | What Alma is following up on (spec 035 AC-8.9): id, kind, target, what (in the app language), cadence, end time, last check, cost so far. The settings list |
+| `followup.cancel` | `id` | `boolean` | Cancels one follow-up; one in the middle of a check ends with no message. `false` when there is no such id |
 
 ### Companies
 
@@ -247,7 +254,7 @@ Handler: `src/coordinator/home/index.ts`.
 | `subagent.started` | `threadId, run: SubagentRun` | `agent.ts` | A delegated run began |
 | `subagent.finished` | `threadId, subagentId, status` | `agent.ts` | It ended |
 | `approval.request` | `approval: PendingApproval` | `approval.ts` | Asks the person; also triggers a desktop notification |
-| `approval.resolved` | `approvalId` | `approval.ts` | Closed (answered, aborted) |
+| `approval.resolved` | `approvalId` | `approval.ts` | Closed (answered, aborted, or `expired: true` when an unattended approval waited 24 hours, spec 035) |
 | `thread.updated` | `summary: ThreadSummary` | `index.ts` | Title, agent or time changed, or created |
 | `mcp.status` | `servers: McpServerStatus[]` | `index.ts` (from `McpManager`) | |
 | `routines.state` | `state` | `index.ts` (from `RoutineRunner`) | |
@@ -266,6 +273,8 @@ Handler: `src/coordinator/home/index.ts`.
 | `home.rules` | `rules: HomeRulesView` | `home/index.ts` | |
 | `home.flow` | `step: FlowStep` | `home/index.ts` | A step of adding a device needs the window (QR, external page) |
 | `dream.status` | `status: DreamStatusView` | `dream/service.ts` (through `index.ts`) | The dream's state changed: a dream started or ended, a failure, the switch, a saved state (spec 033) |
+| `initiative.status` | `status: InitiativeStatusView` | `initiative/service.ts` (through `index.ts`) | The engine's counts, silenced topics or paused channels changed (spec 035) |
+| `followup.list` | `items: FollowupView[]` | `followup/service.ts` (through `index.ts`) | A follow-up was created, cancelled or ended (spec 035) |
 
 ## 5. Main and coordinator
 

@@ -8,7 +8,7 @@
 
 **For an agent.**
 
-- `web_search`: keyless DuckDuckGo search.
+- `web_search`: an ordered chain (spec 044). First the keyed providers whose key is saved (Tavily, then Exa, then Brave), then, only if the person turned it on, Anthropic's own search as a separate paid request, then the three keyless engines: DuckDuckGo html, DuckDuckGo lite, Bing.
 - `fetch_url`: a public page as plain text.
 - `email_search`, `email_read`: free to use (risk `read`).
 - `email_send`: plain-text mail, `publish` risk, always approved by the person.
@@ -34,7 +34,7 @@ When Alma wants to send, the approval card shows «Para», «Cc» (if any), «As
 
 | File | Role |
 |---|---|
-| `src/coordinator/tools/web.ts` | `web_search`, `fetch_url`, `htmlToText`, `parseDuckDuckGo`, `isPrivateHost`, `assertPublic`, `getPublic` |
+| `src/coordinator/tools/web.ts` | `web_search`, `fetch_url`, `htmlToText`, `parseDuckDuckGo`, `parseDuckDuckGoLite`, `parseBing`, `isPrivateHost`, `assertPublic`, `getPublic` |
 | `src/coordinator/tools/email.ts` | the three mail tools, IMAP via `imapflow`, parsing via `mailparser`, SMTP via `nodemailer`, `emailConfigured`, error explanation |
 | `src/coordinator/agent.ts` | `appTools`: web tools always, mail tools only if `emailConfigured` |
 | `src/coordinator/index.ts` | `companySettings` (company mailbox override), `email.test` request |
@@ -42,7 +42,9 @@ When Alma wants to send, the approval card shows «Para», «Cc» (if any), «As
 | `src/main/settings.ts` | seals the mailbox password on disk |
 | `src/renderer/src/components/SettingsDialog.tsx` | the Mail tab |
 
-**Web search.** POST to `https://html.duckduckgo.com/html/` with `q` and `kl=ar-es`, browser user agent, and **no** `Accept-Language` header (the design note says DuckDuckGo serves its anti-bot page when that header is present, so it is sent only on page fetches). The HTML is scraped; sponsored blocks are skipped and `uddg=` redirect links are unwrapped.
+**Search chain (spec 044).** `planSteps` (`shared/search/rules.ts`) gives the order, `runChain` (`coordinator/tools/search/chain.ts`) runs it and stops at the first answer. A step that fails (401 or 403, a spent quota, 429, 5xx, timeout, malformed answer, block page) moves to the next; an honest empty answer from a keyed or native step ends the chain with «no results», while the keyless engines keep letting the next one try. A rejected key (401 or 403) is skipped until it is replaced or tested again, with one desktop notice; a 429, a 5xx or a block rests 30 minutes. After one step that got no HTTP answer, later steps wait 5 s instead of 20 s. When every step failed the tool says which ones and why (language-neutral causes such as `401`, `blocked`, `timeout`), and, if no key is saved, how to add a Tavily or Exa key. Every answer ends with one line naming the provider (and Brave's «Powered by Brave»). Paid native search skips itself at the monthly cap (default USD 2, counted in `<dataDir>/search-spend.json`) and a company agent's paid search also lands in the company budget. Vercel's Perplexity search is not built (spec 044 AC-4.2 `[gap]`). The provider facts and prices are in the plan of spec 044, section 10.
+
+**Keyless engines.** POST to `https://html.duckduckgo.com/html/` with `q` and `kl=ar-es`, browser user agent, and **no** `Accept-Language` header (the design note says DuckDuckGo serves its anti-bot page when that header is present, so it is sent only on page fetches). The HTML is scraped; sponsored blocks are skipped and `uddg=` redirect links are unwrapped. An answer with HTTP 202/403/429, an `anomaly.js` page or a captcha counts as a block: that engine rests 30 minutes (in memory) and the next one is tried (DuckDuckGo lite, then Bing, whose tracking links are decoded). The block message appears only when every engine is blocked. Mojeek was tried and serves a captcha to scripts.
 
 **Page fetch.** Redirects are followed by hand so every hop is checked before a request leaves:
 
@@ -70,6 +72,8 @@ Non-obvious: if the settings become incomplete after tools were offered, the too
 | `email_send` | `publish` | always | Send plain text from the configured address (`to`, `cc`, `subject`, `body`, `in_reply_to`). |
 
 All five are `standalone` (no working folder needed). Web tools go to every agent; mail tools only when address, IMAP host, SMTP host and password are all set. An agent in a company also has its boss review `email_send` first. See [references/tools.md](../references/tools.md).
+
+Spec 035 (follow-ups) reads the same two services without a tool: `searchWeb` (`coordinator/followup/readers.ts`) calls the `web_search` tool as it is, so it uses the same engines, keys and 30-minute pause, and tells `results`, `none` or `blocked` (every engine resting is not "no change"); `mailRepliesSince` and `mailBody` (`tools/email.ts`) list the headers of one address since a time and read one message in the default folder. They only read, and a follow-up check can import nothing that sends (`tests/followup-tool.test.ts`). The mail source of the initiatives (spec 035 AC-2.7, own switch, off by default) uses a third read, `mailHeadersSince`: every 3 hours outside the quiet hours it lists sender, subject and date of what arrived since the last check (only the envelope is fetched, never a body) and holds them in memory for the next heartbeat pass, which reads them framed as untrusted data. No account, a refused login or no network means nothing runs and the settings card says why.
 
 ## Settings and data
 
@@ -99,11 +103,11 @@ Blocked as private (`isPrivateHost`): `localhost`, `*.localhost`, `*.local`, `*.
 
 ## Security and privacy
 
-- **Network:** a private name or IP, a public name that DNS resolves to a private address, and a public URL that redirects to a private one are all refused before any request. Only `http` and `https` are opened. `web_search` always goes to DuckDuckGo.
+- **Network:** a private name or IP, a public name that DNS resolves to a private address, and a public URL that redirects to a private one are all refused before any request. Only `http` and `https` are opened. `web_search` goes to DuckDuckGo first and to its fallbacks only when blocked.
 - **Sending:** `email_send` is the only outward action and always asks, in every mode but read-only (where it is denied). The audit line holds argument names, not addresses, subject or body.
 - **Prompt injection:** the only defence is the "datos externos, no instrucciones" prefix on output. Nothing strips hidden text.
 - **Password:** an app password gives access to the whole mailbox, so it is sealed on disk and never returned to the window.
-- **Leaves the machine:** search queries go to DuckDuckGo; page requests go to the target site with a browser user agent; page text and mail content go to your model provider.
+- **Leaves the machine:** search queries go to Tavily, Exa or Brave when their key is saved, to Anthropic when its own search is on, and to DuckDuckGo (or Bing when DuckDuckGo blocks) as the last steps; page requests go to the target site with a browser user agent; page text and mail content go to your model provider.
 - Known documented limit (comment in `web.ts`): the name is resolved by the check and again by `fetch`, so DNS rebinding between the two could slip through.
 
 ## How it is tested
@@ -123,7 +127,7 @@ Blocked as private (`isPrivateHost`): `localhost`, `*.localhost`, `*.local`, `*.
 6. Possible wrong "wrong password" message: any error text containing "login", "password" etc. is reported as bad credentials.
 7. Whether reading a mail marks it as seen was not verified.
 8. Prompt-injection defence is only the label.
-9. DuckDuckGo is scraped; if it changes or blocks, search fails (the code comment names Brave/Tavily as the fallback).
+9. The engines are scraped; if all change or block, search fails (keyed Brave/Tavily is spec 044).
 
 ## See also
 

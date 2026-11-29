@@ -53,5 +53,8 @@ export const general = {
   'instagram.testModeLabel': 'Completar el post pero no tocar «Compartir»',
   'instagram.testModeNote': 'Dejalo activado las primeras veces: el agente sube la imagen y escribe el texto en una ventana de Instagram, y vos verificás que todo quedó bien. Cuando lo desactives, después de tu aprobación el agente toca «Compartir» solo.',
   'instagram.beforeTitle': 'Antes de automatizar',
-  'instagram.beforeNote': 'Instagram no permite automatizar acciones sin su autorización. Si detecta publicaciones automatizadas puede bloquear acciones temporalmente o, si se repite, suspender la cuenta. Publicá poco (1 o 2 posts por día). Si Instagram cambia su página, la publicación automática puede fallar: en ese caso la ventana queda abierta para que termines a mano.'
+  'instagram.beforeNote': 'Instagram no permite automatizar acciones sin su autorización. Si detecta publicaciones automatizadas puede bloquear acciones temporalmente o, si se repite, suspender la cuenta. Publicá poco (1 o 2 posts por día). Si Instagram cambia su página, la publicación automática puede fallar: en ese caso la ventana queda abierta para que termines a mano.',
+  'settings.chat.title': 'Chat',
+  'settings.chat.showTools': 'Mostrar las herramientas que usa Alma',
+  'settings.chat.showToolsHint': 'Si lo apagás, las acciones terminadas se pliegan; las que esperan tu aprobación y las que fallan siguen a la vista.'
 } as const

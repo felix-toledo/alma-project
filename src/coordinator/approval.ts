@@ -12,10 +12,13 @@ export type Decision = 'allow' | 'deny' | 'always'
 export interface Answer {
   decision: Decision
   via?: AnswerChannel
+  /** Settled by the 24 hour timeout of an unattended approval (spec 035 AC-5.2). */
+  expired?: true
 }
 
 interface Waiter {
   approval: PendingApproval
+  requestedAt: number
   resolve(answer: Answer): void
 }
 
@@ -23,7 +26,10 @@ interface Waiter {
 export class ApprovalBroker {
   private waiting = new Map<string, Waiter>()
 
-  constructor(private emit: (event: LiveEvent) => void) {}
+  constructor(
+    private emit: (event: LiveEvent) => void,
+    private now: () => number = Date.now
+  ) {}
 
   /** `asked` gets the id as soon as the card is out, for what arrives later (the translated reason). */
   ask(approval: Omit<PendingApproval, 'approvalId'>, signal: AbortSignal, asked?: (approvalId: string) => void): Promise<Decision> {
@@ -38,12 +44,12 @@ export class ApprovalBroker {
       const settle = (answer: Answer): void => {
         if (!this.waiting.delete(approvalId)) return
         signal.removeEventListener('abort', onAbort)
-        this.emit({ type: 'approval.resolved', approvalId })
+        this.emit({ type: 'approval.resolved', approvalId, ...(answer.expired ? { expired: true } : {}) })
         resolve(answer)
       }
       const onAbort = (): void => settle({ decision: 'deny' })
       signal.addEventListener('abort', onAbort, { once: true })
-      this.waiting.set(approvalId, { approval: full, resolve: settle })
+      this.waiting.set(approvalId, { approval: full, requestedAt: this.now(), resolve: settle })
       this.emit({ type: 'approval.request', approval: full })
       asked?.(approvalId)
     })
@@ -63,6 +69,19 @@ export class ApprovalBroker {
     if (!waiter) return
     if (decision !== 'deny' && !canAnswerFrom(via, waiter.approval, APPROVAL_INPUT_LIMIT)) return
     waiter.resolve({ decision, via })
+  }
+
+  /** Denies one that nobody answered in time; false when it was already settled, so an answer at the same moment wins. */
+  expire(approvalId: string): boolean {
+    const waiter = this.waiting.get(approvalId)
+    if (!waiter) return false
+    waiter.resolve({ decision: 'deny', expired: true })
+    return true
+  }
+
+  /** When the card was shown, for the expiry watcher. */
+  requestedAt(approvalId: string): number | undefined {
+    return this.waiting.get(approvalId)?.requestedAt
   }
 
   pending(): PendingApproval[] {
@@ -114,7 +133,7 @@ async function autoReview(request: AuthorizationRequest): Promise<{ verdict: 'al
 async function askUser(request: AuthorizationRequest, flagged: boolean, reason?: string, allowAlways = true, source?: { provider: ProviderId; model: string }): Promise<Authorization> {
   const language = request.language ?? request.settings.language
   request.setState('pending-approval', reason)
-  const { decision, via } = await request.broker.askAnswer(
+  const { decision, via, expired } = await request.broker.askAnswer(
     {
       threadId: request.threadId,
       subagentId: request.subagentId,
@@ -135,6 +154,8 @@ async function askUser(request: AuthorizationRequest, flagged: boolean, reason?:
       })
     }
   )
+  // The card note is new; the model hears the denial of 004 BR-14 (spec 035 plan §10 G12).
+  if (expired) return { allowed: false, note: translate(language, 'approvals.note.expired'), denial: { key: 'tool.denied.rejectedByYou' } }
   const answered = (authorization: Authorization): Authorization => (via ? { ...authorization, via } : authorization)
   if (decision === 'always' && allowAlways) {
     request.rememberAlwaysAllow(request.toolName)

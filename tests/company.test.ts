@@ -110,4 +110,23 @@ describe('company engine', () => {
     expect(Object.keys(notes)[0]).toMatch(/^Reuniones\/.* Noviembre\.md$/)
     expect(engine.snapshot(company.id).tasks.some((t) => t.title === 'Campaña' && t.assignee === 'mkt' && t.meetingId === meeting.id)).toBe(true)
   })
+
+  it('AC-4.5 (044) a flat USD spend is added to the company and the member and raises the same 80 % and 100 % warnings once a month', () => {
+    const { company, engine, deps } = setup(10)
+    const told: string[] = []
+    deps.notify = (title) => void told.push(title)
+    engine.recordSpendUsd(company, 'ana', 7)
+    expect(engine.snapshot(company.id).spend.totalUsd).toBe(7)
+    expect(engine.snapshot(company.id).spend.byMember.ana).toBe(7)
+    expect(told).toHaveLength(0)
+    engine.recordSpendUsd(company, 'ana', 1.5)
+    expect(told).toHaveLength(1)
+    engine.recordSpendUsd(company, 'ana', 0.1)
+    expect(told).toHaveLength(1)
+    engine.recordSpendUsd(company, 'ana', 2)
+    expect(told).toHaveLength(2)
+    engine.recordSpendUsd(company, 'ana', 2)
+    expect(told).toHaveLength(2)
+    expect(engine.overBudget(company, 'ana')).toContain('presupuesto')
+  })
 })
