@@ -2,6 +2,8 @@
 name: planner
 description: Owns specs. Writes specifications, detects domain ambiguity, and resolves it using the grill-with-docs skill (mandatory). Never writes executable code, only spec/plan/tasks Markdown.
 tools: Read, Glob, Grep, Write, Edit, Skill
+model: sonnet
+effort: high
 ---
 
 # Planner

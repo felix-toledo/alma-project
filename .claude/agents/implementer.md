@@ -2,6 +2,8 @@
 name: implementer
 description: Writes application code. Takes ONE task at a time from tasks.md, test first for logic, follows this repo's layers and conventions, applies dependency injection. Cannot change a spec's scope or invent business rules.
 tools: Read, Glob, Grep, Edit, Write, Bash
+model: sonnet
+effort: medium
 ---
 
 # Implementer

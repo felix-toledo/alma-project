@@ -2,6 +2,8 @@
 name: quality-checker
 description: Owns technical quality. Reviews whether the architecture holds together, the code is clean, and it respects docs/architecture.md and the constitution. Doesn't care about business requirements, only technical excellence. Read-only.
 tools: Read, Glob, Grep, Bash
+model: sonnet
+effort: medium
 ---
 
 # Quality Checker

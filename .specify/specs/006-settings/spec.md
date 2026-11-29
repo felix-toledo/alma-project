@@ -49,7 +49,7 @@ coordinator right after it is saved.
 ## 5. Acceptance criteria
 
 ### Model, defaults and persistence (US-1, US-9)
-- **AC-1.1** (US-1) Given no `settings.json`, when the store loads, then the defaults apply: 9 default agents, `defaultAgentId` `general`, `approvalMode` `needs-approval`, `background` `{ runInTray: true, launchAtLogin: false }`, `privacy.threadRetentionDays` 0, Telegram enabled with no allowed users, voice and WhatsApp and house off, `language` the system language (`es` or `en`; any other or unreadable system language gives `en`; spec 025). [gap]
+- **AC-1.1** (US-1) Given no `settings.json`, when the store loads, then the defaults apply: 9 default agents, `defaultAgentId` `general`, `approvalMode` `needs-approval`, `background` `{ runInTray: true, launchAtLogin: false }`, `privacy.threadRetentionDays` 0, Telegram enabled with no allowed users, voice and WhatsApp and house off, `language` the system language (`es` or `en`; any other or unreadable system language gives `en`; spec 025). [gap] *Amended 2026-11-28 by [040](../040-tool-activity-visibility/spec.md): the defaults also include `chat` `{ showToolActivity: true }` (AC-1.1, AC-1.3 there).*
 - **AC-1.2** (US-1) The default agent list has unique ids and contains the default agent id. Test: tests/defaults.test.ts › "has unique agent ids and a default agent that exists"
 - **AC-1.3** (US-1) Every default agent only lists tools that exist, the Multimedia agent can run commands but never auto-approves `run_command`. Test: tests/defaults.test.ts › "ships a Multimedia agent that can run Remotion and only uses known tools"
 - **AC-1.4** (US-1) Vercel AI Gateway has its own agent and its own empty key slot. Test: tests/defaults.test.ts › "ships a Vercel AI Gateway agent with its own key slot"
@@ -93,6 +93,7 @@ coordinator right after it is saved.
 
 ### Dialog: Proveedores (US-3)
 - **AC-4.1** (US-3) The tab shows one card each for Anthropic, xAI, DeepSeek, Vercel AI Gateway, Meta (Muse) and OpenAI, with a badge «Key guardada» / «Usa <VAR>» / «Sin configurar»; a password input, «Guardar» (disabled when empty) and, when a key exists, «Borrar». [manual] Open Configuración → Proveedores, save and delete a key, and watch the badge.
+  *Amended 2026-11-28 by spec 044: the Providers tab also holds the «Búsqueda web» card with three new secret slots (`tavily`, `exa`, `brave`), a key test, and the opt-in native search switch with its monthly cap. The model provider cards do not list them.**
 - **AC-4.2** (US-3) The key input is cleared after saving and the stored value is never shown (placeholder «•••••••• (escribí una nueva para reemplazarla)»). [manual] Save a key and confirm the field is empty and no value is displayed.
 - **AC-4.3** (US-3) The xAI card has an editable «URL base» with «Guardar URL» (enabled only when changed). [manual] Edit the URL and watch the button enable.
 - **AC-4.4** (US-3) «Probar conexión» lists the provider's models and shows «Conectado · N modelos disponibles» or the error text. [manual] Click it with a valid and an invalid key.
@@ -130,7 +131,7 @@ coordinator right after it is saved.
 
 ### Dialog: General and Sonido y ambiente (US-8)
 - **AC-9.1** (US-8) «Carpeta de trabajo por defecto» shows the folder (or «(ninguna)») and «Elegir…» opens a native folder picker; cancelling changes nothing. [manual] Pick and cancel.
-- **AC-9.2** (US-8) «Al cerrar la ventana, seguir en la bandeja del sistema» maps to `background.runInTray`; «Abrir al iniciar Windows (minimizada)» to `background.launchAtLogin` (login item with `--hidden`). [manual] Toggle and check the tray icon and Windows startup apps.
+- **AC-9.2** (US-8) «Al cerrar la ventana, seguir en la bandeja del sistema» maps to `background.runInTray`; «Abrir al iniciar Windows (minimizada)» to `background.launchAtLogin` (login item with `--hidden`). [manual] Toggle and check the tray icon and Windows startup apps. *Amended 2026-11-28 by [040](../040-tool-activity-visibility/spec.md): the General tab gains a «Chat» group with the switch «Mostrar las herramientas que usa Alma» (`chat.showToolActivity`, on by default).*
 - **AC-9.3** (US-8) «Borrar conversaciones sin actividad» offers Nunca, 30, 90, 180 days, Al año (`privacy.threadRetentionDays`); «Exportar mis datos…» and «Borrar mi historial» (confirm; reloads the window after 1.2 s). Owner: `../022-security-and-privacy/spec.md`. [manual] Choose 30 days and check the select.
 - **AC-9.4** (US-8) «Sonido y ambiente» has «Sonidos de interfaz», «Música de fondo», «Volumen» (0 to 100 in steps of 5) and «Fondo en movimiento»; these are per-window browser preferences, not part of `settings.json`. Owner: `../023-app-shell-and-ui/spec.md`. [manual] Toggle and reload the app.
 - **AC-9.5** (US-8) Esc or a click on the backdrop closes the dialog, with no unsaved-changes prompt; the dialog opens on `providers` unless a caller asks for another tab. [manual] Press Esc.

@@ -96,6 +96,7 @@ Agents can write files, run PowerShell, send mail and move locks. The person nee
 - **AC-8.4** (US-8) Given a pending approval, when it is answered, then `approval.resolved` is emitted, the card disappears in every window, and the entry leaves `pending()`. [gap]
 - **AC-8.5** (US-8) Given a turn with several tool calls, when they need approval, then they run concurrently and several approvals can be pending at once, each answered on its own. [gap]
 - **AC-8.6** (US-8) Given an approval nobody answers, when time passes, then it stays pending: there is no timeout. [gap]
+  - _Amended by 035 (Q15): an approval of an unattended run expires after 24 hours and is denied; every other approval is unchanged._
 - **AC-8.7** (US-8) Given the app closed while tools were running, when the conversation is reopened, then dangling tool calls are closed with an error result "Interrumpido: …". Test: tests/agent.test.ts › "closes tool calls left without results"
 
 ### Trail
@@ -108,6 +109,7 @@ Agents can write files, run PowerShell, send mail and move locks. The person nee
 - **AC-10.3** (US-7) Given a button tap from a chat or user that is not the bound private chat of an allowed user, when received, then it is ignored without answering the approval (same chat check as messages). Test: tests/telegram.test.ts › "never accepts groups, even from an allowed user", "once bound, only that chat works, whatever the username"
 - **AC-10.4** (US-7) Given callback data that does not match `ap:<id>:(allow|always|deny)`, when received, then it is ignored. [gap]
 - **AC-10.5** (US-7) Given approvals for threads other than the Telegram one, when requested, then nothing is sent to Telegram. [gap]
+  - _Amended by 035 (BR-2): approvals of unattended runs are also sent to the bound chat, with initiatives on._
 
 ### Answering by voice
 - **AC-11.1** (US-7) Given an approval on the voice conversation's thread, when requested, then Alma says "Necesito tu permiso para <tool name with spaces>[, y podría ser riesgoso]. ¿Sí o no?", records the answer and responds allow for yes and deny for no. [gap]
@@ -143,6 +145,7 @@ Agents can write files, run PowerShell, send mail and move locks. The person nee
 - **BR-9** Reviewer settings default to Anthropic with `DEFAULT_CLAUDE_MODEL`; changing them is via the "Aprobaciones" tab. (src/shared/defaults.ts)
 - **BR-10** A reviewer that errors, or an auto-review that is cancelled, never auto-allows: error → ask the person; cancelled → denied.
 - **BR-11** There is no time limit on a pending approval; it ends only by an answer or by the run's abort signal. (src/coordinator/approval.ts)
+  - _Amended by 035 (Q15): an unattended approval also ends by the 24 hour timeout (`ApprovalBroker.expire`), with initiatives on._
 - **BR-12** `MAX_ITERATIONS` is 80 model turns per run, so a run cannot ask for approvals forever. (src/coordinator/agent.ts)
 - **BR-13** Tools the company's agents run without asking: `write_file`, `edit_file`, `office_create`, `office_edit`, `generate_image`, `compose_image`, plus the agent's own `autoApproveTools`. Default agent templates for the community manager and designer auto-approve `generate_image`, `compose_image`, `write_file`, `edit_file`. (src/coordinator/agent.ts, src/shared/defaults.ts)
 - **BR-14** After a denial the model is told: "No se ejecutó: <note>. No reintentes la misma acción; consultá al usuario si la necesitás."

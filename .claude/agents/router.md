@@ -2,6 +2,8 @@
 name: router
 description: Router for the SDD pipeline. Takes the human's request, decides its size (feature / fix / chore) and which stage of the pipeline it is at, and delegates to the right agent. Implements nothing itself.
 tools: Read, Glob, Grep
+model: sonnet
+effort: low
 ---
 
 # Router

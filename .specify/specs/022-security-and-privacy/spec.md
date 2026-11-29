@@ -35,6 +35,7 @@ Agents run with the person's rights on their computer and read untrusted content
 ### Secrets
 - **AC-1.1** (US-1) Given an OS secure store (DPAPI), when a provider key, Telegram token, mail password or company mailbox password is saved, then `settings.json` holds it as `enc:` + base64 of the sealed value, never in clear. [gap]
 - **AC-1.2** (US-1) Given no secure store (or Linux `basic_text`), when a secret is saved, then it is not written to disk (stored as empty), lives only in memory for the session, and one console error says so; with `ALMA_ALLOW_PLAINTEXT_SECRETS=1` it is written in clear. [gap]
+  *Amended 2026-11-28 by spec 044: three more secret slots (`tavily`, `exa`, `brave`) follow the same rule, and new processors receive the search query; see `docs/security/PRIVACY.md`, `CONTROLS.md` and `RISKS.md` (R-18).**
 - **AC-1.3** (US-1) Given a `settings.json` from an older version holding a secret in clear, when Alma starts and a secure store exists, then the file is rewritten with the secret sealed; without a store it is not rewritten (it would blank the keys). [gap]
 - **AC-1.4** (US-1) Given a sealed value that cannot be decrypted (other user or machine), when settings load, then that secret reads as empty and nothing crashes. [gap]
 - **AC-1.5** (US-1) Given the renderer asks for settings, when `settings:get` or any settings update answers, then providers expose only `hasKey` and `fromEnv` (plus the xAI base URL) and company mailbox passwords only as booleans; no key value crosses to the UI. [gap]
@@ -133,6 +134,7 @@ Agents run with the person's rights on their computer and read untrusted content
 - **BR-14** The user-data folder can be redirected with `ALMA_USER_DATA` to isolate a test profile; a previous `MultiAgente` profile is copied once if no `settings.json` exists. (src/main/index.ts)
 
 - **BR-15** Pairing metadata (phone names, dates, scopes) is personal data: exported without key material, erased on request with immediate revocation (spec 026 BR-35).
+- **BR-16** _(added by 035)_ The initiative engine adds data and flows: `initiative-state.json` and `followups.json` (exported and erased with the history), the heartbeat's snapshot sent to the economy provider every 90 minutes, mail headers when the mail source is on, and Telegram approvals of unattended runs. See `docs/security/PRIVACY.md`, `RISKS.md` and `CONTROLS.md`.
 
 ## 7. Constraints and risks
 - Layers touched: `main` (`settings.ts`, `guard.ts`, `index.ts`), `shared` (`audit.ts`), `coordinator` (`privacy.ts`, `tools/web.ts`, `tools/paths.ts`, `tools/shell.ts`, `index.ts`), `renderer` (Markdown image blocking, Privacidad settings card, `index.html` CSP).

@@ -7,6 +7,7 @@ status: ready
 <!-- Written by `planner` on 2026-11-09 from the research report `reports/Alma proactiva sueño y navegador.md` ("El gatillo de la mañana", "Propuesta por etapas") and `research_notes/Alma proactiva sueño y navegador/alma_codebase.md` §4.
 Decisions: the wake-signal default (unlock or resume after at least 4 hours away; Home Assistant later) was proposed to the owner on 2026-11-08 and confirmed by the owner on 2026-11-09, marked (owner, confirmed 2026-11-09). On 2026-11-09 the owner accepted the planner's recommendation for every Open Question Q1-Q8 ("acepto todas"), marked (owner Qn), and later the same day for Q9-Q11 ("acepta todas"), marked (owner Qn) as well. No Open Question remains.
 First consumer: spec 033 (nightly dream and morning greeting). 033 works without this spec (first message of the day, catch-up at boot); with it, the greeting can reach the person when they unlock, wake or start the PC. Spec 035 (initiatives, not written yet) is the expected second consumer.
+_Amended by 035: the initiative engine is registered as a second consumer of the wake signal (it greets only when the dream cannot)._
 Status `ready` set by `planner` on 2026-11-09 on the owner's explicit instruction, given while away and relayed by the calling agent («empezá a hacer las tareas, después vemos si están bien o no, metele a full: plan, tasks y empezá a adelantar»). The owner may set it back to `draft` on return; plan.md and tasks.md would then have to move out with it. -->
 
 ## 1. Summary

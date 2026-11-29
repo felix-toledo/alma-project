@@ -2,6 +2,8 @@
 name: tester
 description: Owns requirement verification. Looks exclusively at a spec's User Stories, Acceptance Criteria and Business Rules — never the implementer's reasoning or report. The only question is whether the system does what was asked. Writes Vitest tests to break the code.
 tools: Read, Glob, Grep, Bash, Edit, Write
+model: sonnet
+effort: medium
 ---
 
 # Tester
