@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commandEnv } from '../src/coordinator/tools/shell'
 import type { ToolContext } from '../src/coordinator/tools/types'
-import { fetchUrlTool, htmlToText, isPrivateHost, parseDuckDuckGo } from '../src/coordinator/tools/web'
+import { ENGINE_PAUSE_MS, fetchUrlTool, htmlToText, isPrivateHost, parseBing, parseDuckDuckGo, parseDuckDuckGoLite, resetEnginePauses, webSearchTool } from '../src/coordinator/tools/web'
 
 const addresses = vi.hoisted(() => ({ byName: {} as Record<string, string> }))
 vi.mock('node:dns/promises', () => ({ lookup: async (name: string) => [{ address: addresses.byName[name] ?? '93.184.216.34', family: 4 }] }))
@@ -65,5 +65,74 @@ describe('web tools', () => {
   it('keeps the provider keys out of commands the model runs', () => {
     const env = commandEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'a', meta_api_key: 'm', TELEGRAM_BOT_TOKEN: 't', HOME: '/h' })
     expect(env).toEqual({ PATH: '/bin', HOME: '/h', CI: '1', NO_COLOR: '1' })
+  })
+
+  it('AC-3.5 (044) commandEnv strips the search key variable names too', () => {
+    const env = commandEnv({ PATH: '/bin', TAVILY_API_KEY: 't', exa_api_key: 'e', Brave_Api_Key: 'b', BRAVE_SEARCH_API_KEY_NOT_OURS: 'x', HOME: '/h' })
+    expect(env).toEqual({ PATH: '/bin', HOME: '/h', BRAVE_SEARCH_API_KEY_NOT_OURS: 'x', CI: '1', NO_COLOR: '1' })
+  })
+})
+
+const LITE = `<a rel="nofollow" href="https://lite.example/a" class='result-link'>Lite A</a></td></tr><tr><td class='result-snippet'>Snippet <b>A</b></td></tr>
+<a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Flite.example%2Fb" class='result-link'>Lite B</a></td></tr>`
+const BING = `<li class="b_algo" data-id><h2><a target="_blank" href="https://www.bing.com/ck/a?!&amp;&amp;p=1&amp;u=a1aHR0cHM6Ly9iaW5nLmV4YW1wbGUv&amp;ntb=1">Bing &#233;</a></h2><p class="b_lineclamp2">Resumen &#250;til</p></li>`
+
+describe('web_search with three free engines (plan F4)', () => {
+  const answers: Record<string, () => Response> = {}
+  const calls: string[] = []
+  const stub = () =>
+    vi.stubGlobal('fetch', async (input: string | URL) => {
+      const host = new URL(String(input)).host
+      calls.push(host)
+      return (answers[host] ?? (() => new Response('', { status: 500 })))()
+    })
+  const ddgBlocked = () => new Response('<html></html>', { status: 202 })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+    for (const k of Object.keys(answers)) delete answers[k]
+    calls.length = 0
+    resetEnginePauses()
+  })
+
+  it('reads the lite page and the Bing page', () => {
+    expect(parseDuckDuckGoLite(LITE)).toEqual([
+      { title: 'Lite A', url: 'https://lite.example/a', snippet: 'Snippet A' },
+      { title: 'Lite B', url: 'https://lite.example/b', snippet: '' }
+    ])
+    expect(parseBing(BING)).toEqual([{ title: 'Bing é', url: 'https://bing.example/', snippet: 'Resumen útil' }])
+  })
+
+  it('an HTTP 202 from DuckDuckGo is a block: the next engine answers, and the blocked one rests 30 minutes', async () => {
+    vi.useFakeTimers()
+    stub()
+    answers['html.duckduckgo.com'] = ddgBlocked
+    answers['lite.duckduckgo.com'] = () => new Response(LITE)
+    await expect(webSearchTool.run({ query: 'river' }, ctx)).resolves.toContain('https://lite.example/a')
+    expect(calls).toEqual(['html.duckduckgo.com', 'lite.duckduckgo.com'])
+    calls.length = 0
+    await webSearchTool.run({ query: 'river' }, ctx)
+    expect(calls).toEqual(['lite.duckduckgo.com'])
+    vi.advanceTimersByTime(ENGINE_PAUSE_MS + 1)
+    calls.length = 0
+    await webSearchTool.run({ query: 'river' }, ctx)
+    expect(calls).toEqual(['html.duckduckgo.com', 'lite.duckduckgo.com'])
+  })
+
+  it('falls to the third engine when the first two are blocked or down', async () => {
+    stub()
+    answers['html.duckduckgo.com'] = () => new Response('<script src="/anomaly.js"></script>', { status: 200 })
+    answers['lite.duckduckgo.com'] = () => new Response('', { status: 503 })
+    answers['www.bing.com'] = () => new Response(BING)
+    await expect(webSearchTool.run({ query: 'river' }, ctx)).resolves.toContain('https://bing.example/')
+  })
+
+  it('says it is blocked only when every engine is, and says "no results" when one really answered empty', async () => {
+    stub()
+    for (const host of ['html.duckduckgo.com', 'lite.duckduckgo.com', 'www.bing.com']) answers[host] = ddgBlocked
+    await expect(webSearchTool.run({ query: 'x' }, ctx)).rejects.toThrow(/blocked[\s\S]*Add a Tavily or Exa key/)
+    resetEnginePauses()
+    answers['www.bing.com'] = () => new Response('<html>nothing</html>')
+    await expect(webSearchTool.run({ query: 'x' }, ctx)).resolves.toContain('x')
   })
 })

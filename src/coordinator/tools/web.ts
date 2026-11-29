@@ -1,12 +1,21 @@
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import * as z from 'zod/v4'
-import { ENTITIES } from './htmlEntities'
 import type { Language } from '../../shared/i18n/language'
-import { defineTool, languageOf, ToolError, toolText, truncateMiddle } from './types'
+import { translate } from '../../shared/i18n/messages'
+import { hasKey } from '../../shared/attach/readers'
+import { failureKind, planSteps } from '../../shared/search/rules'
+import * as brave from './search/brave'
+import { runChain } from './search/chain'
+import { anthropicStep } from './search/native'
+import * as exa from './search/exa'
+import * as tavily from './search/tavily'
+import { decodeEntities, stripTags } from './search/text'
+import type { SearchResult, Step } from './search/types'
+import { defineTool, languageOf, ToolError, toolText, truncateMiddle, type ToolContext } from './types'
 
-// No API key needed: DuckDuckGo's HTML endpoint, and plain page fetches with a browser user agent.
-// ponytail: scraped HTML, no key; switch to Brave/Tavily (key in Settings) if DuckDuckGo starts blocking.
+// No API key needed: three free engines tried in turn (a blocked one rests 30 minutes), and plain page fetches with a browser user agent.
+// ponytail: scraped HTML, no key; Brave/Tavily with a key is spec 044.
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36'
 const TIMEOUT_MS = 20_000
 const MAX_REDIRECTS = 5
@@ -15,15 +24,6 @@ const MAX_REDIRECTS = 5
 export const ddgRegion = (language: Language): string => (language === 'en' ? 'us-en' : 'ar-es')
 export const acceptLanguage = (language: Language): string => (language === 'en' ? 'en-US,en;q=0.9,es;q=0.6' : 'es-AR,es;q=0.9,en;q=0.6')
 
-
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (whole, code: string) => {
-    if (code[0] === '#') return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10))
-    return ENTITIES[code] ?? whole
-  })
-}
-
-const stripTags = (html: string): string => decodeEntities(html.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim()
 
 /** Readable text of a page: drops scripts, styles and navigation, keeps one line per block. */
 export function htmlToText(html: string): { title: string; text: string } {
@@ -41,11 +41,7 @@ export function htmlToText(html: string): { title: string; text: string } {
   return { title, text }
 }
 
-export interface SearchResult {
-  title: string
-  url: string
-  snippet: string
-}
+export type { SearchResult }
 
 /** Results from DuckDuckGo's HTML page (ads skipped; redirect links unwrapped). */
 export function parseDuckDuckGo(html: string): SearchResult[] {
@@ -65,6 +61,43 @@ export function parseDuckDuckGo(html: string): SearchResult[] {
   return results
 }
 
+/** Results from DuckDuckGo's lite page (a table: one `result-link` and one `result-snippet` per result). */
+export function parseDuckDuckGoLite(html: string): SearchResult[] {
+  const results: SearchResult[] = []
+  const links = [...html.matchAll(/<a[^>]+href=["']([^"']+)["'][^>]*class=['"]result-link['"][^>]*>([\s\S]*?)<\/a>/g)]
+  links.forEach((link, i) => {
+    let url = decodeEntities(link[1])
+    const redirect = /[?&]uddg=([^&]+)/.exec(url)
+    if (redirect) url = decodeURIComponent(redirect[1])
+    if (url.startsWith('//')) url = `https:${url}`
+    if (!/^https?:\/\//.test(url) || /duckduckgo\.com\/y\.js/.test(url)) return
+    const after = html.slice(link.index + link[0].length, links[i + 1]?.index)
+    const snippet = /class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/.exec(after)?.[1] ?? ''
+    results.push({ title: stripTags(link[2]), url, snippet: stripTags(snippet) })
+  })
+  return results
+}
+
+/** Bing wraps each link in a click tracker whose `u` parameter is the target as `a1` + base64url. */
+function unwrapBing(href: string): string {
+  const u = /[?&]u=a1([\w-]+)/.exec(href)?.[1]
+  return u ? Buffer.from(u, 'base64url').toString('utf8') : href
+}
+
+/** Results from Bing's HTML page (tracking links unwrapped). */
+export function parseBing(html: string): SearchResult[] {
+  const results: SearchResult[] = []
+  for (const block of html.split(/<li class="b_algo"/).slice(1)) {
+    const link = /<h2[^>]*><a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(block)
+    if (!link) continue
+    const url = unwrapBing(decodeEntities(link[1]))
+    if (!/^https?:\/\//.test(url)) continue
+    const snippet = /<p class="b_lineclamp\d*"[^>]*>([\s\S]*?)<\/p>/.exec(block)?.[1] ?? ''
+    results.push({ title: stripTags(link[2]), url, snippet: stripTags(snippet) })
+  }
+  return results
+}
+
 /** The agent reads files too: keep page fetches off this machine and the local network. */
 export function isPrivateHost(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, '').toLowerCase()
@@ -78,16 +111,16 @@ export function isPrivateHost(hostname: string): boolean {
   return false
 }
 
-async function get(url: string, signal: AbortSignal, init: RequestInit = {}): Promise<Response> {
+async function get(url: string, signal: AbortSignal, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<Response> {
   try {
     return await fetch(url, {
       redirect: 'follow',
       ...init,
       headers: { 'User-Agent': UA, ...init.headers },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)])
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
     })
   } catch (error) {
-    throw new ToolError('tool.web.connect', { error: (error as Error).message })
+    throw new ToolError('tool.web.connect', { error: (error as Error).message }, { cause: error })
   }
 }
 
@@ -117,6 +150,96 @@ async function getPublic(first: URL, signal: AbortSignal, init: RequestInit): Pr
   }
 }
 
+/** A free search engine: how to ask it and how to read its page. No key; all scraped HTML. */
+interface Engine {
+  name: 'duckduckgo' | 'duckduckgo-lite' | 'bing'
+  brand: string
+  request(query: string, language: Language): { url: string; init: RequestInit }
+  parse(html: string): SearchResult[]
+}
+
+const form = { 'Content-Type': 'application/x-www-form-urlencoded' }
+// No Accept-Language on DuckDuckGo: it answers that with its anti-bot page.
+export const ENGINES: readonly Engine[] = [
+  {
+    name: 'duckduckgo',
+    brand: 'DuckDuckGo',
+    request: (q, l) => ({ url: 'https://html.duckduckgo.com/html/', init: { method: 'POST', headers: form, body: new URLSearchParams({ q, kl: ddgRegion(l) }) } }),
+    parse: parseDuckDuckGo
+  },
+  {
+    name: 'duckduckgo-lite',
+    brand: 'DuckDuckGo lite',
+    request: (q, l) => ({ url: 'https://lite.duckduckgo.com/lite/', init: { method: 'POST', headers: form, body: new URLSearchParams({ q, kl: ddgRegion(l) }) } }),
+    parse: parseDuckDuckGoLite
+  },
+  {
+    name: 'bing',
+    brand: 'Bing',
+    request: (q, l) => ({ url: `https://www.bing.com/search?${new URLSearchParams({ q, setlang: l === 'en' ? 'en' : 'es' })}`, init: { headers: { 'Accept-Language': acceptLanguage(l) } } }),
+    parse: parseBing
+  }
+]
+
+/** How long an engine that blocked us is left alone. */
+export const ENGINE_PAUSE_MS = 30 * 60_000
+const pausedUntil = new Map<string, number>()
+export const resetEnginePauses = (): void => pausedUntil.clear()
+
+/** An anti-bot answer: DuckDuckGo says 202 (or an `anomaly` page), others 403/429 or a captcha. */
+export const isBlocked = (status: number, html: string): boolean => status === 202 || status === 403 || status === 429 || /anomaly\.js|anomaly-modal|captcha/i.test(html)
+
+/** A keyless engine as a chain step: it keeps its own 30-minute rest, and an empty page lets the next engine try (AC-2.8). */
+function engineStep(engine: Engine): Step {
+  return {
+    id: engine.name,
+    brand: engine.brand,
+    paid: false,
+    emptyEndsChain: false,
+    async run(query, { max, language, signal, timeoutMs }) {
+      if ((pausedUntil.get(engine.name) ?? 0) > Date.now()) return { kind: 'failed', failure: 'blocked' }
+      try {
+        const { url, init } = engine.request(query, language)
+        const response = await get(url, signal, init, timeoutMs)
+        const html = await response.text()
+        const results = response.ok ? engine.parse(html).slice(0, max) : []
+        if (results.length) return { kind: 'results', results }
+        if (isBlocked(response.status, html)) {
+          pausedUntil.set(engine.name, Date.now() + ENGINE_PAUSE_MS)
+          return { kind: 'failed', failure: 'blocked', status: response.status }
+        }
+        return response.ok ? { kind: 'empty' } : { kind: 'failed', failure: failureKind({ status: response.status }), status: response.status }
+      } catch (error) {
+        if (signal.aborted) throw error
+        const cause = (error as { cause?: Error }).cause
+        return { kind: 'failed', failure: failureKind({ threw: cause?.name === 'TimeoutError' ? 'timeout' : 'network' }) }
+      }
+    }
+  }
+}
+
+/**
+ * The steps this run can try, in the order `planSteps` gives: the keyed providers whose key is saved, then the keyless engines.
+ * A context without `settings` (tests, old callers) simply has no keys (AC-2.8).
+ */
+function searchSteps(ctx: ToolContext): Step[] {
+  const providers = ctx.settings?.providers
+  const available = new Map<string, Step>(ENGINES.map((engine) => [engine.name, engineStep(engine)]))
+  const keys = { tavily: false, exa: false, brave: false }
+  for (const [slot, make] of [['tavily', tavily.step], ['exa', exa.step], ['brave', brave.step]] as const) {
+    const key = providers?.[slot]?.apiKey?.trim()
+    if (!key) continue
+    keys[slot] = true
+    available.set(slot, make(key))
+  }
+  // Paid native search is opt-in (AC-4.3). Vercel's is left out: see spec 044 AC-4.2 [gap].
+  const nativeEnabled = ctx.settings?.search?.native?.enabled === true
+  const anthropic = nativeEnabled && !!providers?.anthropic && hasKey(ctx.settings, 'anthropic', process.env)
+  if (anthropic) available.set('native-anthropic', anthropicStep(providers.anthropic.apiKey.trim()))
+  const plan = planSteps({ keys, nativeEnabled, nativeKeys: { anthropic, vercel: false } })
+  return plan.flatMap((id) => available.get(id) ?? [])
+}
+
 export const webSearchTool = defineTool({
   name: 'web_search',
   description:
@@ -128,21 +251,17 @@ export const webSearchTool = defineTool({
     max_results: z.number().int().min(1).max(10).optional().describe('How many results (default 6)')
   }),
   async run({ query, max_results = 6 }, ctx) {
-    const response = await get('https://html.duckduckgo.com/html/', ctx.signal, {
-      method: 'POST',
-      // No Accept-Language here: DuckDuckGo answers that with its anti-bot page.
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ q: query, kl: ddgRegion(languageOf(ctx)) })
-    })
-    if (!response.ok) throw new ToolError('tool.web.searchStatus', { status: response.status })
-    const html = await response.text()
-    const results = parseDuckDuckGo(html).slice(0, max_results)
-    if (!results.length) {
-      if (/anomaly|captcha/i.test(html)) throw new ToolError('tool.web.captcha')
-      return toolText(ctx, 'tool.web.noResults', { query })
+    const language = languageOf(ctx)
+    const outcome = await runChain(searchSteps(ctx), query, { max: max_results, language, signal: ctx.signal, capUsd: ctx.settings?.search?.native?.capUsd }, ctx.search)
+    if (outcome.kind === 'empty') return toolText(ctx, 'tool.web.noResults', { query })
+    if (outcome.kind === 'allFailed') {
+      throw new ToolError(outcome.keyStored ? 'tool.web.allFailed' : 'tool.web.addKeyHint', { tried: outcome.tried.map((t) => `${t.brand}: ${t.cause}`).join(', ') })
     }
-    const list = results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ''}`).join('\n')
-    return toolText(ctx, 'tool.web.results', { query, data: list })
+    if (outcome.paidUsd > 0 && ctx.company) ctx.company.engine.recordSpendUsd(ctx.company.company, ctx.company.memberId, outcome.paidUsd)
+    const list = outcome.results.map((r, i) => `${i + 1}. ${r.title}\n   ${r.url}${r.snippet ? `\n   ${r.snippet}` : ''}`).join('\n')
+    const attribution = outcome.step.id === 'brave' ? `\n${translate('en', 'tool.web.braveAttribution')}` : ''
+    const capNote = outcome.capSkipped ? `\n${translate('en', 'tool.web.capReached')}` : ''
+    return toolText(ctx, 'tool.web.results', { query, data: `${list}\n${translate('en', 'tool.web.via', { provider: outcome.step.brand })}${attribution}${capNote}` })
   }
 })
 
