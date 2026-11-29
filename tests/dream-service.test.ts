@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type DreamDeps, type DreamResult, runDream } from '../src/coordinator/dream/runner'
 import { DreamService, type DreamServiceDeps } from '../src/coordinator/dream/service'
-import { greetingThreadTitle } from '../src/coordinator/generated'
+import { greetingHello, greetingThreadTitle } from '../src/coordinator/generated'
 import { PresenceService } from '../src/coordinator/presence'
 import { greetingSystem } from '../src/coordinator/prompts/dream'
 import type { TurnRequest, TurnResult } from '../src/coordinator/providers/types'
@@ -246,8 +246,10 @@ describe('dream service: the greeting conversation (spec 033)', () => {
     }
     const { world, file, service } = harness({ settings: { defaultAgentId: 'general' }, deps: { createThread } })
     await service.check('tick')
-    expect(created).toEqual([{ agentId: 'general', title: greetingThreadTitle('es', at(10, 3)), text: 'Buen día' }])
-    expect(created[0].title).toContain('Buen día ·')
+    expect(created).toEqual([{ agentId: 'general', title: greetingThreadTitle('es', at(10, 3)), text: `${greetingHello('es', at(10, 3))}.
+
+Buen día` }])
+    expect(created[0].title).toContain(`${greetingHello('es', at(10, 3))} ·`)
     // The state keeps only its id, never the text.
     const state = readFileSync(file, 'utf8')
     expect(state).toContain('greeting-1')
@@ -707,5 +709,157 @@ describe('dream service: robustness (spec 033)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('dream service: hooks for the initiative engine (spec 035 T20)', () => {
+  it("AC-6.1 (035) with the dream off a wake signal still delivers one greeting through the dream's own delivery", async () => {
+    const created: [string, string, string][] = []
+    const { world, service, out, file } = delivering({ enabled: false, now: at(10, 9), deps: { createThread: (agent, title, text) => (created.push([agent, title, text]), 'greeting-thread') } })
+    expect(service.canFallback()).toBe(true)
+    expect(await service.fallbackWake('Buen día.\n\nNada pendiente.')).toBe(true)
+    // The conversation has the greeting's title, every channel of the dream's delivery is used.
+    expect(created).toEqual([[world.settings.defaultAgentId, greetingThreadTitle('es', at(10, 9)), 'Buen día.\n\nNada pendiente.']])
+    expect(out.notified).toHaveLength(1)
+    expect(out.telegram).toEqual(['Buen día, GREETING-TEXT'])
+    expect(out.pushes).toBe(1)
+    expect(out.landings).toEqual(['greeting-thread'])
+    // Once a day: not again, not after a restart.
+    expect(service.canFallback()).toBe(false)
+    expect(await service.fallbackWake('again')).toBe(false)
+    const restarted = harness({ file, enabled: false, now: at(10, 12) })
+    expect(restarted.service.canFallback()).toBe(false)
+    expect(await restarted.service.fallbackWake('again')).toBe(false)
+    expect(out.notified).toHaveLength(1)
+    // The next day it can.
+    world.now = at(11, 9)
+    expect(service.canFallback()).toBe(true)
+  })
+
+  it("AC-6.1 (035) never twice when the dream's greeting exists, and not while a catch-up dream runs", async () => {
+    const dreamt = delivering({ now: at(10, 9) })
+    await dreamt.service.check('start')
+    expect(dreamt.service.canFallback()).toBe(false)
+    expect(await dreamt.service.fallbackWake('x')).toBe(false)
+    const run = deferred<DreamResult>()
+    const running = delivering({ now: at(10, 9), answer: () => run.promise })
+    const dreaming = running.service.check('start')
+    await tick()
+    expect(running.service.canFallback()).toBe(false)
+    expect(await running.service.fallbackWake('x')).toBe(false)
+    run.resolve(OK)
+    await dreaming
+  })
+
+  it('AC-6.1 (035) a catch-up dream that ends with no greeting hands the wake to the fallback', async () => {
+    for (const answer of [{ outcome: 'skipped' }, { outcome: 'failed', reason: 'provider', spentUsd: 0 }] as DreamResult[]) {
+      const handed: unknown[] = []
+      const run = deferred<DreamResult>()
+      const { service } = delivering({ now: at(10, 9), answer: () => run.promise, deps: { onNoGreeting: (after) => void handed.push(after) } })
+      const dreaming = service.check('start')
+      await tick()
+      service.wake()
+      await tick()
+      run.resolve(answer)
+      await dreaming
+      await tick()
+      expect(handed).toEqual([null])
+    }
+    // With a greeting there is nothing to hand over; with no wake that waited there is nothing either.
+    const handed: unknown[] = []
+    const run = deferred<DreamResult>()
+    const { service, out } = delivering({ now: at(10, 9), answer: () => run.promise, deps: { onNoGreeting: () => void handed.push(1) } })
+    const dreaming = service.check('start')
+    await tick()
+    service.wake()
+    run.resolve(OK)
+    await dreaming
+    await tick()
+    expect(handed).toEqual([])
+    expect(out.notified).toHaveLength(1)
+    const quiet = delivering({ now: at(10, 9), answer: { outcome: 'skipped' }, deps: { onNoGreeting: () => void handed.push(2) } })
+    await quiet.service.check('start')
+    expect(handed).toEqual([])
+  })
+
+  it("AC-6.1 (035) the person's message that waited for the catch-up keeps its Telegram order when handed over", async () => {
+    const handed: unknown[] = []
+    const run = deferred<DreamResult>()
+    const { service } = delivering({ now: at(10, 9), answer: () => run.promise, settings: { telegram: { ...defaultSettings().telegram, threadId: 'tg' } }, deps: { onNoGreeting: (after) => void handed.push(after) } })
+    const dreaming = service.check('start')
+    await tick()
+    service.personMessage('tg', Promise.resolve())
+    run.resolve({ outcome: 'skipped' })
+    await dreaming
+    await tick()
+    expect(handed).toHaveLength(1)
+    expect(handed[0]).toBeInstanceOf(Promise)
+  })
+
+  it("AC-6.1 (035) folded items reach the next greeting once: appended to the thread and to Telegram, the dream's text not rewritten", async () => {
+    const lines: [string, string][] = []
+    let extras: string | null = 'Also, this was waiting:\n- one'
+    const { service, out } = delivering({
+      now: at(10, 9),
+      deps: {
+        greetingExtras: () => {
+          const now = extras
+          extras = null
+          return now
+        },
+        appendLine: (threadId, text) => void lines.push([threadId, text])
+      }
+    })
+    await service.check('start')
+    service.wake()
+    await tick()
+    expect(lines).toEqual([['greeting-thread', 'Also, this was waiting:\n- one']])
+    expect(out.telegram).toEqual(['Buen día, GREETING-TEXT\n\nAlso, this was waiting:\n- one'])
+    // The desktop notification shows the dream's own text.
+    expect(out.notified[0][1]).toBe('Buen día, GREETING-TEXT')
+  })
+
+  it('AC-6.1 (035) the fallback greeting does not take the extras again: its text already holds them', async () => {
+    const taken: number[] = []
+    const { service } = delivering({ enabled: false, now: at(10, 9), deps: { greetingExtras: () => (taken.push(1), 'x'), appendLine: () => void taken.push(2) } })
+    await service.fallbackWake('Buen día.\n\nx')
+    expect(taken).toEqual([])
+  })
+
+  it('AC-9.5 (035) with no hooks given the dream behaves as before', async () => {
+    const { service, out } = delivering({ now: at(10, 9) })
+    await service.check('start')
+    service.wake()
+    await tick()
+    expect(out.telegram).toEqual(['Buen día, GREETING-TEXT'])
+    expect(out.notified).toHaveLength(1)
+  })
+})
+
+describe('dream service: notable items (spec 035 T48)', () => {
+  const item = { text: 'The flat is sold', why: 'it changes where they live', level: 'urgent', sources: [{ thread: 't1', ts: 1 }] }
+
+  it('AC-9.2 (035) the notable items are handed over after the dream ends, once, and never after a failure', async () => {
+    const handed: unknown[] = []
+    const ok = harness({ answer: { ...OK, notable: [item] }, deps: { notable: (items) => void handed.push(items) } })
+    await ok.service.check('tick')
+    expect(handed).toEqual([[item]])
+    const failed = harness({ answer: { outcome: 'failed', reason: 'provider', spentUsd: 0 }, deps: { notable: (items) => void handed.push(items) } })
+    await failed.service.check('tick')
+    expect(handed).toHaveLength(1)
+    // No notable items: nothing handed over; no hook given: the dream behaves as before.
+    const none = harness({ answer: OK, deps: { notable: (items) => void handed.push(items) } })
+    await none.service.check('tick')
+    await harness({ answer: { ...OK, notable: [item] } }).service.check('tick')
+    expect(handed).toHaveLength(1)
+  })
+
+  it('AC-9.5 (035) the dream\'s own greeting and state are the same whether or not it found notable items', async () => {
+    const plain = harness({ answer: OK })
+    const withNotable = harness({ answer: { ...OK, notable: [item] }, deps: { notable: () => {} } })
+    await plain.service.check('tick')
+    await withNotable.service.check('tick')
+    expect(withNotable.service.status()).toEqual(plain.service.status())
+    expect(readFileSync(withNotable.file, 'utf8')).toBe(readFileSync(plain.file, 'utf8'))
   })
 })

@@ -216,3 +216,33 @@ describe('dream: model output (spec 033)', () => {
     expect(parseBatch(json({ ...good, tool_use: { name: 'remember' } }), refs)).toBeNull()
   })
 })
+
+describe('dream: notable items (spec 035 T48)', () => {
+  const refs = new Set(['t1@1', 't1@2'])
+  const src = [{ thread: 't1', ts: 1 }]
+  const empty = { add: [], replace: [], remove: [], speculative: [] }
+  const notable = { text: 'The landlord says the flat is sold', why: 'it changes where they live', level: 'urgent', sources: src }
+  const json = (value: unknown): string => JSON.stringify(value)
+
+  it('AC-9.2 (035) a dream output with a notable item carries it, and an absent list is valid', () => {
+    expect(parseBatch(json(empty), refs)).toEqual(empty)
+    expect(parseBatch(json({ ...empty, notable: [notable] }), refs)).toEqual({ ...empty, notable: [notable] })
+    expect(parseBatch(json({ ...empty, notable: [] }), refs)).toEqual(empty)
+  })
+
+  it('AC-9.1 (035) a bad notable item never makes the dream invalid: that item is dropped', () => {
+    const bad = [
+      { ...notable, level: 'apocalyptic' },
+      { ...notable, why: '' },
+      { ...notable, sources: [{ thread: 't1', ts: 99 }] },
+      { ...notable, sources: [] },
+      { ...notable, extra: 1 },
+      'text'
+    ]
+    expect(parseBatch(json({ ...empty, notable: [...bad, notable] }), refs)).toEqual({ ...empty, notable: [notable] })
+    expect(parseBatch(json({ ...empty, notable: bad }), refs)).toEqual(empty)
+    expect(parseBatch(json({ ...empty, notable: 'nope' }), refs)).toEqual(empty)
+    // The rest of the shape is as strict as ever.
+    expect(parseBatch(json({ ...empty, add: [{ text: 'x' }], notable: [notable] }), refs)).toBeNull()
+  })
+})

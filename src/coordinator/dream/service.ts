@@ -4,13 +4,14 @@ import * as z from 'zod/v4'
 import type { AuditEvent } from '../../shared/audit'
 import type { ReadableThread } from '../../shared/dream/input'
 import { ECONOMY_MODELS, type EconomyRow, pickDreamModel } from '../../shared/dream/model'
+import type { NotableItem } from '../../shared/dream/output'
 import { type DreamFailure, DreamScheduleSchema, type DreamTrigger, isDreamDue } from '../../shared/dream/schedule'
 import { DreamFailureRecordSchema, DreamLastSchema, type DreamStatusView } from '../../shared/dream/settings'
 import { canUseWake, GreetingStateSchema, greetingDue } from '../../shared/dream/greeting'
 import { translate } from '../../shared/i18n/messages'
 import { dayKey } from '../../shared/presence'
 import type { ProviderId, Settings } from '../../shared/types'
-import { greetingThreadTitle } from '../generated'
+import { greetingHello, greetingThreadTitle } from '../generated'
 import type { PresenceConsumer } from '../presence'
 import type { Provider } from '../providers/types'
 import { type DreamDeps, type DreamResult, runDream } from './runner'
@@ -67,6 +68,14 @@ export interface DreamServiceDeps {
   landing(threadId: string): void
   /** The paired devices' ids. */
   devices(): Promise<readonly string[]>
+  /** Spec 035 (AC-6.1): a catch-up dream that a wake signal waited for ended with no greeting. `telegramAfter` as in personMessage. */
+  onNoGreeting?(telegramAfter: Promise<void> | null): void
+  /** Spec 035: what was folded since the last greeting, taken once; appended after the dream's text, which is not rewritten. */
+  greetingExtras?(): string | null
+  /** Spec 035 (AC-9.2): what the dream found worth interrupting for, handed over after its commit point; never throws. */
+  notable?(items: NotableItem[]): void
+  /** Adds an assistant line to a conversation. */
+  appendLine?(threadId: string, text: string): void
 }
 
 export class DreamService implements PresenceConsumer {
@@ -117,19 +126,45 @@ export class DreamService implements PresenceConsumer {
     void this.woke(this.deps.settings().telegram.threadId === threadId ? answered : null)
   }
 
-  private async woke(telegramAfter: Promise<void> | null = null): Promise<void> {
+  /** Spec 035 (AC-6.1): a day with no greeting, written or delivered, and no catch-up dream under way can still have one built by code. */
+  canFallback(): boolean {
+    return this.todayThread() === undefined && !(this.running !== null && this.catchUp)
+  }
+
+  /**
+   * Spec 035 (AC-6.1): the greeting the engine built without a dream, written and delivered through the same channels
+   * and the same once-a-day state. False when the day already has one. Never throws.
+   */
+  async fallbackWake(text: string, telegramAfter: Promise<void> | null = null): Promise<boolean> {
+    try {
+      if (!this.canFallback()) return false
+      const settings = this.deps.settings()
+      const now = this.deps.now()
+      const threadId = this.deps.createThread(settings.defaultAgentId, greetingThreadTitle(settings.language, now), text)
+      // Written before the first await: a second signal finds the day taken.
+      this.save({ ...this.state, greeting: { day: dayKey(now), threadId, capped: false } })
+      await this.deliver(telegramAfter, true)
+      return true
+    } catch (error) {
+      this.deps.log(`[dream] the fallback greeting could not be delivered: ${error instanceof Error ? error.name : 'error'}`)
+      return false
+    }
+  }
+
+  private async woke(telegramAfter: Promise<void> | null = null, afterCatchUp = false): Promise<void> {
     try {
       const due = greetingDue({ now: this.deps.now(), enabled: this.on, greeting: this.state.greeting, catchUpRunning: this.running !== null && this.catchUp })
       if (due === 'deliver') await this.deliver(telegramAfter)
       // Delivered when the catch-up dream ends with a greeting; dropped, and the day not used up, when it does not (AC-2.2).
       if (due === 'wait') this.waiting = { telegramAfter }
+      else if (due === 'none' && afterCatchUp) this.deps.onNoGreeting?.(telegramAfter)
     } catch (error) {
       this.deps.log(`[dream] the greeting could not be delivered: ${error instanceof Error ? error.name : 'error'}`)
     }
   }
 
   /** Once, as written, with no model call, on every channel; a failing one is logged and not retried (AC-7.1, AC-7.6). */
-  private async deliver(telegramAfter: Promise<void> | null): Promise<void> {
+  private async deliver(telegramAfter: Promise<void> | null, own = false): Promise<void> {
     const greeting = this.state.greeting
     if (!greeting) return
     const now = this.deps.now().getTime()
@@ -142,13 +177,17 @@ export class DreamService implements PresenceConsumer {
       devices = [...(await this.deps.devices())]
     })
     this.save({ ...this.state, landing: { threadId: greeting.threadId, desktop: true, devices } })
+    // Spec 035: what was folded since the last greeting; a greeting the engine built already holds it.
+    const extras = own ? null : (this.deps.greetingExtras?.() ?? null)
+    if (extras) await this.channel('thread', () => this.deps.appendLine?.(greeting.threadId, extras))
     const settings = this.deps.settings()
     await this.channel('desktop', () => this.deps.notify(translate(settings.language, 'dream.greeting.notifyTitle'), text, greeting.threadId))
     await this.channel('landing', () => this.deps.landing(greeting.threadId))
     await this.channel('push', () => this.deps.push.notifyGreeting())
     const telegram = (): Promise<void> =>
       this.channel('telegram', async () => {
-        if (await this.deps.telegram.notify(text)) this.deps.telegram.append(text)
+        const said = extras ? `${text}\n\n${extras}` : text
+        if (await this.deps.telegram.notify(said)) this.deps.telegram.append(said)
       })
     if (telegramAfter) void telegramAfter.catch(() => {}).then(telegram)
     else await telegram()
@@ -197,6 +236,12 @@ export class DreamService implements PresenceConsumer {
   stop(): void {
     for (const timer of this.timers) clearTimeout(timer)
     this.timers = []
+  }
+
+  /** Today's greeting conversation, written or delivered; the initiatives of spec 035 join it (Q12). */
+  todayThread(): string | undefined {
+    const greeting = this.state.greeting
+    return greeting?.day === dayKey(this.deps.now()) ? greeting.threadId : undefined
   }
 
   /** The conversation the desktop window still has to land in, if any (BR-29). */
@@ -278,7 +323,7 @@ export class DreamService implements PresenceConsumer {
     }
     const waiting = this.waiting
     this.waiting = null
-    if (waiting) await this.woke(waiting.telegramAfter)
+    if (waiting) await this.woke(waiting.telegramAfter, true)
   }
 
   private async dream(now: Date, row: EconomyRow, knowledge: DreamDeps['knowledge']): Promise<void> {
@@ -329,12 +374,15 @@ export class DreamService implements PresenceConsumer {
       const threadId = result.greeting && !this.switchedOff ? this.greetingThread(settings, now, result.greeting.text) : undefined
       const greeting = threadId && result.greeting ? { day: today, threadId, capped: result.greeting.capped } : this.state.greeting
       this.save({ ...this.state, schedule, cursors: result.cursors, last: { at: now.getTime(), costUsd: result.spentUsd, outcome: result.outcome }, ...(greeting ? { greeting } : {}) })
+      if (result.notable?.length && !this.switchedOff) this.deps.notable?.(result.notable)
     }
   }
 
   private greetingThread(settings: Settings, now: Date, text: string): string | undefined {
     try {
-      return this.deps.createThread(settings.defaultAgentId, greetingThreadTitle(settings.language, now), text)
+      return this.deps.createThread(settings.defaultAgentId, greetingThreadTitle(settings.language, now), `${greetingHello(settings.language, now)}.
+
+${text}`)
     } catch (error) {
       this.deps.log(`[dream] the greeting conversation could not be created: ${error instanceof Error ? error.name : 'error'}`)
       return undefined

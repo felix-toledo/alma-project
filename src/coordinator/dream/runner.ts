@@ -7,7 +7,7 @@ import { BATCH_CHARS, dreamableThreads, hasMaterial, planBatches, type ReadableT
 import { type JournalEntry, type JournalTexts, journalSection, renderJournal } from '../../shared/dream/journal'
 import { greetingBody } from '../../shared/dream/greeting'
 import { type EconomyRow, estimateCallUsd, wouldCross } from '../../shared/dream/model'
-import { parseBatch, parseGreeting } from '../../shared/dream/output'
+import { type NotableItem, parseBatch, parseGreeting, whyInvalid } from '../../shared/dream/output'
 import type { DreamFailure } from '../../shared/dream/schedule'
 import { formatUsd } from '../../shared/i18n/format'
 import type { Language } from '../../shared/i18n/language'
@@ -21,7 +21,7 @@ import type { Provider } from '../providers/types'
 /** Output tokens a batch call is limited to, and estimated at (plan §9 D-3). */
 export const BATCH_OUTPUT_TOKENS = 4000
 /** Output tokens the greeting call is limited to, and estimated at (plan §9 D-3). */
-export const GREETING_OUTPUT_TOKENS = 600
+export const GREETING_OUTPUT_TOKENS = 2000
 /** The greeting call's input as reserved while reading: room for a full memory file's changes and the titles. */
 export const GREETING_INPUT_CHARS = 12_000
 
@@ -46,9 +46,9 @@ export interface DreamDeps {
 
 /** `spentUsd`: the night's spend after this run, the earlier attempts included. */
 export type DreamResult =
-  | { outcome: 'ok' | 'capped'; spentUsd: number; cursors: Record<string, number>; greeting?: { text: string; capped: boolean } }
+  | { outcome: 'ok' | 'capped'; spentUsd: number; cursors: Record<string, number>; greeting?: { text: string; capped: boolean }; notable?: NotableItem[] }
   | { outcome: 'skipped' }
-  | { outcome: 'failed'; reason: DreamFailure; spentUsd: number }
+  | { outcome: 'failed'; reason: DreamFailure; spentUsd: number; why?: string }
 
 /** The dream.journal.* texts of the app language. */
 export function journalTexts(language: Language): JournalTexts {
@@ -77,7 +77,7 @@ function journalFrontmatter(language: Language): Record<string, string> {
 }
 
 /** One call, sent with the output limit its estimate assumed, so the estimate bounds what it can cost (AC-4.3). */
-async function ask(deps: DreamDeps, system: string, prompt: string, maxOutputTokens: number): Promise<{ text: string | null; usd: number }> {
+async function ask(deps: DreamDeps, system: string, prompt: string, maxOutputTokens: number): Promise<{ text: string | null; usd: number; note: string }> {
   const turn = await deps.provider.streamTurn({
     model: deps.row.model,
     effort: 'low',
@@ -96,8 +96,10 @@ async function ask(deps: DreamDeps, system: string, prompt: string, maxOutputTok
     ? costAt(deps.row, { ...turn.usage, outputTokens: Math.min(turn.usage.outputTokens, maxOutputTokens) })
     : estimateCallUsd(deps.row, system.length + prompt.length, maxOutputTokens)
   // A refusal or a tool call is invalid output, whatever text came with it (AC-4.4, AC-6.9).
-  if (turn.stopReason === 'refusal' || turn.content.some((block) => block.type === 'tool_use')) return { text: null, usd }
-  return { text: turn.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(''), usd }
+  // What the provider said about how it stopped: a code for the audit, never text (an empty answer with output tokens spent means the limit went to reasoning).
+  const note = `stop=${turn.stopReason},out=${turn.usage?.outputTokens ?? '?'},blocks=${turn.content.map((block) => block.type).join('+') || 'none'}`
+  if (turn.stopReason === 'refusal' || turn.content.some((block) => block.type === 'tool_use')) return { text: null, usd, note }
+  return { text: turn.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(''), usd, note }
 }
 
 /**
@@ -120,7 +122,7 @@ export async function runDream(deps: DreamDeps): Promise<DreamResult> {
     outcome: result.outcome === 'failed' ? 'error' : 'ok',
     detail: {
       outcome: result.outcome,
-      ...(result.outcome === 'failed' ? { reason: result.reason } : {}),
+      ...(result.outcome === 'failed' ? { reason: result.reason, ...(result.why ? { why: result.why } : {}) } : {}),
       ...(result.outcome === 'skipped' ? {} : { costUsd: Number(result.spentUsd.toFixed(6)) })
     }
   })
@@ -136,6 +138,8 @@ async function dream(deps: DreamDeps): Promise<DreamResult> {
   const cursors: Record<string, number> = Object.fromEntries(Object.entries(deps.cursors).filter(([id]) => deps.threads.some((t) => t.id === id)))
   const speculative: JournalEntry['speculative'] = []
   const titles: string[] = []
+  // Told to the person by the initiative engine after the commit; never written anywhere here (spec 035 AC-9.1).
+  const notable: NotableItem[] = []
   const batches = planBatches(slices, BATCH_CHARS)
   // The greeting call's estimate stays reserved while reading, so a capped dream can still greet (plan §10 G3).
   const reserve = estimateCallUsd(deps.row, greetingSystem(deps.language).length + GREETING_INPUT_CHARS, GREETING_OUTPUT_TOKENS)
@@ -151,9 +155,10 @@ async function dream(deps: DreamDeps): Promise<DreamResult> {
       const answer = await ask(deps, system, prompt, BATCH_OUTPUT_TOKENS)
       spent += answer.usd
       const output = answer.text === null ? null : parseBatch(answer.text, readRefs(batch))
-      if (!output) return { outcome: 'failed', reason: 'provider', spentUsd: spent }
+      if (!output) return { outcome: 'failed', reason: 'provider', spentUsd: spent, why: `${whyInvalid('batch', answer.text, readRefs(batch))} ${answer.note}` }
       fold = foldBatch(fold, output)
       speculative.push(...output.speculative)
+      for (const item of output.notable ?? []) if (!notable.some((n) => n.text === item.text)) notable.push(item)
       for (const slice of batch) {
         cursors[slice.threadId] = Math.max(cursors[slice.threadId] ?? 0, slice.lastTs)
         if (!titles.includes(slice.title)) titles.push(slice.title)
@@ -174,7 +179,7 @@ async function dream(deps: DreamDeps): Promise<DreamResult> {
         const answer = await ask(deps, greetingSys, prompt, GREETING_OUTPUT_TOKENS)
         spent += answer.usd
         const text = answer.text === null ? null : parseGreeting(answer.text)
-        if (text === null) return { outcome: 'failed', reason: 'provider', spentUsd: spent }
+        if (text === null) return { outcome: 'failed', reason: 'provider', spentUsd: spent, why: `${whyInvalid('greeting', answer.text)} ${answer.note}` }
         greeting = { text: greetingBody(text, capped ? translate(deps.language, 'dream.greeting.capped') : null), capped }
       }
     }
@@ -207,8 +212,8 @@ async function dream(deps: DreamDeps): Promise<DreamResult> {
     })
     // A target the person edited during the greeting call was skipped at the commit: the greeting would name a change not made.
     if (applied.applied.length !== preview.applied.length) greeting = undefined
-    return { outcome: capped ? 'capped' : 'ok', spentUsd: spent, cursors, ...(greeting ? { greeting } : {}) }
+    return { outcome: capped ? 'capped' : 'ok', spentUsd: spent, cursors, ...(greeting ? { greeting } : {}), ...(notable.length ? { notable } : {}) }
   } catch (error) {
-    return { outcome: 'failed', reason: failureOf(error, deps.signal), spentUsd: spent }
+    return { outcome: 'failed', reason: failureOf(error, deps.signal), spentUsd: spent, why: `error(${error instanceof Error ? error.name : 'unknown'})` }
   }
 }

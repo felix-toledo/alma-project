@@ -468,3 +468,37 @@ describe('dream: export and erase (spec 033)', () => {
     expect(existsSync(join(vault, 'Alma', 'Recuerdos.md'))).toBe(true)
   })
 })
+
+describe('dream: notable items (spec 035 T48)', { timeout: 30_000 }, () => {
+  const note = (ts: number) => ({ text: 'The landlord says the flat is sold', why: 'it changes where they live', level: 'urgent', sources: [{ thread: 't1', ts }] })
+
+  it('AC-9.2 (035) the result carries the notable items, and the same one told twice counts once', async () => {
+    const { kb } = await vault()
+    const ts = START - 3_600_000
+    const { provider } = scripted(json({ ...batch({}), notable: [note(ts), note(ts)] }))
+    const result = await runDream(deps({ knowledge: kb, provider, threads: [thread('t1', [user(ts, 'El dueño vendió el departamento')])] }))
+    expect(result).toMatchObject({ outcome: 'ok', notable: [note(ts)] })
+  })
+
+  it('AC-9.1 (035) a notable item writes nothing extra: memory, journal and greeting are the same with and without it', async () => {
+    const ts = START - 3_600_000
+    const add = { add: [{ text: 'Vive en Encarnación', why: 'Lo contó', sources: [{ thread: 't1', ts }] }] }
+    const outcomes = []
+    for (const extra of [{}, { notable: [note(ts)] }]) {
+      const { kb, read } = await vault({ 'Alma/Recuerdos.md': '# Recuerdos\n\n- Toma café\n' })
+      const { provider } = scripted(json({ ...batch(add), ...extra }))
+      const result = await runDream(deps({ knowledge: kb, provider, threads: [thread('t1', [user(ts, 'Me mudé a Encarnación')])] }))
+      outcomes.push({ memories: await kb.memories(), journal: read('Alma/Sueños/2026-11-10.md'), greeting: result.outcome === 'ok' ? result.greeting : undefined, spent: result.outcome === 'ok' ? result.spentUsd : 0 })
+    }
+    expect(outcomes[1]).toEqual(outcomes[0])
+  })
+
+  it('AC-9.5 (035) the batch prompt asks for notable items once and leaves the rest of the pipeline alone', async () => {
+    const { kb } = await vault()
+    const ts = START - 3_600_000
+    const { provider, requests } = scripted(json(batch({})))
+    await runDream(deps({ knowledge: kb, provider, threads: [thread('t1', [user(ts, 'Hola')])] }))
+    expect(requests[0].system).toContain('"notable"')
+    expect(requests[0].tools).toEqual([])
+  })
+})

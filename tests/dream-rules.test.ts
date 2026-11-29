@@ -6,9 +6,9 @@ import { hasKey } from '../src/shared/attach/readers'
 import { costAt, costOf, PRICES } from '../src/shared/company'
 import { defaultSettings } from '../src/shared/defaults'
 import type { GreetingState } from '../src/shared/dream/greeting'
-import { canUseWake, greetingBody, greetingDue } from '../src/shared/dream/greeting'
+import { canUseWake, dayPart, greetingBody, greetingDue, HELLO_VARIANTS, helloVariant } from '../src/shared/dream/greeting'
 import type { EconomyRow } from '../src/shared/dream/model'
-import { estimateCallUsd, pickDreamModel, wouldCross } from '../src/shared/dream/model'
+import { ECONOMY_MODELS, estimateCallUsd, pickDreamModel, wouldCross } from '../src/shared/dream/model'
 import type { DreamSchedule, DreamTrigger } from '../src/shared/dream/schedule'
 import { inNightWindow, isDreamDue, NIGHT_WINDOW } from '../src/shared/dream/schedule'
 import { acceptDreamPatch, DREAM_CAP, sanitizeDreamSettings } from '../src/shared/dream/settings'
@@ -119,6 +119,12 @@ const TABLE: readonly EconomyRow[] = [
 const keyed = (...providers: ProviderId[]) => (provider: ProviderId) => providers.includes(provider)
 
 describe('dream: model and cost (spec 033)', () => {
+  it('AC-4.1 (033) the table that ships is not empty: a user with only a Meta key gets a dream model priced like PRICES', () => {
+    const row = pickDreamModel(keyed('meta'))
+    expect(row).toMatchObject({ provider: 'meta', model: 'muse-spark-1.3', ...PRICES.meta })
+    expect(ECONOMY_MODELS.every((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.checked))).toBe(true)
+  })
+
   it('AC-4.1 (033) the cheapest keyed economy model', () => {
     expect(pickDreamModel(keyed('anthropic', 'xai', 'meta'), TABLE)?.model).toBe('m-small')
     expect(pickDreamModel(keyed('anthropic', 'xai'), TABLE)?.model).toBe('x-small')
@@ -211,5 +217,28 @@ describe('dream: the morning greeting (spec 033)', () => {
   it("AC-7.11 (033) a capped dream's greeting says so", () => {
     expect(greetingBody('Buen día. Anoche ordené tus recuerdos.', 'Me detuve en el tope de gasto.')).toBe('Buen día. Anoche ordené tus recuerdos.\n\nMe detuve en el tope de gasto.')
     expect(greetingBody('Buen día.', null)).toBe('Buen día.')
+  })
+})
+
+describe('the salutation of the greeting depends on the time of day and varies (owner request, 2026-11-28)', () => {
+  it('a greeting written in the small hours or the morning says good morning; afternoon and evening have their own', () => {
+    expect([0, 3, 7, 11].map(dayPart)).toEqual(['morning', 'morning', 'morning', 'morning'])
+    expect([12, 15, 19].map(dayPart)).toEqual(['afternoon', 'afternoon', 'afternoon'])
+    expect([20, 21].map(dayPart)).toEqual(['evening', 'evening'])
+    expect(dayPart(22)).toBe('morning')
+  })
+
+  it('the variant changes from one day to the next and stays inside the dictionary', () => {
+    const days = Array.from({ length: 8 }, (_, i) => helloVariant(new Date(2026, 10, 20 + i, 9)))
+    expect(days.every((v) => v >= 0 && v < HELLO_VARIANTS)).toBe(true)
+    expect(new Set(days).size).toBe(HELLO_VARIANTS)
+    days.slice(1).forEach((v, i) => expect(v).not.toBe(days[i]))
+  })
+
+  it('every part of the day has all its variants in both languages', async () => {
+    const { translate } = await import('../src/shared/i18n/messages')
+    for (const language of ['es', 'en'] as const)
+      for (const part of ['morning', 'afternoon', 'evening'] as const)
+        for (let i = 0; i < HELLO_VARIANTS; i++) expect(translate(language, `dream.hello.${part}.${i}` as 'dream.hello.morning.0').length).toBeGreaterThan(3)
   })
 })

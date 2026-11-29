@@ -1,5 +1,5 @@
 // Which model dreams and what a call costs (spec 033 BR-2, BR-9). Pure; the caller says which providers have a key.
-import { costAt } from '../company'
+import { costAt, PRICES } from '../company'
 import type { ProviderId } from '../types'
 
 /** The gateway is left out while its price is a guess (BR-2). */
@@ -16,8 +16,8 @@ export interface EconomyRow {
   checked: string
 }
 
-/** One economy model per provider, in the fixed tie-break order (BR-2). Empty until real list prices are confirmed (plan §9 B-1, T5). */
-export const ECONOMY_MODELS: readonly EconomyRow[] = []
+/** One economy model per provider, in the fixed tie-break order (BR-2). Only Meta so far: the other providers' rows wait for confirmed list prices (plan §9 B-1, T5). */
+export const ECONOMY_MODELS: readonly EconomyRow[] = [{ provider: 'meta', model: 'muse-spark-1.3', ...PRICES.meta, checked: '2026-11-28' }]
 
 /** The keyed row with the lowest input price, ties to the table's order; null when no row has a key (AC-4.1, AC-4.2). */
 export function pickDreamModel(hasKey: (provider: ProviderId) => boolean, table: readonly EconomyRow[] = ECONOMY_MODELS): EconomyRow | null {

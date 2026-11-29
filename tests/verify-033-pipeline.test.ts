@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { type DreamDeps, type DreamResult, runDream } from '../src/coordinator/dream/runner'
+import { BATCH_OUTPUT_TOKENS, type DreamDeps, type DreamResult, GREETING_OUTPUT_TOKENS, runDream } from '../src/coordinator/dream/runner'
 import { DreamService, type DreamServiceDeps } from '../src/coordinator/dream/service'
 import { KnowledgeBase } from '../src/coordinator/knowledge/base'
 import { EMBEDDING_DIMS } from '../src/coordinator/knowledge/db'
@@ -111,15 +111,15 @@ describe('verify 033 cost cap', { timeout: 30_000 }, () => {
     }
     await runDream(deps({ knowledge: probe.kb, provider: measuring, threads: oneThread(), capUsd: 5 }))
     const usd = (chars: number, out: number) => (Math.ceil(chars / 4) * ROW.input + out * ROW.output) / 1e6
-    const batchUsd = usd(batchChars, 4000)
-    const reserveUsd = usd(greetingSystem('es').length + 12_000, 600)
-    expect(usd(greetingChars, 600)).toBeLessThanOrEqual(reserveUsd)
+    const batchUsd = usd(batchChars, BATCH_OUTPUT_TOKENS)
+    const reserveUsd = usd(greetingSystem('es').length + 12_000, GREETING_OUTPUT_TOKENS)
+    expect(usd(greetingChars, GREETING_OUTPUT_TOKENS)).toBeLessThanOrEqual(reserveUsd)
 
     // The provider reports exactly what was estimated.
     const exact: Pick<Provider, 'streamTurn'> = {
       streamTurn: async (r) => {
         const chars = r.system.length + r.messages.flatMap((m) => m.content.flatMap((b) => (b.type === 'text' ? [b.text] : []))).join('').length
-        return isGreeting(r) ? reply({ greeting: 'Buen día' }, { inputTokens: Math.ceil(chars / 4), outputTokens: 600 }) : reply(changes, { inputTokens: Math.ceil(chars / 4), outputTokens: 4000 })
+        return isGreeting(r) ? reply({ greeting: 'Buen día' }, { inputTokens: Math.ceil(chars / 4), outputTokens: GREETING_OUTPUT_TOKENS }) : reply(changes, { inputTokens: Math.ceil(chars / 4), outputTokens: BATCH_OUTPUT_TOKENS })
       }
     }
     const cap = Math.ceil((batchUsd + reserveUsd) * 1e9) / 1e9
@@ -302,7 +302,7 @@ describe('verify 033 morning greeting', () => {
     await settle()
     expect(world.notified).toEqual([])
     await service.check('tick')
-    expect(world.created).toEqual(['Buen día'])
+    expect(world.created).toEqual([expect.stringMatching(/\.\n\nBuen día$/)])
     world.now = at(10, 7, 30)
     service.wake()
     await settle()

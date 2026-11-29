@@ -3,6 +3,7 @@
 import type { Language } from '../shared/i18n/language'
 import { LOCALE } from '../shared/i18n/format'
 import { translate } from '../shared/i18n/messages'
+import { dayPart, helloVariant } from '../shared/dream/greeting'
 import type { TaskStatus } from '../shared/types'
 
 export const routineThreadTitle = (language: Language, name: string, when: string): string => `${translate(language, 'thread.routinePrefix')}${name} · ${when}`
@@ -105,6 +106,10 @@ export function minutesNote(language: Language, minutes: MinutesInput): string {
 
 export const summaryFailed = (language: Language, message: string): string => translate(language, 'minutes.summaryFailed', { message })
 
-/** The morning greeting's conversation (spec 033 AC-7.10): the key's title with the day it was written. */
+/** The salutation for the part of the day the greeting is written in, one of several that rotate by day. */
+export const greetingHello = (language: Language, at: Date): string =>
+  translate(language, `dream.hello.${dayPart(at.getHours())}.${helloVariant(at)}` as `dream.hello.morning.0`)
+
+/** The morning greeting's conversation (spec 033 AC-7.10): its salutation and the day it was written. */
 export const greetingThreadTitle = (language: Language, at: Date): string =>
-  translate(language, 'dream.greeting.title', { date: at.toLocaleDateString(LOCALE[language], { weekday: 'long', day: 'numeric', month: 'long' }) })
+  translate(language, 'dream.greeting.title', { hello: greetingHello(language, at), date: at.toLocaleDateString(LOCALE[language], { weekday: 'long', day: 'numeric', month: 'long' }) })
