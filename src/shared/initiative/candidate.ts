@@ -1,0 +1,54 @@
+// A candidate initiative and its de-duplication key (spec 035 AC-2.3, AC-3.5).
+import * as z from 'zod/v4'
+import { dayKey } from '../presence'
+import { INITIATIVE_SOURCES } from './settings'
+
+export { dayKey }
+
+/** The model's fixed list (plan §12 O-11, proposed). */
+export const HEARTBEAT_CATEGORIES: readonly string[] = ['reminder', 'routine', 'approval', 'company', 'notes', 'conversation', 'other']
+/** One category per event source, added by code (Q7; plan §12 O-11, proposed). */
+export const EVENT_CATEGORIES: readonly string[] = ['routine-finished', 'approval-pending', 'house-notice', 'mail', 'followup']
+/** The fixed list of levels, from lowest; the threshold is `urgent` (plan §12 O-11, proposed). */
+export const NOTABLE_LEVELS: readonly string[] = ['notable', 'urgent']
+/** The lowest level that is sent as a notable message; below it an item is an ordinary candidate (AC-9.2, plan §12 O-11, proposed). */
+export const NOTABLE_THRESHOLD = 'urgent'
+
+export const CANDIDATE_KINDS = ['initiative', 'notable', 'followup-result', 'approval-expired'] as const
+export type CandidateKind = (typeof CANDIDATE_KINDS)[number]
+
+const text = z.string().min(1)
+
+export const CandidateSchema = z.strictObject({
+  id: text,
+  source: z.enum([...INITIATIVE_SOURCES, 'dream', 'followup']),
+  kind: z.enum(CANDIDATE_KINDS),
+  itemKey: text,
+  category: z.string().refine((c) => HEARTBEAT_CATEGORIES.includes(c) || EVENT_CATEGORIES.includes(c)),
+  text,
+  /** Fills `initiative.why`. */
+  why: text,
+  urgent: z.boolean().optional(),
+  notable: z.strictObject({ level: z.string().refine((l) => NOTABLE_LEVELS.includes(l)), reason: text }).optional(),
+  /** Routines and the house already notify the desktop themselves (plan §12 O-9). */
+  desktopAlreadyNotified: z.boolean().optional(),
+  /** A follow-up result: the conversation it came from (plan §10 G10). */
+  threadId: z.string().optional(),
+  /** A follow-up result: the person asked for the follow-up, so there is nothing to silence (plan §12 O-8). */
+  asked: z.boolean().optional(),
+  createdAt: z.number(),
+  /** A deferred or folded candidate past this is dropped. */
+  expiresAt: z.number().optional()
+})
+export type Candidate = z.infer<typeof CandidateSchema>
+
+/** Source + item key + day (AC-3.5); the day starts at 02:00. */
+export function dedupeKey(source: string, itemKey: string, now: Date): string {
+  return `${source}|${itemKey}|${dayKey(now)}`
+}
+
+/** Whether the sent log already holds this item for the day: delivered, folded or answered, whatever the answer. */
+export function isDuplicate(sent: readonly { source: string; itemKey: string; day: string }[], source: string, itemKey: string, now: Date): boolean {
+  const day = dayKey(now)
+  return sent.some((entry) => entry.source === source && entry.itemKey === itemKey && entry.day === day)
+}
