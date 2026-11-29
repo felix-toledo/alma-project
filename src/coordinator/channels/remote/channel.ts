@@ -284,6 +284,11 @@ export class RemoteChannel {
     await this.push.notifyGreeting()
   }
 
+  /** An initiative's push to every subscribed phone (spec 035 AC-3.8, Q13): one fixed code, only with the History scope; silent when there is nothing to tell. */
+  async notifyInitiative(): Promise<void> {
+    await this.push.notifyInitiative()
+  }
+
   /** Reconciles the transport with the settings: off stops everything, on starts it once. Calls queue, so a second one never starts a second listener. */
   sync(): Promise<void> {
     const run = this.syncing.then(() => this.reconcile())

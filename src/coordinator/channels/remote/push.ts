@@ -1,4 +1,4 @@
-import { allowedPushEndpoint, buildVapid, encryptPushPayload, GREETING_PUSH_CODE, vapidPublicKey } from '../../../shared/remote/push'
+import { allowedPushEndpoint, buildVapid, encryptPushPayload, GREETING_PUSH_CODE, INITIATIVE_PUSH_CODE, vapidPublicKey } from '../../../shared/remote/push'
 import type { Settings } from '../../../shared/types'
 import type { RunTies } from './runs'
 import type { DeviceStore, RemoteStateStore } from './store'
@@ -84,13 +84,22 @@ export class PushFlow {
    * device gets the fixed code encrypted to its own keys, never any text. Failures are silent and not retried (AC-7.6).
    */
   async notifyGreeting(): Promise<void> {
+    await this.notifyCode(GREETING_PUSH_CODE)
+  }
+
+  /** An initiative (spec 035 Q13): the same way as the greeting, with its own fixed code. */
+  async notifyInitiative(): Promise<void> {
+    await this.notifyCode(INITIATIVE_PUSH_CODE)
+  }
+
+  private async notifyCode(code: string): Promise<void> {
     const remote = this.deps.settings().remote
     if (!remote.enabled || !remote.scopes.history) return
     for (const device of this.deps.store.devices()) {
       if (!device.push) continue
       try {
         const { authorization } = await this.vapid(device.push.endpoint)
-        const sealed = await encryptPushPayload({ ...device.push.keys, plaintext: new TextEncoder().encode(GREETING_PUSH_CODE) })
+        const sealed = await encryptPushPayload({ ...device.push.keys, plaintext: new TextEncoder().encode(code) })
         await this.deps.post(device.push.endpoint, { authorization, TTL: '3600', ...sealed.headers }, sealed.body)
       } catch {
         // The greeting is in its conversation anyway.

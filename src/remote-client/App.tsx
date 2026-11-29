@@ -14,6 +14,8 @@ import { Notes } from './screens/Notes'
 import { Settings } from './screens/Settings'
 import { StateMessage } from './screens/StateView'
 import { PwaHeader } from './screens/Header'
+import { idbStorage } from './idb'
+import { shouldPair } from './lib/pairing'
 import { usePwa } from './usePwa'
 
 const TABS: Record<Tab, { key: PwaKey; icon: LucideIcon }> = {
@@ -32,8 +34,18 @@ export function App(): React.JSX.Element {
   // Which tab each pushed system-history entry belongs to, newest last (see lib/history.ts). Memory only.
   const owners = useRef<Tab[]>([])
   const scrolls = useRef(new Map<string, number>())
-  // A fresh QR opens the app with a fragment: pair again even when refused before.
-  const [pairing, setPairing] = useState(() => location.hash.startsWith('#p='))
+  // A fresh QR opens the app with a fragment: pair again even when refused before. The installed app keeps launching
+  // with the fragment it was installed from, so while a paired phone checks whether it is a new one, nothing mounts.
+  const [pairing, setPairing] = useState<boolean | 'check'>(() => (location.hash.startsWith('#p=') ? 'check' : false))
+  useEffect(() => {
+    if (pairing !== 'check') return
+    void (async () => {
+      const device = await idbStorage().loadDevice()
+      const pair = await shouldPair({ hash: location.hash, hasDevice: device !== null, pairedOfferHash: device?.offerHash ?? null })
+      if (!pair) history.replaceState(null, '', location.pathname)
+      setPairing(pair)
+    })()
+  }, [pairing])
 
   const commit = useCallback((next: NavState) => {
     navNow.current = next
@@ -91,6 +103,7 @@ export function App(): React.JSX.Element {
     })
   }, [pwa, go])
 
+  if (pairing === 'check') return <></>
   if (pairing) {
     return (
       <Pair

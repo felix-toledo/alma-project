@@ -38,6 +38,23 @@ export function singleFlight<T>(run: () => Promise<T>): () => Promise<T> {
   }
 }
 
+/**
+ * Runs a call with a token, and when the PC refuses it, renews once and retries. The PC keeps tokens in memory, so
+ * after it restarts every stored token is unknown to it: that is not a revoke. Only a refusal with a fresh token is.
+ * `null` when there is no token to call with.
+ */
+export async function callRenewing<T extends { ok: boolean; reason?: string }>(
+  deps: { token(renew: boolean): Promise<string | null> },
+  call: (token: string) => Promise<T>
+): Promise<T | null> {
+  const token = await deps.token(false)
+  if (token === null) return null
+  const outcome = await call(token)
+  if (outcome.ok || (outcome.reason !== 'refused' && outcome.reason !== 'unknown-device')) return outcome
+  const fresh = await deps.token(true)
+  return fresh === null || fresh === token ? outcome : call(fresh)
+}
+
 export type SessionOutcome = { ok: true; session: StoredSession } | { ok: false; reason: 'refused' | 'network' | 'rate-limited' }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

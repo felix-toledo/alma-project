@@ -348,6 +348,22 @@ describe('the phone relay client (spec 027 T26)', () => {
     expect(opened).toEqual({ ok: false, reason: 'refused' })
   })
 
+  it('AC-5.3 a lost handshake (the PC answers gone to the third frame) is retried once and is not read as a revoke', async () => {
+    const t = await rig({ paired: true })
+    let dropped = 0
+    t.override.frame = (init) => {
+      if (dropped === 0 && JSON.parse(String(init?.body)).t === 'hs3') {
+        dropped++
+        return Promise.resolve({ status: 410, body: { error: 'gone' } })
+      }
+      return undefined
+    }
+    const response = await t.client.fetch('/api/hello')
+    expect(dropped).toBe(1)
+    expect(response.status).toBe(200)
+    expect(await t.storage.loadDevice()).not.toBeNull()
+  })
+
   it('AC-3.2 a session the PC lost is renewed by itself: reads retry once, a change is not repeated', async () => {
     const t = await rig({ paired: true })
     expect((await t.client.fetch('/api/hello')).status).toBe(200)

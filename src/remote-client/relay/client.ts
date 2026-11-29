@@ -76,7 +76,13 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
     return { ok: false, reason: 'unreachable' }
   }
 
+  /** The PC answers 410 to a third frame it cannot place for any reason: a revoked device, but also a handshake it lost (restart, reconnect). One more try tells them apart: only a second 410 is a revoke. */
   async function handshake(): Promise<LinkOutcome> {
+    const first = await shake(false)
+    return first === 'lost' ? (await shake(true)) as LinkOutcome : first
+  }
+
+  async function shake(again: boolean): Promise<LinkOutcome | 'lost'> {
     const device = await deps.storage.loadDevice()
     const stored = await deps.storage.loadPcKey()
     // The QR in hand decides while pairing; otherwise the key the phone learned then.
@@ -102,7 +108,7 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
       return { ok: false, reason: 'down' }
     }
     // The PC refuses a device it does not know (revoked, expired, wiped) the same way whatever the reason.
-    if (second.status === 410) return { ok: false, reason: 'refused' }
+    if (second.status === 410) return again ? { ok: false, reason: 'refused' } : 'lost'
     if (second.status !== 200) return refusal(second.status)
     const opened = await shake.onHs4(second.body)
     if (!opened) return { ok: false, reason: 'unreachable' }

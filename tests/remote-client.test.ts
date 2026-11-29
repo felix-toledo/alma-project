@@ -6,9 +6,9 @@ import { es } from '../src/remote-client/i18n/es'
 import { b64u, fingerprint, verifyEs256, type PublicJwk } from '../src/shared/remote/crypto'
 import { pairingCode } from '../src/shared/remote/pairing'
 import { generateDeviceKey, signWithDeviceKey } from '../src/remote-client/lib/keys'
-import { checkHello, deriveCode, isInstalledApp, pairRequestErrorKey, parsePairFragment, pollPairStatus, requestPair } from '../src/remote-client/lib/pairing'
+import { checkHello, deriveCode, isInstalledApp, offerHash, pairRequestErrorKey, parsePairFragment, pollPairStatus, requestPair, shouldPair } from '../src/remote-client/lib/pairing'
 import { backoffMs, mergeState, nextSince, pollOnce, pong, refusalKey, type PwaState } from '../src/remote-client/lib/poll'
-import { needsRenewal, openSession, RENEW_BEFORE_MS, type FetchLike, type FetchResponse } from '../src/remote-client/lib/session'
+import { callRenewing, needsRenewal, openSession, RENEW_BEFORE_MS, type FetchLike, type FetchResponse } from '../src/remote-client/lib/session'
 import { forgetPc, memoryStorage, wipePwa } from '../src/remote-client/lib/storage'
 import { registerPasskey, submitPasskey } from '../src/remote-client/lib/webauthn'
 import { answerApproval, approvalQuestionKey, chatOutcomeKey, newChat, sendChat, stopChat, validateChatInput } from '../src/remote-client/lib/chat'
@@ -321,6 +321,43 @@ describe('T41 PWA logic (AC-4.12, 5.3, 6.8, 8.1, 8.5)', () => {
       expect(parsePairFragment('#p=&f=')).toBeNull()
       expect(parsePairFragment('#other=1')).toBeNull()
       expect(parsePairFragment('p=abc&f=def')).toBeNull()
+    })
+
+    it('shouldPair: the spent #p= an installed app launches with never pairs a phone that is already paired, but a new QR does', async () => {
+      const spent = '#p=old&f=fp'
+      const paired = await offerHash('old')
+      // first launch: nothing stored yet
+      await expect(shouldPair({ hash: spent, hasDevice: false, pairedOfferHash: null })).resolves.toBe(true)
+      // every later launch of the installed app carries the same fragment
+      await expect(shouldPair({ hash: spent, hasDevice: true, pairedOfferHash: paired })).resolves.toBe(false)
+      // a fresh QR scanned on a paired phone pairs again
+      await expect(shouldPair({ hash: '#p=new&f=fp', hasDevice: true, pairedOfferHash: paired })).resolves.toBe(true)
+      // a phone paired before the hash was kept enters normally instead of re-running the spent offer
+      await expect(shouldPair({ hash: spent, hasDevice: true, pairedOfferHash: null })).resolves.toBe(false)
+      // no fragment, or one that does not parse: normal entry
+      await expect(shouldPair({ hash: '', hasDevice: false, pairedOfferHash: null })).resolves.toBe(false)
+      await expect(shouldPair({ hash: '#p=only', hasDevice: false, pairedOfferHash: null })).resolves.toBe(false)
+      // the stored value is a hash, never the secret itself
+      expect(paired).not.toContain('old')
+    })
+
+    it('callRenewing: a token the PC forgot (it restarted) is renewed once and the call retried, not read as a revoke', async () => {
+      const calls: string[] = []
+      const tokens: boolean[] = []
+      const deps = { token: async (renew: boolean) => (tokens.push(renew), renew ? 'new' : 'old') }
+      const forgetful = async (token: string) => (calls.push(token), token === 'new' ? { ok: true as const } : { ok: false as const, reason: 'refused' as const })
+      await expect(callRenewing(deps, forgetful)).resolves.toEqual({ ok: true })
+      expect(calls).toEqual(['old', 'new'])
+      expect(tokens).toEqual([false, true])
+      // a key the PC refuses even with a fresh token is the real revoke: the refusal comes back for the caller to wipe on
+      const revoked = async () => ({ ok: false as const, reason: 'refused' as const })
+      await expect(callRenewing(deps, revoked)).resolves.toEqual({ ok: false, reason: 'refused' })
+      // a good token is never renewed
+      tokens.length = 0
+      await expect(callRenewing(deps, async () => ({ ok: true as const }))).resolves.toEqual({ ok: true })
+      expect(tokens).toEqual([false])
+      // no token at all: nothing to call
+      await expect(callRenewing({ token: async () => null }, forgetful)).resolves.toBeNull()
     })
 
     it('T51 isInstalledApp is true in standalone display mode or iOS standalone, false in a tab', () => {
@@ -701,6 +738,26 @@ describe('T41 PWA logic (AC-4.12, 5.3, 6.8, 8.1, 8.5)', () => {
       expect(worker.opened).toEqual(['./'])
     })
 
+    it('AC-3.8 (035) the service worker shows the initiative text for its code', async () => {
+      for (const [language, dictionary] of [
+        ['es-AR', es],
+        ['en-US', en]
+      ] as const) {
+        // The initiative's encrypted fixed code; an old code keeps its text.
+        for (const [data, expected] of [
+          [{ text: () => 'i' }, dictionary['remote.pwa.push.initiative']],
+          [{ text: () => 'g' }, dictionary['remote.pwa.push.greeting']],
+          [null, dictionary['remote.pwa.push.text']]
+        ] as const) {
+          const worker = loadWorker(language)
+          const waited: Promise<unknown>[] = []
+          await worker.listeners.push({ data, waitUntil: (p: Promise<unknown>) => waited.push(p) } as never)
+          await Promise.all(waited)
+          expect(worker.notifications).toEqual([{ title: 'Alma', body: expected }])
+        }
+      }
+    })
+
     it("AC-7.13 (033) the service worker's greeting text equals the dictionary", async () => {
       for (const [language, dictionary] of [
         ['es-AR', es],
@@ -772,6 +829,13 @@ describe('T41 PWA logic (AC-4.12, 5.3, 6.8, 8.1, 8.5)', () => {
 describe('PWA shell cache name (028 BR-26, T67)', () => {
   it('AC-4.1 (028) the shell cache is v11, so installed phones drop the code without the greeting push (v10 dropped the code that had no relay client)', () => {
     const source = readFileSync(join(__dirname, '..', 'src', 'remote-client', 'public', 'sw.js'), 'utf8')
-    expect(source).toMatch(/const SHELL = 'alma-shell-v11'/)
+    expect(source).toMatch(/const SHELL = 'alma-shell-v15'/)
+  })
+
+  it('AC-2.3 (045) the shell cache name is not the one before this spec', () => {
+    const source = readFileSync(join(__dirname, '..', 'src', 'remote-client', 'public', 'sw.js'), 'utf8')
+    const name = /const SHELL = '(alma-shell-v\d+)'/.exec(source)?.[1]
+    expect(name).toBeDefined()
+    expect(['alma-shell-v11', 'alma-shell-v13']).not.toContain(name)
   })
 })

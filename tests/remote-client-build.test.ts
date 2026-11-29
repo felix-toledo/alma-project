@@ -157,6 +157,23 @@ describe('T40 PWA build (AC-3.8, BR-18)', () => {
     expect(Object.keys(manifest.files).some((file) => file === 'sw.js')).toBe(true)
   })
 
+  it('AC-2.1 (045) the manifest lists 192, 512 and maskable 512 PNG icons plus the SVG, each built with its real pixel size', () => {
+    const manifest = JSON.parse(readFileSync(join(root, 'src/remote-client/public/manifest.webmanifest'), 'utf8')) as { icons: { src: string; sizes: string; type: string; purpose?: string }[] }
+    const wanted = [
+      { src: 'icon-192.png', sizes: '192x192', purpose: 'any' },
+      { src: 'icon-512.png', sizes: '512x512', purpose: 'any' },
+      { src: 'icon-maskable-512.png', sizes: '512x512', purpose: 'maskable' }
+    ]
+    for (const icon of wanted) {
+      expect(manifest.icons).toContainEqual({ ...icon, type: 'image/png' })
+      const bytes = readFileSync(join(outDir, icon.src))
+      // PNG header: 8-byte signature, then IHDR with width and height as big-endian 32-bit numbers
+      expect(bytes.subarray(1, 4).toString('latin1')).toBe('PNG')
+      expect(`${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`).toBe(icon.sizes)
+    }
+    expect(manifest.icons).toContainEqual({ src: 'logo.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' })
+  })
+
   it('T51 the manifest carries no start_url, so the pair fragment survives into the installed app', () => {
     // public/ is copied verbatim into the build: the source manifest is the shipped one.
     const manifest = JSON.parse(readFileSync(join(root, 'src/remote-client/public/manifest.webmanifest'), 'utf8')) as Record<string, unknown>

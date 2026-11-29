@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { b64u, verifyEs256 } from '../src/shared/remote/crypto'
-import { encryptPushPayload, GREETING_PUSH_CODE } from '../src/shared/remote/push'
+import { encryptPushPayload, GREETING_PUSH_CODE, INITIATIVE_PUSH_CODE } from '../src/shared/remote/push'
 import { subscribePush } from '../src/remote-client/lib/push'
 import { HOST, openSession, pairDevice, testChannel } from './support/remote-harness'
 
@@ -314,6 +314,47 @@ describe('033 greeting push (AC-7.13, AC-7.6, AC-8.1)', () => {
     t.setRemote({ scopes: { ...SCOPES, history: true } })
     t.failPost()
     await expect(t.channel.notifyGreeting()).resolves.toBeUndefined()
+    expect(t.refused).toEqual([SUBSCRIPTION.endpoint])
+  })
+})
+
+describe('035 initiative push (AC-3.8, AC-8.15, Q13)', () => {
+  it('AC-3.8 (035) the initiative push is content-free and needs History', async () => {
+    const { t, token } = await paired()
+    const phone = await phoneSubscription(SUBSCRIPTION.endpoint)
+    await t.transport.request({ method: 'POST', path: '/api/push/subscribe', headers: auth(token), body: phone.body })
+    // History off: nothing.
+    await t.channel.notifyInitiative()
+    expect(t.posts).toEqual([])
+    t.setRemote({ scopes: { ...SCOPES, history: true } })
+    await t.channel.notifyInitiative()
+    expect(t.posts).toHaveLength(1)
+    const [post] = t.posts
+    expect(post.url).toBe(SUBSCRIPTION.endpoint)
+    expect(post.headers.authorization?.startsWith('vapid t=')).toBe(true)
+    expect(post.headers['Content-Encoding']).toBe('aes128gcm')
+    // The whole plaintext is one new fixed code, different from the greeting's.
+    expect(INITIATIVE_PUSH_CODE).not.toBe(GREETING_PUSH_CODE)
+    await expect(phone.decrypt(post.body)).resolves.toBe(INITIATIVE_PUSH_CODE)
+    // Remote off: nothing.
+    t.setRemote({ enabled: false })
+    await t.channel.notifyInitiative()
+    expect(t.posts).toHaveLength(1)
+    // The greeting push and the approval push are unchanged.
+    t.setRemote({ enabled: true })
+    await t.channel.notifyGreeting()
+    await expect(phone.decrypt(t.posts[1].body)).resolves.toBe(GREETING_PUSH_CODE)
+    await t.channel.notifyPush({ threadId: 'remote' })
+    expect(t.posts[2].body.length).toBe(0)
+  })
+
+  it('AC-3.8 (035) a failed initiative push is silent', async () => {
+    const { t, token } = await paired()
+    const phone = await phoneSubscription(SUBSCRIPTION.endpoint)
+    await t.transport.request({ method: 'POST', path: '/api/push/subscribe', headers: auth(token), body: phone.body })
+    t.setRemote({ scopes: { ...SCOPES, history: true } })
+    t.failPost()
+    await expect(t.channel.notifyInitiative()).resolves.toBeUndefined()
     expect(t.refused).toEqual([SUBSCRIPTION.endpoint])
   })
 })

@@ -9,7 +9,10 @@
 // v9: only ok responses are cached (a transient 404/500 of a bundle stuck for good) and the write is kept alive.
 // v10: the relay's paths are network only (what answers /relay/v1/info decides how the app travels), and the shell hash file ships with the shell.
 // v11: the morning greeting's push shows its own fixed text, and the app opens on the greeting once (spec 033).
-const SHELL = 'alma-shell-v11'
+// v12: a paired phone no longer re-runs the spent pairing fragment, a refused token is renewed instead of wiping the key, a lost relay handshake is retried, and the pairing screen has Retry.
+// v14: the install screen offers an Install app button where the browser allows it, and the manifest ships the Android icons (spec 045).
+// v15: an initiative's push shows its own fixed text (spec 035).
+const SHELL = 'alma-shell-v15'
 const CORE = ['./', './index.html', './manifest.webmanifest', './logo.svg']
 
 self.addEventListener('install', (event) => {
@@ -32,17 +35,23 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('push', (event) => {
   // Fixed text in the phone's language (PD-15). An approval push has no payload; the greeting's carries only
-  // the fixed code 'g' (spec 033 D-1). Mirrors of remote.pwa.push.text and remote.pwa.push.greeting in the
+  // the fixed code 'g' (spec 033 D-1), an initiative's the fixed code 'i' (spec 035 Q13). Mirrors of remote.pwa.push.text,
+  // remote.pwa.push.greeting and remote.pwa.push.initiative in the
   // PWA dictionaries; the tests pin them equal.
   const language = typeof navigator !== 'undefined' && (navigator.language ?? '').toLowerCase().startsWith('es') ? 'es' : 'en'
-  const greeting = event.data?.text() === 'g'
-  const text = greeting
-    ? language === 'es'
-      ? 'Alma te dejó el saludo del día'
-      : "Alma left you today's greeting"
-    : language === 'es'
-      ? 'Alma te necesita'
-      : 'Alma needs you'
+  const code = event.data?.text()
+  const text =
+    code === 'i'
+      ? language === 'es'
+        ? 'Alma tiene algo para contarte'
+        : 'Alma has something to tell you'
+      : code === 'g'
+        ? language === 'es'
+          ? 'Alma te dejó el saludo del día'
+          : "Alma left you today's greeting"
+        : language === 'es'
+          ? 'Alma te necesita'
+          : 'Alma needs you'
   event.waitUntil(self.registration.showNotification('Alma', { body: text }))
 })
 

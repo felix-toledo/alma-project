@@ -13,7 +13,7 @@ import { fetchImage, findNotes, listFolder, readNote, type FindOutcome, type Fol
 import { listThreads, readThread, sendThread, stopThread, type ThreadActionOutcome, type ThreadsOutcome, type WindowOutcome } from './lib/threads'
 import { fetchStatus, type StatusOutcome } from './lib/status'
 import { backoffMs, clearOwnNote, mergeState, nextSince, pollOnce, pong, type PwaState } from './lib/poll'
-import { needsRenewal, openSession, singleFlight } from './lib/session'
+import { callRenewing, needsRenewal, openSession, singleFlight } from './lib/session'
 import type { Failed } from './lib/request'
 import { requestStepUp, type StepUpChallengeOutcome } from './lib/stepup'
 import { subscribePush } from './lib/push'
@@ -102,34 +102,44 @@ export function usePwa(): Pwa {
   // key itself is refused (an expired token is renewed, never mistaken for a revoke).
   // Single flight: the PC keeps one nonce per device, so a second concurrent renewal
   // would be refused and wrongly wipe the key.
-  const ensureToken = useMemo(
-    () =>
-      singleFlight(async (): Promise<string | null> => {
-        const storage = idbStorage()
-        const stored = await storage.loadSession()
-        if (stored && !needsRenewal(stored, Date.now())) return stored.token
-        const device = await storage.loadDevice()
-        if (!device) return null
-        const opened = await openSession({
-          fetch: pwaFetch,
-          deviceId: device.deviceId,
-          sign: (bytes) => signWithDeviceKey(device.privateKey, bytes),
-          now: () => Date.now()
-        })
-        if (!opened.ok) {
-          if (opened.reason === 'refused') {
-            // Another tab may have renewed first: only a refusal with no fresh session behind it is a revoke.
-            const other = await storage.loadSession()
-            if (other && !needsRenewal(other, Date.now())) return other.token
-            await wipe()
-          } else setStatus((s) => (s === 'ready' ? s : 'unreachable'))
-          return stored?.token ?? null
-        }
-        await storage.saveSession(opened.session)
-        return opened.session.token
-      }),
+  const mint = useCallback(
+    async (force: boolean): Promise<string | null> => {
+      const storage = idbStorage()
+      const stored = await storage.loadSession()
+      if (!force && stored && !needsRenewal(stored, Date.now())) return stored.token
+      const device = await storage.loadDevice()
+      if (!device) return null
+      const opened = await openSession({
+        fetch: pwaFetch,
+        deviceId: device.deviceId,
+        sign: (bytes) => signWithDeviceKey(device.privateKey, bytes),
+        now: () => Date.now()
+      })
+      if (!opened.ok) {
+        if (opened.reason === 'refused') {
+          // Another tab may have renewed first: only a refusal with no fresh session behind it is a revoke.
+          const other = await storage.loadSession()
+          if (other && other.token !== stored?.token && !needsRenewal(other, Date.now())) return other.token
+          await wipe()
+        } else setStatus((s) => (s === 'ready' ? s : 'unreachable'))
+        return stored?.token ?? null
+      }
+      await storage.saveSession(opened.session)
+      return opened.session.token
+    },
     [wipe]
   )
+  const ensureToken = useMemo(() => singleFlight(() => mint(false)), [mint])
+  // The PC forgets tokens when it restarts: a refused token is renewed by signing again (after any renewal already running).
+  const renewToken = useMemo(
+    () =>
+      singleFlight(async () => {
+        await ensureToken()
+        return mint(true)
+      }),
+    [ensureToken, mint]
+  )
+  const tokenFor = useCallback((renew: boolean) => (renew ? renewToken() : ensureToken()), [ensureToken, renewToken])
 
   useEffect(() => {
     const run = ++runId.current
@@ -196,16 +206,19 @@ export function usePwa(): Pwa {
           await sleep(1000)
           continue
         }
-        const token = await ensureToken()
+        aborter = new AbortController()
+        const signal = aborter.signal
+        let token = ''
+        const polled = await callRenewing(
+          { token: async (renew) => (token = (await tokenFor(renew)) ?? '') || null },
+          (t) => pollOnce({ fetch: pwaFetch, token: t, since, signal })
+        )
         if (!alive()) return
-        if (!token) {
+        if (!polled) {
           failures++
           await sleep(backoffMs(failures))
           continue
         }
-        aborter = new AbortController()
-        const polled = await pollOnce({ fetch: pwaFetch, token, since, signal: aborter.signal })
-        if (!alive()) return
         if (!polled.ok) {
           if (polled.reason === 'refused') {
             await wipe()
@@ -239,32 +252,30 @@ export function usePwa(): Pwa {
       aborter.abort()
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [wipe, generation, ensureToken])
+  }, [wipe, generation, ensureToken, tokenFor])
 
   const act = useCallback(
     async <T extends ChatOutcome | AnswerOutcome>(call: (token: string) => Promise<T>): Promise<T | { ok: false; reason: 'network' }> => {
-      const token = await ensureToken()
-      if (!token) {
+      const outcome = await callRenewing({ token: tokenFor }, call)
+      if (!outcome) {
         setNote('remote.pwa.pcUnreachable')
         return { ok: false, reason: 'network' }
       }
-      const outcome = await call(token)
       await failOutcome(outcome)
       return outcome
     },
-    [failOutcome, ensureToken]
+    [failOutcome, tokenFor]
   )
 
   const guarded = useCallback(
     async <T extends Wipable>(call: (token: string) => Promise<T>, network: () => T): Promise<T> => {
-      const token = await ensureToken()
-      if (!token) return network()
-      const outcome = await call(token)
+      const outcome = await callRenewing({ token: tokenFor }, call)
+      if (!outcome) return network()
       // `refused` is the older libs' word for a rejected key, `unknown-device` the newer ones': both wipe (026 AC-5.3).
       if (!outcome.ok && (outcome.reason === 'refused' || outcome.reason === 'unknown-device')) await wipe()
       return outcome
     },
-    [ensureToken, wipe]
+    [tokenFor, wipe]
   )
 
   return {

@@ -62,6 +62,9 @@ export async function buildVapid(deps: {
 /** The whole plaintext of the greeting push (spec 033 D-1): a fixed code the phone maps to its own text, never content. */
 export const GREETING_PUSH_CODE = 'g'
 
+/** The whole plaintext of an initiative's push (spec 035 Q13): one more fixed code, never content. */
+export const INITIATIVE_PUSH_CODE = 'i'
+
 // Derived from the API: this module typechecks without the DOM lib (see crypto.ts).
 type Bytes = Parameters<typeof crypto.subtle.digest>[1]
 type KeyPair = { publicKey: CryptoKey; privateKey: CryptoKey }

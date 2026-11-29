@@ -6,6 +6,8 @@ export interface StoredDevice {
   deviceId: string
   privateKey: CryptoKey
   publicJwk: PublicJwk
+  /** Hash of the pairing offer this device came from (`offerHash`), so that spent QR is not run again. */
+  offerHash?: string
 }
 
 export interface StoredSession {

@@ -1,12 +1,14 @@
 // Pairing from the phone (T42, installed-only in T51): scan, verify the PC, show the code, wait for approval.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { b64u, fingerprint } from '../../shared/remote/crypto'
+import { OFFER_EXPIRES_MS } from '../../shared/remote/pairing'
 import { phoneLanguage, translatePwa, type PwaKey, type PwaLanguage } from '../i18n'
 import { connectToPc, missingCodeKey, pwaFetch } from '../http'
 import { idbStorage } from '../idb'
+import { installCapture, installView } from '../lib/install'
 import { generateDeviceKey } from '../lib/keys'
 import { PwaHeader } from './Header'
-import { checkHello, deriveCode, isInstalledApp, pairRequestErrorKey, parsePairFragment, pollPairStatus, requestPair } from '../lib/pairing'
+import { checkHello, deriveCode, isInstalledApp, offerHash, pairRequestErrorKey, parsePairFragment, pollPairStatus, requestPair } from '../lib/pairing'
 import { registerPasskey, submitPasskey, type PasskeyCreator } from '../lib/webauthn'
 
 /** The browser side of passkey creation: ES256 only, user verification required, no attestation. */
@@ -48,6 +50,7 @@ export function Pair({ onPaired }: { onPaired(deviceId: string): void }): React.
       navigatorStandalone: (navigator as { standalone?: boolean }).standalone
     })
   )
+  const install = installView(useSyncExternalStore(installCapture.subscribe, installCapture.getState), installed)
 
   // The flow runs exactly once per mount: the fragment is single-use and is stripped from the
   // URL at the start, so a re-run (a parent re-render handing a new onPaired, StrictMode's
@@ -63,16 +66,17 @@ export function Pair({ onPaired }: { onPaired(deviceId: string): void }): React.
     }
   }, [])
 
-  useEffect(() => {
-    if (!installed || started.current) return
-    started.current = true
+  // The fragment is read once and kept here, so Retry runs the same code again without the URL.
+  const kept = useRef<ReturnType<typeof parsePairFragment>>(null)
+  const run = (): void => {
     const alive = (): boolean => mounted.current
     const show = (next: View): void => {
       if (alive()) setView(next)
     }
-
+    show({ stage: 'starting' })
     void (async () => {
-      const fragment = parsePairFragment(location.hash)
+      if (!kept.current) kept.current = parsePairFragment(location.hash)
+      const fragment = kept.current
       history.replaceState(null, '', location.pathname)
       if (!fragment) return show({ stage: 'error', key: await missingCodeKey() })
       // Before anything is sent: this must be the PC the code names (over a direct address the hello check below does it).
@@ -89,10 +93,12 @@ export function Pair({ onPaired }: { onPaired(deviceId: string): void }): React.
       const code = await deriveCode({ secret: fragment.secret, phoneKey: device.publicJwk, pcNonce: requested.pcNonce })
       show({ stage: 'code', code })
       const fp = await fingerprint(device.publicJwk)
+      // The phone's own clock bounds the wait too: the PC's expiry is on another clock, and an unreachable PC never says it expired.
+      const giveUpAt = Date.now() + OFFER_EXPIRES_MS + 30_000
       for (;;) {
         await sleep(2000)
         if (!alive()) return
-        if (Date.now() > requested.expiresAt + 30_000) return show({ stage: 'error', key: 'remote.pwa.pairing.expired' })
+        if (Date.now() > Math.min(requested.expiresAt + 30_000, giveUpAt)) return show({ stage: 'error', key: 'remote.pwa.pairing.expired' })
         const status = await pollPairStatus({ fetch: pwaFetch, offer: fragment.secret, pcNonce: requested.pcNonce, fp })
         if (!alive()) return
         if (!status.ok) {
@@ -109,7 +115,7 @@ export function Pair({ onPaired }: { onPaired(deviceId: string): void }): React.
                 : 'remote.pwa.rateLimited'
           return show({ stage: 'error', key })
         }
-        await idbStorage().saveDevice({ deviceId: status.deviceId, privateKey: device.privateKey, publicJwk: device.publicJwk })
+        await idbStorage().saveDevice({ deviceId: status.deviceId, privateKey: device.privateKey, publicJwk: device.publicJwk, offerHash: await offerHash(fragment.secret) })
         if (status.passkeyChallenge) {
           const attestation = await registerPasskey({
             create: browserPasskey,
@@ -132,13 +138,27 @@ export function Pair({ onPaired }: { onPaired(deviceId: string): void }): React.
         return
       }
     })()
+  }
+
+  useEffect(() => {
+    if (!installed || started.current) return
+    started.current = true
+    run()
   }, [installed])
 
   if (!installed) {
     return (
       <main className="pwa">
         <PwaHeader language={language} />
-        <p className="pwa-note">{t('remote.pwa.pairing.installFirst')}</p>
+        {(install === 'button' || install === 'busy') && (
+          <>
+            <button type="button" className="primary" disabled={install === 'busy'} aria-busy={install === 'busy'} onClick={() => void installCapture.prompt()}>
+              {t('remote.pwa.install')}
+            </button>
+            {install === 'busy' && <span className="pwa-spinner" aria-hidden="true" />}
+          </>
+        )}
+        <p className="pwa-note">{t(install === 'done' ? 'remote.pwa.install.done' : 'remote.pwa.pairing.installFirst')}</p>
       </main>
     )
   }
@@ -160,7 +180,14 @@ export function Pair({ onPaired }: { onPaired(deviceId: string): void }): React.
         </>
       )}
       {view.stage === 'passkey' && <p className="pwa-note">{t(view.note)}</p>}
-      {view.stage === 'error' && <p className="pwa-error">{t(view.key)}</p>}
+      {view.stage === 'error' && (
+        <>
+          <p className="pwa-error">{t(view.key)}</p>
+          <button type="button" onClick={run}>
+            {t('remote.pwa.retry')}
+          </button>
+        </>
+      )}
     </main>
   )
 }

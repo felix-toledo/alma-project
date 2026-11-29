@@ -19,9 +19,13 @@ export type PhonePlan = { action: 'send' } | { action: 'shrink' } | { action: 'r
  * What the phone does with a picked file before sending it (spec 031 AC-8.1). The PC re-checks all of it. Type comes first,
  * then the chip count, then size: a refused type is never worth shrinking.
  */
-export function planPhoneFile(file: { name: string; size: number }, chipsHeld: number): PhonePlan {
+export function planPhoneFile(file: { name: string; size: number; type?: string }, chipsHeld: number): PhonePlan {
   const ext = extensionOf(file.name)
-  if (!Object.hasOwn(ALLOWED_EXTENSIONS, ext)) return { action: 'refuse', reason: 'type' }
+  if (!Object.hasOwn(ALLOWED_EXTENSIONS, ext)) {
+    // A camera or gallery picture may arrive with no extension or as .heic (Android): the browser still says it is an image, and re-encoding makes it a .jpg.
+    if (file.type?.startsWith('image/')) return chipsHeld >= PHONE_ATTACH.maxFiles ? { action: 'refuse', reason: 'too-many' } : { action: 'shrink' }
+    return { action: 'refuse', reason: 'type' }
+  }
   if (chipsHeld >= PHONE_ATTACH.maxFiles) return { action: 'refuse', reason: 'too-many' }
   if (file.size <= PHONE_ATTACH.maxFileBytes) return { action: 'send' }
   // a GIF cannot be re-encoded as JPEG without losing its animation, so it is refused like any other file

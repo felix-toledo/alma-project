@@ -36,6 +36,14 @@ describe('the phone file plan', () => {
   const LIMIT = PHONE_ATTACH.maxFileBytes
   const refuse = (reason: 'too-big' | 'type' | 'too-many') => ({ action: 'refuse', reason })
 
+  it('AC-8.1 (031) a picture with no extension or a .heic name is re-encoded as a JPEG instead of refused as "type" (F5)', () => {
+    expect(planPhoneFile({ name: 'image', size: 2000, type: 'image/jpeg' }, 0)).toEqual({ action: 'shrink' })
+    expect(planPhoneFile({ name: 'IMG_1.heic', size: 2000, type: 'image/heic' }, 0)).toEqual({ action: 'shrink' })
+    expect(planPhoneFile({ name: 'IMG_1.heic', size: 2000, type: 'image/heic' }, PHONE_ATTACH.maxFiles)).toEqual(refuse('too-many'))
+    expect(planPhoneFile({ name: 'notes', size: 20, type: 'application/octet-stream' }, 0)).toEqual(refuse('type'))
+    expect(planPhoneFile({ name: 'notes', size: 20 }, 0)).toEqual(refuse('type'))
+  })
+
   it('AC-8.1 (031) the phone file plan: pictures are sent or shrunk, everything else is sent or refused', () => {
     expect(planPhoneFile({ name: 'a.jpg', size: 1000 }, 0)).toEqual({ action: 'send' })
     expect(planPhoneFile({ name: 'a.jpg', size: LIMIT }, 0)).toEqual({ action: 'send' })

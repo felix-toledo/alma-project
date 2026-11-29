@@ -36,6 +36,24 @@ export function parsePairFragment(hash: string): PairFragment | null {
   return { secret, fingerprint }
 }
 
+/** What the phone remembers of the offer it paired with: a hash, so the secret is not kept. */
+export async function offerHash(secret: string): Promise<string> {
+  return b64u.encode(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))))
+}
+
+/**
+ * Whether a launch should start pairing. An installed app keeps launching with the fragment it was installed from;
+ * once that offer paired this phone it is spent, so a paired phone pairs again only for a different (new) QR.
+ */
+export async function shouldPair(input: { hash: string; hasDevice: boolean; pairedOfferHash: string | null }): Promise<boolean> {
+  const fragment = parsePairFragment(input.hash)
+  if (!fragment) return false
+  if (!input.hasDevice) return true
+  // A phone paired before the hash was kept cannot tell a spent offer from a new one: it enters normally (Settings can forget the PC to pair again).
+  if (input.pairedOfferHash === null) return false
+  return (await offerHash(fragment.secret)) !== input.pairedOfferHash
+}
+
 export type HelloOutcome = { ok: true } | { ok: false; reason: 'mismatch' | 'network' }
 
 /**
