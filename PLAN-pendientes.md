@@ -26,7 +26,7 @@ Hoy: sábado 28/11. Tenemos 4 semanas. Vamos **de a un punto**: lo elegís, lo c
 - [ ] Commitear F1 y F2 (sin commitear): `fix(telegram)` y `fix(remote)`, sin Co-Authored-By.
 - [ ] 👤 Responder las preguntas de **040** (7) y **045** (4) para tenerlas `ready` el lunes 7.
 - [ ] 👤 Marcar **032** como `ready` si te sigue cerrando (no tiene preguntas abiertas).
-- [ ] **F6. MCP: los tokens de los conectores se guardan sin cifrar** — fix S → [detalle](#f6-mcp-tokens-sin-cifrar) · va antes de cargar Monday o Calendar
+- [x] **F6. MCP: los tokens de los conectores se guardan sin cifrar** — fix S → [detalle](#f6-mcp-tokens-sin-cifrar) · va antes de cargar Monday o Calendar
 - [ ] 👤 **Monday ya, sin código** (después de F6): Ajustes → Conectores MCP → «Remoto (HTTPS)», URL `https://mcp.monday.com/mcp`, header `Authorization: Bearer <token>` (monday → Developers → My access tokens). Ojo: cada llamada cuenta contra el límite diario de la API de monday.
 - [ ] 👤 **Google Calendar ya, sin código** (después de F6, parche hasta la 050): MCP local [nspady/google-calendar-mcp](https://github.com/nspady/google-calendar-mcp) (varias cuentas de Google, lee y escribe). Una sola vez: proyecto en Google Cloud → cliente OAuth tipo **«Desktop app»** → bajar el JSON → servidor stdio con `GOOGLE_OAUTH_CREDENTIALS=<ruta del JSON>`; la primera vez abre el navegador. Sus eventos no llegan al saludo ni a las iniciativas (eso es la 050).
 
@@ -126,9 +126,9 @@ Hoy `src/coordinator/tools/web.ts` solo usa DuckDuckGo html, sin plan B, y no de
 
 Los `headers` (servidores remotos) y el `env` (programas locales) de los conectores MCP se guardan en texto plano en `settings.json`: `src/main/settings.ts` (~187-198) cifra solo las claves de `providers`. Ahí es justo donde van los tokens (monday, Google). Choca con la regla «secretos solo cifrados» del CLAUDE.md.
 
-- [ ] Test rojo: guardar un servidor con header `Authorization` y verificar que en disco no aparece el valor.
-- [ ] Arreglo: cifrar con `safeStorage` los valores de `headers` y `env` al guardar, descifrar al leer, migrar los que ya están en texto plano, enmascararlos en la ventana (con un «dejar como está» al editar).
-- [ ] `docs/security/` en el mismo cambio (R-12, CONTROLS). La 051 da por cumplidos estos criterios si F6 entra antes.
+- [x] Test rojo: guardar un servidor con header `Authorization` y verificar que en disco no aparece el valor.
+- [x] Arreglo: cifrar con `safeStorage` los valores de `headers` y `env` al guardar, descifrar al leer, migrar los que ya están en texto plano, enmascararlos en la ventana (con un «dejar como está» al editar).
+- [x] `docs/security/` en el mismo cambio (R-12, CONTROLS). La 051 da por cumplidos estos criterios si F6 entra antes.
 
 ---
 

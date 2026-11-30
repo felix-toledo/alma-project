@@ -82,7 +82,7 @@ The audit trail records each call with the qualified name, risk `exec` and the d
 | `mcpServers` (map name -> `{ type: 'stdio', command, args?, env?, cwd?, enabled, tools? }` or `{ type: 'http', url, headers?, enabled, tools? }`) | `{}` | `settings.json` in the user data folder, written by main |
 | `allowMcp` per agent profile | on for some seeded agents, off for others; off for a new custom profile and for every company agent | agent profiles in settings |
 
-An empty or missing `tools` list exposes all tools of the server. `env` values and `headers` are stored in plain text in `settings.json` and sent to the renderer with the public settings; only provider API keys are encrypted. Nothing else is persisted: statuses are in memory. See [settings.md](../references/settings.md) and [data.md](../references/data.md).
+An empty or missing `tools` list exposes all tools of the server. `env` values and `headers` are sealed on disk like the provider keys and reach the renderer masked (`••••••••`); a masked value sent back keeps the stored one. Nothing else is persisted: statuses are in memory. See [settings.md](../references/settings.md) and [data.md](../references/data.md).
 
 ## Limits and rules
 
@@ -107,7 +107,7 @@ Server stderr is piped and not shown. `StdioClientTransport` spawns the command 
 - **Per-agent switch and approval policy** decide who can call a tool and whether the person is asked.
 - **Minimal environment** for child programs (above).
 - **What leaves the machine:** a remote server sees whatever the agent sends in the tool arguments, and its headers (which may hold tokens). A stdio server can do anything its code does. Tool output from a server is untrusted text given to the model.
-- **Stored:** tokens in `env` and `headers` sit in plain text in `settings.json` (see below).
+- **Stored:** tokens in `env` and `headers` are sealed with `safeStorage` in `settings.json`.
 - Security view of the confirmation: [security.md](security.md).
 
 ## How it is tested
@@ -120,7 +120,7 @@ Server stderr is piped and not shown. `StdioClientTransport` spawns the command 
 
 ## Known limits
 
-1. **Tokens in plain text.** `env` values and `headers` are in `settings.json` and go to the renderer, unlike provider keys.
+1. ~~Tokens in plain text~~ (fixed, F6): sealed on disk and masked in the window.
 2. **Remote servers are barely guarded.** The form says "Remoto (HTTPS)" but any URL is accepted (including `http://` and local addresses); adding or changing one asks for no confirmation; no SSE fallback, no OAuth..
 3. **The confirmation can look identical to the last one.** A change of only `env` or `cwd` shows just command and arguments.
 4. **Name collisions.** Sanitizing and the 64-character cut can map two different servers or tools to one name; the first wins silently.

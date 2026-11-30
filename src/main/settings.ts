@@ -10,6 +10,7 @@ import { acceptInitiativePatch, sanitizeInitiativeSettings } from '../shared/ini
 import { applyMetaDefault, DEFAULT_AGENTS, defaultSettings, OFFICE_TOOLS } from '../shared/defaults'
 import { type Language, parseLanguage, resolveLanguage } from '../shared/i18n/language'
 import { acceptImagesPatch, migrateLegacyVision, omitLegacyVision, sanitizeImagesSettings } from '../shared/images/vision'
+import { mapMcpSecrets, maskMcp, unmaskMcp } from '../shared/mcp-secrets'
 import { migrateDefaults } from '../shared/migrate'
 import { sanitizeRemote } from '../shared/remote/settings'
 import { mainError } from './messages'
@@ -127,6 +128,7 @@ export class SettingsStore {
         home: { ...base.home, ...stored.home },
         remote: { ...base.remote, ...sanitizeRemote(stored.remote) },
         companies: stored.companies ?? [],
+        mcpServers: mapMcpSecrets(stored.mcpServers ?? {}, (value) => this.open(value)),
         companySecrets: Object.fromEntries(Object.entries(stored.companySecrets ?? {}).map(([id, value]) => [id, this.open(value)])),
         autoReview: { ...base.autoReview, ...stored.autoReview },
         // Settings saved by older versions lack these sections.
@@ -197,6 +199,7 @@ export class SettingsStore {
         exa: { apiKey: encrypt(this.settings.providers.exa.apiKey) },
         brave: { apiKey: encrypt(this.settings.providers.brave.apiKey) }
       },
+      mcpServers: mapMcpSecrets(this.settings.mcpServers, (value) => encrypt(value)),
       companySecrets: Object.fromEntries(Object.entries(this.settings.companySecrets).map(([id, value]) => [id, encrypt(value)]))
     }
     const tmp = settingsPath() + '.tmp'
@@ -212,6 +215,7 @@ export class SettingsStore {
     const { providers, companySecrets, ...rest } = this.settings
     return {
       ...rest,
+      mcpServers: maskMcp(rest.mcpServers),
       companyPasswords: Object.fromEntries(Object.entries(companySecrets).map(([id, value]) => [id, !!value])),
       providers: {
         anthropic: { hasKey: !!providers.anthropic.apiKey, fromEnv: !!process.env.ANTHROPIC_API_KEY },
@@ -233,13 +237,15 @@ export class SettingsStore {
 
   /** Applies a partial update from the renderer. Provider secrets are changed only through setApiKey. */
   update(patch: Partial<PublicSettings>): Settings {
-    const { providers, companyPasswords: _derived, language, chat, dream, search, initiatives, images, home, ...rest } = patch
+    const { providers, companyPasswords: _derived, language, chat, dream, search, initiatives, images, home, mcpServers, ...rest } = patch
     // Validated before anything changes, so a bad value leaves the settings untouched.
     const parsed = language === undefined ? undefined : languageSchema.safeParse(language)
     if (parsed && !parsed.success) throw new Error(mainError(this.settings.language, 'invalid-language'))
     const chosen = parsed?.data
     const previous = this.settings.language
     this.settings = { ...this.settings, ...rest }
+    // Values the window sent back masked keep what is stored (F6).
+    if (mcpServers !== undefined) this.settings.mcpServers = unmaskMcp(mcpServers, this.settings.mcpServers)
     // A malformed switch keeps the previous value (spec 040 AC-1.3).
     if (chat !== undefined) this.settings.chat = acceptChatPatch(this.settings.chat, chat)
     // A bad cap or switch keeps the previous value (spec 033 AC-1.3).

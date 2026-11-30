@@ -31,6 +31,7 @@ import type {
   Settings
 } from '../shared/types'
 import { audit, initAudit } from '../shared/audit'
+import { unmaskMcp } from '../shared/mcp-secrets'
 import { acknowledgeNotice, threadReaders } from '../shared/attach/readers'
 import { IDLE_POLL_MS } from '../shared/presence'
 import { planRemoteChange, stripRemotePatch } from '../shared/remote/confirmations'
@@ -113,7 +114,7 @@ function pushSettings(updated: Settings): void {
 /** The settings save behind both the window and the tray kill switch (spec 026 T34). */
 function updateSettings(patch: Partial<PublicSettings>): PublicSettings {
   // The two changes that hand an agent more power than the person gave it get a native confirmation first.
-  const commands = patch.mcpServers ? newCommands(settings.get().mcpServers, patch.mcpServers) : []
+  const commands = patch.mcpServers ? newCommands(settings.get().mcpServers, unmaskMcp(patch.mcpServers, settings.get().mcpServers)) : []
   const unlocking = patch.approvalMode === 'always-allow' && settings.get().approvalMode !== 'always-allow'
   if (commands.length || unlocking) {
     const text = securityDialog(settings.get().language, commands.length ? 'mcp' : 'always-allow', commands)

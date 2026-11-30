@@ -70,7 +70,7 @@ Rules (`src/main/settings.ts`):
 | `approvalMode` | `'needs-approval' \| 'auto-review' \| 'always-allow' \| 'blocked'` | `'needs-approval'` | Aprobaciones | Whether tools ask, are judged by a reviewer model, run freely, or are read-only. Moving to `always-allow` needs a native confirmation dialog ([spec 004](../../.specify/specs/004-approvals/spec.md)) |
 | `autoReview` | `{ provider, model, instructions }` | Meta (empty model = Muse Spark), `DEFAULT_REVIEW_INSTRUCTIONS`; saves from before move over once if a Meta key exists ([024](../../.specify/specs/024-voice-control-models-and-meta/spec.md)) | Aprobaciones (card "Auto-review") | Reviewer used in `auto-review` mode. Read by `src/coordinator/approval.ts` |
 | `alwaysAllowTools` | string[] | `[]` | Aprobaciones (card "Siempre permitir", remove only) | Tool names that skip approval. Added when the person picks "Siempre permitir" in an approval (`alwaysAllow` message) |
-| `mcpServers` | `Record<string, McpServerConfig>` | `{}` | Conectores MCP | External tool servers. Adding, changing or re-enabling a stdio command needs a native confirmation |
+| `mcpServers` | `Record<string, McpServerConfig>` | `{}` | Conectores MCP | External tool servers. `headers` / `env` values are **secret** (sealed on disk, masked in the window). Adding, changing or re-enabling a stdio command needs a native confirmation |
 | `defaultWorkspace` | string | `''` | General («Carpeta de trabajo por defecto») | Working folder given to new chats, routines, channels |
 | `images` | `{ provider: 'xai' \| 'openai' \| 'meta'; model; vision: { provider: ProviderId \| ''; model } }` | `{ provider: 'meta', model: '', vision: { provider: '', model: '' } }` | «Imágenes» (two cards: creating and seeing) | The create group (`provider`, `model`): image generation service; empty model = newest one the account lists. The see group (`vision`, [spec 038](../../.specify/specs/038-image-models-create-and-see/spec.md)): provider and model that look at pictures (`look_at_image`, `camera_look`, camera watches, plan-from-photo and the pictures attached in the chat). Provider `''` is «Automático» (the agent chain: house agent, default agent, any agent with a key, first agent, no capability check). Provider with a typed model: used as is. Provider with an empty model: used only if it is in `attachments.noticeAcknowledged` (otherwise the agent chain runs, which the card says in one line with a confirm button), and then the newest model its capability rule accepts is looked up once per process. The tab always sends the whole `images` object; on update `acceptImagesPatch` keeps the current `vision` when a patch leaves it out or malforms it. Picking a see provider in the tab that is not yet acknowledged opens a confirmation dialog, and Confirm saves provider, model (empty, except for a provider with no capability rule, DeepSeek or Vercel, whose dialog requires one) and the acknowledgement in one update; an acknowledged provider with a rule saves at once; Cancel changes nothing. See [images](../modules/images.md) |
 | `instagram` | `{ testMode }` | `{ testMode: true }` | Instagram | Test mode fills the post but never clicks "Compartir" |
@@ -216,6 +216,8 @@ Default agents (`DEFAULT_AGENTS`, `src/shared/defaults.ts`). The code ships **9*
 | `enabled` | boolean | both | "Activo" checkbox |
 | `command`, `args?`, `env?`, `cwd?` | string, string[], record, string | stdio | Program to run on this computer. Any new/changed/re-enabled one triggers the native confirmation (`newCommands`, `src/main/guard.ts`) |
 | `url`, `headers?` | string, record | http | Remote server. Changes here do **not** trigger the confirmation |
+
+**Secret values:** every `headers` value and every `env` value is sealed on disk (`enc:`) like the provider keys. `getPublic()` shows each non-empty one as `••••••••` (`MCP_MASK`); a value sent back unchanged keeps the stored one, anything else replaces it.
 | `tools?` | string[] | both | Allow-list of tool names; empty or missing = all |
 
 ## `Routine` (items of `routines`)
@@ -253,7 +255,7 @@ Owner: [docs/modules/companies.md](../modules/companies.md).
 
 ## What the window sees: `PublicSettings`
 
-`getPublic()` returns `Settings` without `providers` and `companySecrets`, plus:
+`getPublic()` returns `Settings` without `providers` and `companySecrets` (and with `mcpServers` header/env values masked), plus:
 
 - `providers.<slot>`: `{ hasKey, fromEnv }` for each of the nine slots (xAI also `baseUrl`).
 - `companyPasswords`: `Record<companyId, boolean>`.
