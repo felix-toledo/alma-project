@@ -4,7 +4,7 @@ Hoy: sábado 28/11. Tenemos 4 semanas. Vamos **de a un punto**: lo elegís, lo c
 
 - **fix** = `/fix` (test rojo + arreglo mínimo, sin spec) · **spec** = feature con spec en `.specify/specs/` (preguntas → `ready` → plan → tareas → código → verificación) · **cierre** = docs, auditorías y pruebas a mano de specs ya construidas.
 - 👤 = lo hacés vos (probar en el teléfono, responder preguntas, marcar `ready`). Sin eso, el punto se traba.
-- Las 11 specs nuevas están en `draft` con **131 preguntas abiertas** en total. Cada spec tiene su §8 con la recomendación por defecto: muchas se contestan con un "dale con lo recomendado".
+- Las 11 specs nuevas están en `draft` con **131 preguntas abiertas** en total. El 30/11 se sumaron 049, 050 y 051 (42 preguntas más) y 4 nuevas en la 041. Cada spec tiene su §8 con la recomendación por defecto: muchas se contestan con un "dale con lo recomendado".
 
 ---
 
@@ -26,6 +26,9 @@ Hoy: sábado 28/11. Tenemos 4 semanas. Vamos **de a un punto**: lo elegís, lo c
 - [ ] Commitear F1 y F2 (sin commitear): `fix(telegram)` y `fix(remote)`, sin Co-Authored-By.
 - [ ] 👤 Responder las preguntas de **040** (7) y **045** (4) para tenerlas `ready` el lunes 7.
 - [ ] 👤 Marcar **032** como `ready` si te sigue cerrando (no tiene preguntas abiertas).
+- [ ] **F6. MCP: los tokens de los conectores se guardan sin cifrar** — fix S → [detalle](#f6-mcp-tokens-sin-cifrar) · va antes de cargar Monday o Calendar
+- [ ] 👤 **Monday ya, sin código** (después de F6): Ajustes → Conectores MCP → «Remoto (HTTPS)», URL `https://mcp.monday.com/mcp`, header `Authorization: Bearer <token>` (monday → Developers → My access tokens). Ojo: cada llamada cuenta contra el límite diario de la API de monday.
+- [ ] 👤 **Google Calendar ya, sin código** (después de F6, parche hasta la 050): MCP local [nspady/google-calendar-mcp](https://github.com/nspady/google-calendar-mcp) (varias cuentas de Google, lee y escribe). Una sola vez: proyecto en Google Cloud → cliente OAuth tipo **«Desktop app»** → bajar el JSON → servidor stdio con `GOOGLE_OAUTH_CREDENTIALS=<ruta del JSON>`; la primera vez abre el navegador. Sus eventos no llegan al saludo ni a las iniciativas (eso es la 050).
 
 ## Semana 2 (06/12 – 12/12): lo chico que se nota todos los días
 
@@ -43,7 +46,8 @@ Hoy: sábado 28/11. Tenemos 4 semanas. Vamos **de a un punto**: lo elegís, lo c
   - [ ] 👤 **BLOQUEA EL VERDE:** `pnpm run check` falla en 2 tests (`remote-relay-contract` AC-2.3 y `verify-031-gates` AC-9.4) porque el aviso al celular editó 3 archivos de la capa protegida de 027 (`channels/remote/channel.ts`, `channels/remote/push.ts`, `shared/remote/push.ts`; +19 −2 líneas). El sistema de permisos no dejó recalcular los hashes, y es capa de seguridad: 👤 mirá ese diff, y si está bien recalculá el sha256 de esos 3 archivos (CRLF→LF) en `tests/support/remote-protected.json`.
   - [ ] 👤 Probar la 035 a mano con el interruptor «Que Alma tome la iniciativa» (Ajustes → General → Iniciativas): rutina que termina, saludo sin sueño al desbloquear, seguimiento de un mail, aprobación por Telegram, push al celular. La lista de qué ver está en el reporte de S7–S10; los pasos del dueño, al final de `tasks.md` de la 035.
   - [ ] 👤 La 042 (onboarding) tiene que ofrecer el interruptor y preguntar por el mail (`initiatives.sources.mail`). 👤 Confirmar O-6: `follow_up` con `ToolRisk` `memory`. 👤 Probar a mano S2/S3 y confirmar los puntos O-2, O-8, O-9 y O-11 de `plan.md` §12.
-- [ ] **041 Alma cambia ajustes desde el chat** — spec M–L (9 preguntas) · ojo: hoy main aplica los cambios de ajustes que vienen del coordinador sin confirmación nativa y casi sin validar (`src/main/index.ts` ~360); la 041 arma un camino con guardas
+- [ ] **041 Alma cambia ajustes desde el chat** — spec M–L (13 preguntas; Q10–Q13 nuevas del 30/11, Q13 propone separar el tramo MCP en su propia spec para que no lo traben las demás) · ojo: hoy main aplica los cambios de ajustes que vienen del coordinador sin confirmación nativa y casi sin validar (`src/main/index.ts` ~360); la 041 arma un camino con guardas
+  - [ ] **Primer tramo de la 041: Alma conecta MCPs sola** (pedido 30/11): busca el servidor en la web, te muestra la configuración en una tarjeta (`publish`, siempre pregunta), diálogo nativo si es un programa local, y si el servidor pide login abre el navegador (eso es la 051). Necesita F6.
 - [ ] 👤 Responder las preguntas de **042** (9) y **043** (18).
 
 ## Semana 4 (20/12 – 28/12): primer uso, canales y cierre
@@ -52,6 +56,15 @@ Hoy: sábado 28/11. Tenemos 4 semanas. Vamos **de a un punto**: lo elegís, lo c
 - [ ] **043 Contactos y confianza en WhatsApp/Telegram** — spec L (18 preguntas). Si no entra entera: primera mitad = identificar al dueño + desconocidos sin respuesta automática + ritmo anti-bloqueo + texto externo como dato; la segunda mitad (contactos de confianza con agente propio) queda para después.
 - [ ] 👤 Pruebas a mano pendientes: 027 (T33 y tus tareas), 031 (T65), 030, 033 (T45: una noche real), 038 (T20, T34).
 - [ ] `pnpm run check` verde y repaso final de `docs/security/`.
+
+## Pedido 30/11: conectores, mails y calendario (lo querés todo)
+
+Orden propuesto: F6 → 041 tramo MCP → 051 → 049 → 050. 👤 Decidir en qué semana entra cada una: el mes ya está lleno, algo de arriba tiene que bajar (ver **Realismo**).
+
+- [ ] **051 Login de conectores MCP (OAuth) y secretos cifrados** — spec M (draft, 11 preguntas; mirá primero la Q3: la dirección de vuelta del login decide si sirve traer tu propia app OAuth). Que un MCP remoto como el de monday pida login en el navegador en vez de pegar un token; tokens cifrados y renovados solos; estado «hay que iniciar sesión» en Ajustes. El SDK instalado (1.32.1) ya trae el `authProvider` de OAuth. Ojo monday: el registro dinámico de clientes pide que un admin de la cuenta lo apruebe (con token personal no).
+- [ ] **049 Varias cuentas de mail** — spec S–M (draft, 13 preguntas). Lista de cuentas en Ajustes (cada una con su contraseña cifrada), `email_search`/`email_read`/`email_send` con cuenta opcional, la fuente de mail de la 035 sobre todas, migrar la cuenta actual sin volver a cargarla. Las casillas de las empresas no cambian.
+- [ ] **050 Google Calendar, todos los calendarios** — spec M (draft, 18 preguntas; la parte con login de Google depende de la 051). Q1 decide el camino: solo lectura con la dirección iCal secreta de cada calendario (sin OAuth) o la API de Google con login (leer y crear eventos, varias cuentas; comparte el login de la 051). Los eventos del día llegarían al saludo (033) y a las iniciativas (035).
+- [ ] 👤 Responder las preguntas de **049** (13), **050** (18) y **051** (11), y las 4 nuevas de la 041. Todas traen recomendación: «dale con lo recomendado» sirve.
 
 ## Para después del 28/12 (no entra en el mes)
 
@@ -109,10 +122,21 @@ Hoy `src/coordinator/tools/web.ts` solo usa DuckDuckGo html, sin plan B, y no de
 - [x] Fotos sin extensión o `.heic` en Android: ahora, si el navegador dice que es imagen, se reencoda a JPG en vez de rechazarla (test en `attach-phone-rules`). **Cambió la app del celular: SW `alma-shell-v13`, `build:remote` hecho; 👤 falta el deploy del relay y abrir la app dos veces.**
 - [ ] 👤 Contame: ¿botón gris? ¿error al elegir la foto? ¿cuál? ¿relay o Tailscale? ¿cámara o galería?
 
+### F6. MCP: tokens sin cifrar
+
+Los `headers` (servidores remotos) y el `env` (programas locales) de los conectores MCP se guardan en texto plano en `settings.json`: `src/main/settings.ts` (~187-198) cifra solo las claves de `providers`. Ahí es justo donde van los tokens (monday, Google). Choca con la regla «secretos solo cifrados» del CLAUDE.md.
+
+- [ ] Test rojo: guardar un servidor con header `Authorization` y verificar que en disco no aparece el valor.
+- [ ] Arreglo: cifrar con `safeStorage` los valores de `headers` y `env` al guardar, descifrar al leer, migrar los que ya están en texto plano, enmascararlos en la ventana (con un «dejar como está» al editar).
+- [ ] `docs/security/` en el mismo cambio (R-12, CONTROLS). La 051 da por cumplidos estos criterios si F6 entra antes.
+
 ---
 
 ## Investigaciones (resumen; el detalle está en cada spec)
 
 - **Spotify (046):** la API controla la reproducción y elige el dispositivo (PC, celular, parlantes Connect), pero exige Premium; cada usuario se loguea con su cuenta; el Client ID de Alma admite 5 personas, por eso es configurable.
 - **Voz por Home Assistant (047):** hablar por los parlantes es fácil; escuchar y hablar = Alma como agente de conversación de HA, los satélites hacen la voz. Los micrófonos de Nest/Alexa no sirven.
+- **Conectores con login (051, 30/11):** hoy un MCP remoto solo acepta headers fijos (token pegado); OAuth estaba fuera de la 017. monday acepta las dos cosas (token personal u OAuth). El SDK ya trae el soporte de OAuth: falta el navegador, la vuelta a localhost y guardar los tokens cifrados.
+- **Calendario (050, 30/11):** Alma no tiene nada de calendario. Hay un MCP que ya hace varias cuentas (parche inmediato) y dos caminos propios: iCal secreto (solo lectura, sin login; los eventos repetidos piden una librería) o la API de Google con login (lee y escribe).
+- **Varios mails (049, 30/11):** hoy hay una sola cuenta personal; las empresas ya tienen una casilla cada una con su contraseña cifrada por id, así que el patrón existe.
 - **VPS (048):** factible en 1–2 semanas; el núcleo ya casi no depende de Electron; la duda grande es qué reemplaza la confirmación nativa en un servidor.
