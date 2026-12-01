@@ -3,7 +3,7 @@ import type { Answer } from '../../../shared/initiative/feedback'
 import type { Block, ChatMessage, PendingApproval, Thread } from '../../../shared/types'
 import type { Draft } from '../lib/state'
 import { splitMessage } from '../../../shared/attachments'
-import { draftToolsView, hasPersonOutput, planToolSlots, type ToolBlockView } from '../../../shared/chat/toolActivity'
+import { awaitsApproval, draftToolsView, hasPersonOutput, planToolSlots, type ToolBlockView } from '../../../shared/chat/toolActivity'
 import { initiativeFooter } from '../../../shared/initiative/footer'
 import { useLanguage, useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
@@ -97,7 +97,7 @@ export function MessageList({ thread, messages, draft, drafts, approvals, runnin
   const toolView = (block: Extract<Block, { type: 'tool_use' }>): ToolBlockView => ({
     id: block.id,
     status: thread.toolStates[block.id]?.status,
-    hasPendingApproval: approvals.some((a) => a.toolUseId === block.id || (block.name === 'delegate_task' && !!thread.subagents[block.id] && a.subagentId === thread.subagents[block.id].id)),
+    hasPendingApproval: awaitsApproval(block, approvals),
     hasPersonOutput: hasPersonOutput(block, results.get(block.id), language)
   })
 

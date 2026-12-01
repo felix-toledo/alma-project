@@ -21,6 +21,11 @@ export function acceptChatPatch(previous: ChatSettings, patch: unknown): ChatSet
   return { showToolActivity: typeof show === 'boolean' ? show : previous.showToolActivity }
 }
 
+/** Whether an approval waits on this tool call: its own, or (delegate_task) one from its subagent, whose id is the call's id (agent.ts `delegate`). Needs no state beyond the approval itself, so it holds even before the subagent run reaches the renderer. */
+export function awaitsApproval(block: { id: string; name: string }, approvals: { toolUseId: string; subagentId?: string }[]): boolean {
+  return approvals.some((a) => a.toolUseId === block.id || (block.name === 'delegate_task' && a.subagentId === block.id))
+}
+
 export type ToolVisibility = 'show' | 'fold'
 
 export interface ToolBlockView {

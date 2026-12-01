@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptChatPatch, draftToolsView, hasPersonOutput, planToolSlots, sanitizeChatSettings, type ToolBlockView, toolVisibility } from '../src/shared/chat/toolActivity'
+import { acceptChatPatch, awaitsApproval, draftToolsView, hasPersonOutput, planToolSlots, sanitizeChatSettings, type ToolBlockView, toolVisibility } from '../src/shared/chat/toolActivity'
 import { knowledgeNotePath } from '../src/shared/cards'
 import { translate } from '../src/shared/i18n/messages'
 import type { ToolStatus } from '../src/shared/types'
@@ -157,5 +157,15 @@ describe('dictionary (spec 040)', () => {
     expect(translate('en', 'chat.tools.used', { count: 1 })).toBe('Used 1 tool')
     expect(translate('en', 'chat.tools.used', { count: 3 })).toBe('Used 3 tools')
     expect(translate('es', 'chat.tools.used', { count: 1 })).toBe('Usó 1 herramienta')
+  })
+})
+
+describe('awaitsApproval (spec 040)', () => {
+  it('AC-3.1 (040) a delegate_task subagent approval counts as pending even before the subagent run is in the thread', () => {
+    const approvals = [{ toolUseId: 'sub-tool', subagentId: 'd1' }]
+    expect(awaitsApproval({ id: 'd1', name: 'delegate_task' }, approvals)).toBe(true)
+    expect(awaitsApproval({ id: 'd1', name: 'delegate_task' }, approvals)).toBe(true)
+    expect(awaitsApproval({ id: 'd2', name: 'delegate_task' }, approvals)).toBe(false)
+    expect(awaitsApproval({ id: 'd1', name: 'read_file' }, approvals)).toBe(false)
   })
 })
