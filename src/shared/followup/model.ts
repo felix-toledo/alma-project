@@ -39,7 +39,9 @@ export const FollowupRecordSchema = z
     checks: z.number().int().nonnegative(),
     judgments: z.number().int().nonnegative(),
     spentUsd: z.number().nonnegative(),
-    capUsd: z.number().positive()
+    capUsd: z.number().positive(),
+    /** Judgments in a row that threw; the follow-up ends after a few. */
+    failures: z.number().int().nonnegative().optional()
   })
   .refine((r) => (r.kind === 'mail-reply' ? 'to' in r.target : 'query' in r.target), { message: 'the target does not match the kind' })
 export type FollowupRecord = z.infer<typeof FollowupRecordSchema>

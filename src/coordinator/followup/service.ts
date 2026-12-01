@@ -2,7 +2,7 @@
 import type { AuditEvent } from '../../shared/audit'
 import { newUrls, repliesFrom } from '../../shared/followup/compare'
 import { type FollowupRecord, FollowupRecordSchema } from '../../shared/followup/model'
-import { decideAfterJudgment, decideCreate, type EndReason, isCheckDue, isExpired, judgmentAffordable } from '../../shared/followup/rules'
+import { decideAfterJudgment, decideCreate, type EndReason, isCheckDue, isExpired, judgmentBudget } from '../../shared/followup/rules'
 import { type CreateResult, type FollowupCreateInput, type FollowupHost, type FollowupView, viewOf } from '../../shared/followup/tool'
 import { dayKey } from '../../shared/initiative/candidate'
 import type { Settings } from '../../shared/types'
@@ -15,6 +15,10 @@ export type FollowupOutcome = { kind: 'found'; summary: string } | { kind: 'ende
 
 /** URLs remembered per web look-up, newest kept: a URL is new once (plan §11 R-1). */
 const SEEN_KEEP = 200
+/** One check (read and judgment) gets this long: a hung mailbox must not stall the other follow-ups. */
+const CHECK_TIMEOUT_MS = 120_000
+/** Judgments in a row that threw before the follow-up is given up. */
+const MAX_JUDGE_FAILURES = 3
 
 export interface FollowupServiceDeps {
   store: FollowupStore
@@ -33,6 +37,10 @@ export interface FollowupServiceDeps {
   allowance: { read(): { used: number; limit: number }; use(): void }
   /** The `followup.list` live event. */
   broadcast?(items: FollowupView[]): void
+  /** Per check, in milliseconds; a test shortens it. */
+  checkTimeoutMs?: number
+  /** The person has a message in that conversation: `asked` and `urgent` are Alma's claims, and without one they are not believed (plan §12). */
+  hasUserMessage?(threadId: string): boolean
 }
 
 type Read = { kind: 'failed' } | { kind: 'nothing' } | { kind: 'change'; input: JudgeInput; after: FollowupRecord['target'] }
@@ -100,8 +108,13 @@ export class FollowupService implements FollowupHost {
     const controller = new AbortController()
     this.controllers.set(record.id, controller)
     const at = this.deps.now().getTime()
+    const timeout = AbortSignal.timeout(this.deps.checkTimeoutMs ?? CHECK_TIMEOUT_MS)
+    const signal = AbortSignal.any([controller.signal, timeout])
     try {
-      const found = await this.read(record, controller.signal)
+      const reading = this.read(record, signal)
+      // A read that never answers (a mailbox with no timeout of its own) is cut here; its late result, or error, is ignored.
+      reading.catch(() => {})
+      const found = await Promise.race([reading, new Promise<never>((_, reject) => timeout.addEventListener('abort', () => reject(timeout.reason), { once: true }))])
       // Cancelled while reading: nothing is kept and nobody is told (AC-8.9).
       if (!this.find(record.id)) return
       if (found.kind === 'failed') {
@@ -114,7 +127,7 @@ export class FollowupService implements FollowupHost {
         this.audit('followup.check', record, 'nochange')
         return
       }
-      await this.judge(record, found.input, found.after, at, controller.signal)
+      await this.judge(record, found.input, found.after, at, signal)
     } catch (error) {
       if (!controller.signal.aborted) {
         // The error kind only: what the person wrote or a page said never reaches the log (AC-8.14).
@@ -149,20 +162,41 @@ export class FollowupService implements FollowupHost {
   /** One bounded judgment, no tools. A cap that would be crossed ends it as `capped` and the call is not made (AC-8.10). */
   private async judge(record: FollowupRecord, input: JudgeInput, after: FollowupRecord['target'], at: number, signal: AbortSignal): Promise<void> {
     const judge = this.deps.judge()
-    if (!judge) {
-      // No key: the change stays unseen and is judged when there is one.
-      this.deps.log('[followup] no model to judge with')
+    // No key, or read-only mode (which stops the model calls of the engine): the change stays unseen and is judged when that changes.
+    if (!judge || this.deps.settings().approvalMode === 'blocked') {
+      this.deps.log(judge ? '[followup] read-only: no judgment' : '[followup] no model to judge with')
       this.change(record.id, (r) => ({ ...r, lastCheckAt: at }))
       return
     }
-    if (!judgmentAffordable(record, estimateJudgment(judge.row, input), this.spentToday(), this.config.heartbeatCapUsd)) {
+    const estimate = estimateJudgment(judge.row, input)
+    const budget = judgmentBudget(record, estimate, this.spentToday(), this.config.heartbeatCapUsd)
+    if (budget === 'own-cap') {
       await this.end(record, 'capped')
       return
     }
-    const { judgment, usd } = await judgeChange(judge, input, signal, at)
+    if (budget === 'day-cap') {
+      // The day's shared pool is spent, not this follow-up's own: it waits (the change stays unseen) until the day rolls over or its life ends.
+      this.change(record.id, (r) => ({ ...r, lastCheckAt: at }))
+      return
+    }
+    let result: Awaited<ReturnType<typeof judgeChange>>
+    try {
+      result = await judgeChange(judge, input, signal, at)
+    } catch (error) {
+      // Cancelled meanwhile: nothing is kept. Otherwise the call may have been billed, so the estimate is recorded, and a few failures in a row end it.
+      if (!this.find(record.id)) throw error
+      this.recordSpend(estimate)
+      const failures = (record.failures ?? 0) + 1
+      this.deps.log(`[followup] a judgment failed: ${error instanceof Error ? error.name : 'error'}`)
+      const failed: FollowupRecord = { ...record, spentUsd: record.spentUsd + estimate, failures, lastCheckAt: at }
+      if (failures >= MAX_JUDGE_FAILURES) await this.end(failed, 'cannot')
+      else this.change(record.id, () => failed)
+      return
+    }
+    const { judgment, usd } = result
     this.recordSpend(usd)
     if (!this.find(record.id)) return
-    const judged: FollowupRecord = { ...record, target: after, checks: record.checks + 1, judgments: record.judgments + 1, spentUsd: record.spentUsd + usd, lastCheckAt: at }
+    const judged: FollowupRecord = { ...record, ...(record.failures ? { failures: 0 } : {}), target: after, checks: record.checks + 1, judgments: record.judgments + 1, spentUsd: record.spentUsd + usd, lastCheckAt: at }
     const decision = decideAfterJudgment(judged, judgment, at, this.config.followupLimits)
     this.audit('followup.judgment', record, decision.keep ? judgment.kind : decision.reason, { costUsd: Number(usd.toFixed(6)) })
     if (decision.keep) this.change(record.id, () => decision.record)
@@ -207,6 +241,8 @@ export class FollowupService implements FollowupHost {
     // Master switch off stops new follow-ups (plan §10 G8); read-only mode stops them as it stops the dream (plan §12 O-4).
     if (!config.enabled) return { created: false, reason: 'off' }
     if (approvalMode === 'blocked') return { created: false, reason: 'read-only' }
+    // `asked` and `urgent` are the model's claims: a person's message in the conversation is the least that backs them, and urgent (a way past quiet hours) needs asked.
+    const asked = input.asked && (this.deps.hasUserMessage?.(at.threadId) ?? true)
     const mail = input.kind === 'mail-reply'
     const to = input.to?.trim()
     const query = input.query?.trim()
@@ -218,7 +254,7 @@ export class FollowupService implements FollowupHost {
       lifeHours: input.life_hours,
       active: this.deps.store.state.active.length,
       limits: config.followupLimits,
-      asked: input.asked,
+      asked,
       allowance: this.deps.allowance.read()
     })
     if (!decision.create) return { created: false, reason: decision.reason }
@@ -232,17 +268,17 @@ export class FollowupService implements FollowupHost {
       createdAt: now,
       endsAt: now + decision.lifeHours * 3_600_000,
       reportTo: { threadId: at.threadId, ...(at.channel ? { channel: at.channel } : {}) },
-      urgent: input.urgent === true,
-      asked: input.asked,
+      urgent: asked && input.urgent === true,
+      asked,
       checks: 0,
       judgments: 0,
       spentUsd: 0,
       capUsd: config.followupCapUsd
     })
     if (!parsed.success) return { created: false, reason: 'bad-target' }
-    if (!input.asked) this.deps.allowance.use()
+    if (!asked) this.deps.allowance.use()
     this.deps.store.update((s) => ({ ...s, active: [...s.active, parsed.data] }))
-    this.deps.audit({ action: 'followup.create', actor: 'agent', target: input.kind, outcome: 'ok', detail: { id: parsed.data.id, asked: input.asked, everyMinutes: decision.everyMinutes, lifeHours: decision.lifeHours } })
+    this.deps.audit({ action: 'followup.create', actor: 'agent', target: input.kind, outcome: 'ok', detail: { id: parsed.data.id, asked, everyMinutes: decision.everyMinutes, lifeHours: decision.lifeHours } })
     this.publish()
     return { created: true, view: viewOf(parsed.data, language), clamped: decision.clamped }
   }
@@ -258,7 +294,10 @@ export class FollowupService implements FollowupHost {
 
   clear(): void {
     for (const controller of this.controllers.values()) controller.abort()
+    // The day's spend is a cost cap shared with the heartbeat, not history: erasing it would hand out a fresh one.
+    const { spend } = this.deps.store.state
     this.deps.store.clear()
+    if (spend?.day === dayKey(this.deps.now())) this.deps.store.update((s) => ({ ...s, spend }))
     this.publish()
   }
 

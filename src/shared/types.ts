@@ -569,6 +569,8 @@ export interface ChatMessage {
   attachments?: MessageAttachment[]
   /** Set when Alma wrote this on its own initiative (spec 035): the footer shows why and the three answers. `why` is the reason, in the language it was written. */
   initiative?: { id: string; category: string; why: string; notable?: boolean; answered?: InitiativeAnswer }
+  /** Set on a line the initiative engine wrote on its own: later turns read it as data, not as Alma's own words (spec 035 plan §12). */
+  automatic?: boolean
 }
 
 export type ToolStatus = 'pending-approval' | 'reviewing' | 'running' | 'done' | 'denied' | 'error'

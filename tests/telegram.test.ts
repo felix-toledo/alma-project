@@ -283,6 +283,15 @@ describe('initiatives on Telegram (spec 035 T45)', () => {
     expect(t.answers).toHaveLength(1)
   })
 
+  it('AC-4.1 (035) the messages remembered to be edited on an answer are bounded, the oldest forgotten first', async () => {
+    const t = initiativeRig()
+    for (let n = 1; n <= 80; n++) await t.channel.notifyInitiative({ id: `i${n}`, text: 'x', why: 'y' })
+    const kept = (t.inner as unknown as { initiativeMessages: Map<string, unknown> }).initiativeMessages
+    expect(kept.size).toBe(50)
+    expect(kept.has('i1')).toBe(false)
+    expect(kept.has('i80')).toBe(true)
+  })
+
   it('AC-4.1 (035) a message with no buttons, and no chat bound, send nothing wrong', async () => {
     const plain = initiativeRig()
     await plain.channel.notifyInitiative({ id: 'i2', text: 'Result', why: 'why', buttons: false })

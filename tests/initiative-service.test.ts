@@ -284,7 +284,7 @@ describe('initiative service: the desktop and the day conversation (spec 035 T13
     expect(threads.size).toBe(1)
     const messages = [...threads.values()][0].messages
     expect(messages.map((m) => m.content)).toEqual([[{ type: 'text', text: 'Terminó tu rutina' }], [{ type: 'text', text: 'Segundo' }]])
-    expect(messages[0]).toMatchObject({ role: 'assistant', initiative: { id: 'c1', category: 'routine-finished', why: 'terminó una rutina' } })
+    expect(messages[0]).toMatchObject({ role: 'assistant', automatic: true, initiative: { id: 'c1', category: 'routine-finished', why: 'terminó una rutina' } })
     expect(notices).toHaveLength(2)
     expect(notices[0]).toEqual({ title: 'Alma tiene algo para vos', body: 'Terminó tu rutina', threadId: 't1' })
   })
@@ -941,5 +941,156 @@ describe('initiative service: the phone strategy (spec 035 T57)', () => {
     await h.service.offer(candidate({ id: 'c3', itemKey: 'item-3' }))
     expect(pushes).toHaveLength(2)
     expect(desktop.delivered.map((d) => d.id)).toEqual(['c1', 'c2', 'c3'])
+  })
+})
+
+describe('initiative service: quality review of the engine (spec 035 plan §12)', () => {
+  function held(deps: Partial<InitiativeServiceDeps> = {}, over: Parameters<typeof harness>[0] = {}) {
+    const flag = { running: true }
+    const h = harness({ ...over, deps: { runActive: () => flag.running, ...deps } })
+    return { ...h, flag }
+  }
+
+  it('AC-3.4 (035) a deferred item is decided again when it is delivered: quiet hours fold it into the greeting', async () => {
+    const t = held()
+    await t.service.offer(candidate())
+    expect(t.channels.desktop.delivered).toHaveLength(0)
+    t.flag.running = false
+    t.world.now = at(23, 30)
+    await t.service.tick()
+    expect(t.channels.desktop.delivered).toHaveLength(0)
+    expect(t.store.state.folded.map((f) => f.id)).toEqual(['c1'])
+    expect(t.store.state.deferred).toEqual([])
+  })
+
+  it('AC-3.4 (035) a deferred item whose category was silenced meanwhile is dropped at delivery', async () => {
+    const t = held()
+    await t.service.offer(candidate({ id: 'c0', itemKey: 'other' }))
+    t.service.feedback('c0', 'never', 'telegram')
+    await t.service.offer(candidate({ id: 'c1', itemKey: 'k1', category: 'mail', source: 'mail' }))
+    t.service.feedback('c1', 'never', 'telegram')
+    t.flag.running = false
+    await t.service.tick()
+    expect(t.channels.desktop.delivered).toHaveLength(0)
+    expect(t.store.state.folded).toEqual([])
+  })
+
+  it('AC-3.4 (035) a deferred item survives a restart and is delivered by the next process', async () => {
+    const t = held()
+    await t.service.offer(candidate())
+    const store = new InitiativeStore(t.file, () => {}, () => t.world.now.getTime())
+    const desktop = fakeChannel('desktop')
+    const again = new InitiativeService({ store, settings: () => t.world.settings, now: () => t.world.now, channels: [desktop], focus: () => 'off', log: () => {}, audit: () => {} })
+    await again.tick()
+    expect(desktop.delivered.map((d) => d.id)).toEqual(['c1'])
+  })
+
+  it('AC-3.5 (035) nothing delivered: no dedupe entry, so the item can be offered again', async () => {
+    const t = harness()
+    for (const channel of Object.values(t.channels)) channel.fail = true
+    await t.service.offer(candidate())
+    expect(t.store.state.sent).toEqual([])
+    for (const channel of Object.values(t.channels)) channel.fail = false
+    await t.service.offer(candidate({ id: 'c2' }))
+    expect(t.channels.desktop.delivered.map((d) => d.id)).toEqual(['c2'])
+  })
+
+  it('AC-8.15 (035) a follow-up result that no channel delivered is kept for the greeting, not lost', async () => {
+    const t = harness()
+    for (const channel of Object.values(t.channels)) channel.fail = true
+    await t.service.offer(candidate({ id: 'f', source: 'followup', kind: 'followup-result', category: 'followup', itemKey: 'f1:found', text: 'FOUND-IT' }))
+    expect(t.store.state.folded.map((f) => f.text)).toEqual(['FOUND-IT'])
+  })
+
+  it('AC-3.3 (035) items waiting for the desktop count against the budget at decision time', async () => {
+    const t = held()
+    for (const n of [1, 2, 3, 4]) await t.service.offer(candidate({ id: `c${n}`, itemKey: `k${n}` }))
+    // Telegram and the phone are open too: three go, the fourth is over the budget on every channel.
+    expect(t.channels.telegram.delivered).toHaveLength(3)
+    expect(t.store.state.folded.map((f) => f.id)).toEqual(['c4'])
+  })
+
+  it('AC-3.3 (035) two offers at once cannot both take the last place of the budget', async () => {
+    const t = harness({ initiatives: { budgetPerChannel: 1 } })
+    await Promise.all([t.service.offer(candidate({ id: 'a', itemKey: 'a' })), t.service.offer(candidate({ id: 'b', itemKey: 'b' }))])
+    expect(t.channels.telegram.delivered).toHaveLength(1)
+  })
+
+  it('AC-3.5 (035) the same item offered twice at once is delivered once', async () => {
+    const t = harness()
+    await Promise.all([t.service.offer(candidate()), t.service.offer(candidate({ id: 'c2' }))])
+    expect(t.channels.desktop.delivered).toHaveLength(1)
+  })
+
+  it('plan §10 G4 (035) the folded list keeps the 20 newest and a heartbeat item expires after the next day', async () => {
+    const t = harness({ now: at(23, 30) })
+    for (let n = 1; n <= 25; n++) await t.service.offer(candidate({ id: `n${n}`, itemKey: `k${n}`, source: 'heartbeat', category: 'reminder' }))
+    expect(t.store.state.folded).toHaveLength(20)
+    expect(t.store.state.folded[0].id).toBe('n6')
+    expect(t.store.state.folded[0].expiresAt).toBeGreaterThan(at(23, 30).getTime())
+    expect(t.store.state.folded[0].expiresAt).toBeLessThanOrEqual(at(23, 30).getTime() + 2 * DAY)
+  })
+
+  it('AC-7.2 (035) «Borrar mi historial» keeps the day\'s allowance', async () => {
+    const t = harness()
+    t.service.useAllowance()
+    t.service.clear()
+    expect(t.service.allowance().used).toBe(1)
+  })
+})
+
+describe('initiative service: the heartbeat pass can be stopped (spec 035 plan §12)', () => {
+  function pending(over: Parameters<typeof harness>[0] = {}) {
+    const seen: AbortSignal[] = []
+    const heartbeat = { run: (signal: AbortSignal) => (seen.push(signal), new Promise<PassOutcome>(() => {})), spentToday: () => 0 }
+    const h = harness({ ...over, deps: { heartbeat, choice: () => ({ provider: 'meta', model: 'eco' }), ...over.deps } })
+    return { ...h, seen }
+  }
+
+  it('AC-1.1 (035) «Borrar mi historial» aborts the pass in the air', async () => {
+    const t = pending()
+    void t.service.tick()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(t.seen).toHaveLength(1)
+    expect(t.seen[0].aborted).toBe(false)
+    t.service.clear()
+    expect(t.seen[0].aborted).toBe(true)
+  })
+
+  it('AC-1.1 (035) turning initiatives off or going read-only aborts the pass at the next tick', async () => {
+    for (const stop of [(s: Settings) => void (s.initiatives.enabled = false), (s: Settings) => void (s.approvalMode = 'blocked')]) {
+      const t = pending()
+      void t.service.tick()
+      await Promise.resolve()
+      await Promise.resolve()
+      stop(t.world.settings)
+      await t.service.tick()
+      expect(t.seen[0].aborted).toBe(true)
+    }
+  })
+})
+
+describe('initiative state store: a bad section costs only itself (spec 035 plan §12)', () => {
+  it('AC-7.2 (035) one invalid section is reset, the others are kept, and the file is backed up before it is rewritten', () => {
+    const file = join(temp(), 'initiative-state.json')
+    const logs: string[] = []
+    writeFileSync(file, JSON.stringify({ sent: 'SECRET-BODY', prompts: { '2026-11-10': 3 }, allowance: { day: '2026-11-10', used: 2 } }))
+    const store = new InitiativeStore(file, (line) => logs.push(line), () => 1)
+    expect(store.state.sent).toEqual([])
+    expect(store.state.prompts).toEqual({ '2026-11-10': 3 })
+    expect(store.state.allowance).toEqual({ day: '2026-11-10', used: 2 })
+    expect(existsSync(`${file}.bad`)).toBe(true)
+    expect(logs.join('\n')).not.toContain('SECRET')
+    // The backup is personal data too: erasing the history erases it.
+    store.clear()
+    expect(existsSync(`${file}.bad`)).toBe(false)
+  })
+
+  it('AC-7.2 (035) an unreadable file is backed up before the state starts empty', () => {
+    const file = join(temp(), 'initiative-state.json')
+    writeFileSync(file, '{"sent": SECRET-BODY')
+    new InitiativeStore(file, () => {}, () => 1)
+    expect(readFileSync(`${file}.bad`, 'utf8')).toContain('SECRET-BODY')
   })
 })

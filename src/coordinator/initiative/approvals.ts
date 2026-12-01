@@ -47,8 +47,10 @@ export class UnattendedApprovals {
     if (!this.deps.telegram.available()) return
     try {
       const sent = await this.deps.telegram.send(approval)
-      // Answered while the message was going out: nothing to remember.
-      if (sent && this.tracked.has(approval.approvalId)) this.deps.store.update((s) => ({ ...s, approvals: [...s.approvals, { approvalId: approval.approvalId, ...sent }] }))
+      if (!sent) return
+      if (this.tracked.has(approval.approvalId)) this.deps.store.update((s) => ({ ...s, approvals: [...s.approvals, { approvalId: approval.approvalId, ...sent }] }))
+      // Answered while the message was going out: nothing to remember, but its buttons are live and the approval is gone.
+      else await this.deps.telegram.expire(sent.chatId, sent.messageId)
     } catch {
       // Telegram is down: the approval still expires on its own.
     }

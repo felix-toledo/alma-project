@@ -69,7 +69,11 @@ export function decideAfterJudgment(record: FollowupRecord, verdict: Judgment, n
 }
 
 /** AC-8.10: the next judgment may not take the follow-up past its own cap, nor the day past the heartbeat's cap that it shares (Q21). A cheap test costs 0 and is always affordable. */
-export function judgmentAffordable(record: Pick<FollowupRecord, 'spentUsd' | 'capUsd'>, nextUsd: number, dailySpentUsd: number, heartbeatCapUsd: number): boolean {
-  if (nextUsd <= 0) return true
-  return !wouldCross(record.spentUsd, nextUsd, 0, record.capUsd) && !wouldCross(dailySpentUsd, nextUsd, 0, heartbeatCapUsd)
+export function judgmentBudget(record: Pick<FollowupRecord, 'spentUsd' | 'capUsd'>, nextUsd: number, dailySpentUsd: number, heartbeatCapUsd: number): 'ok' | 'own-cap' | 'day-cap' {
+  if (nextUsd <= 0) return 'ok'
+  // Its own cap ends the follow-up; the day's shared pool only makes it wait for another day (a spent pool is not this follow-up's doing).
+  if (wouldCross(record.spentUsd, nextUsd, 0, record.capUsd)) return 'own-cap'
+  return wouldCross(dailySpentUsd, nextUsd, 0, heartbeatCapUsd) ? 'day-cap' : 'ok'
 }
+
+export const judgmentAffordable = (record: Pick<FollowupRecord, 'spentUsd' | 'capUsd'>, nextUsd: number, dailySpentUsd: number, heartbeatCapUsd: number): boolean => judgmentBudget(record, nextUsd, dailySpentUsd, heartbeatCapUsd) === 'ok'

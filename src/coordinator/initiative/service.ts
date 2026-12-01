@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { AuditEvent } from '../../shared/audit'
 import { translate } from '../../shared/i18n/messages'
 import { dailyAllowance, recordPrompt } from '../../shared/initiative/allowance'
-import { type Candidate, CandidateSchema, dayKey } from '../../shared/initiative/candidate'
+import { type Candidate, CandidateSchema, dayEdge, dayKey, dedupeKey } from '../../shared/initiative/candidate'
 import { type Answer, applyAnswer, type CategoryRecord, type ChannelRun, noteDelivered, noteEngaged, reenable } from '../../shared/initiative/feedback'
 import { candidateOf, heartbeatDue } from '../../shared/initiative/heartbeat'
 import { inQuietHours } from '../../shared/initiative/quiet'
@@ -59,16 +59,22 @@ const IDLE: ChannelRun = { unanswered: 0, paused: false }
 /** Plan §10 G6: a desktop prompt resumes the desktop and the phone, a Telegram message resumes Telegram. */
 const RESUMES: Record<InitiativeChannel, readonly InitiativeChannel[]> = { desktop: ['desktop', 'phone'], phone: ['desktop', 'phone'], telegram: ['telegram'] }
 
-/** A candidate held back for the desktop until the person is free. */
-interface Deferred {
-  candidate: Candidate
-  why: string
-  /** dayKey when it was held. */
-  day: string
-}
+/** The newest folded items kept; the greeting tells at most a few anyway (plan §10 G4). */
+const FOLDED_KEEP = 20
+const DAY_MS = 86_400_000
+/** What cannot be written again by its source once it was told to no one: a follow-up is gone when it ends, an approval has expired. */
+const irreplaceable = (candidate: Candidate): boolean => candidate.kind === 'followup-result' || candidate.kind === 'approval-expired'
+/** A held item waits through these: the person or the switches may change back before the day ends. */
+const WAITS: ReadonlySet<string> = new Set(['off', 'channel-off', 'paused'])
 
 export class InitiativeService implements PresenceConsumer {
-  private deferred: Deferred[] = []
+  /** Offers in the air, by dedupe key: a second offer of the same item is its duplicate (AC-3.5). */
+  private readonly inFlight = new Set<string>()
+  /** The channels an offer in the air is about to use, so a concurrent one sees them in the budget (AC-3.3). */
+  private readonly reserved = new Map<string, InitiativeChannel[]>()
+  private flushing = false
+  /** The pass in the air, so «Borrar mi historial», the master switch and read-only mode can stop it. */
+  private controller: AbortController | undefined
   private lastTypingAt: number | undefined
   private passing = false
   /** The last pass could not reach the network (shown in the status, in memory only). */
@@ -99,13 +105,16 @@ export class InitiativeService implements PresenceConsumer {
   /** One pass when it is due (AC-2.1); what it finds goes through `offer` like any other candidate. Never rejects. */
   private async heartbeatTick(): Promise<void> {
     const { heartbeat } = this.deps
+    // A pass in the air is stopped when the person turns initiatives off or goes read-only (it spends money).
+    if (this.passing && (!this.config.enabled || this.deps.settings().approvalMode === 'blocked')) this.controller?.abort()
     if (!heartbeat || this.passing) return
     const now = this.deps.now()
     const due = heartbeatDue({ now, lastPassAt: this.deps.store.state.heartbeat.lastPassAt, settings: this.config, focus: this.deps.focus(), personRunActive: this.deps.runActive?.() ?? false, spentTodayUsd: heartbeat.spentToday() })
     if (!due.due) return
     this.passing = true
     try {
-      const outcome = await heartbeat.run(new AbortController().signal)
+      this.controller = new AbortController()
+      const outcome = await heartbeat.run(this.controller.signal)
       this.offline = outcome.kind === 'blocked' && outcome.by === 'offline'
       // A blocked pass is not a pass: nothing ran, so the next tick tries again (ponytail: no back-off, the checks before the model call are cheap).
       if (outcome.kind !== 'blocked') {
@@ -127,24 +136,71 @@ export class InitiativeService implements PresenceConsumer {
     }
   }
 
+  /** Held items are decided again when the person is free: quiet hours, silenced categories and the switches may have changed meanwhile. */
   private async flushDeferred(): Promise<void> {
-    if (this.deferred.length === 0) return
-    const now = this.deps.now()
-    // A candidate with no expiry of its own dies at the day edge: its dedupe key is the day's (BR-8, AC-3.5).
-    const alive = this.deferred.filter(({ candidate, day }) => !(candidate.expiresAt !== undefined && now.getTime() > candidate.expiresAt) && day === dayKey(now))
-    this.deferred = alive
-    if (!this.config.enabled || !this.config.channels.desktop || this.busy(now)) return
-    this.deferred = []
-    for (const { candidate, why } of alive) {
-      const reached = await this.send('desktop', candidate, why)
-      if (reached) this.reached(candidate.id, ['desktop'], reached.threadId)
+    if (this.flushing || this.deps.store.state.deferred.length === 0) return
+    this.flushing = true
+    try {
+      for (const { candidate, why, day } of [...this.deps.store.state.deferred]) {
+        const now = this.deps.now()
+        // «Borrar mi historial» may have emptied the list while an earlier one was being delivered.
+        if (!this.deps.store.state.deferred.some((d) => d.candidate.id === candidate.id)) continue
+        const entry = this.entryOf(candidate, now)
+        const expired = candidate.expiresAt !== undefined && now.getTime() > candidate.expiresAt
+        // A candidate with no expiry of its own dies at the day edge: its dedupe key is the day's (BR-8, AC-3.5). A result nobody can write again is folded instead.
+        if (expired || day !== dayKey(now)) {
+          this.release(candidate.id)
+          if (!expired && irreplaceable(candidate)) this.fold(candidate, now, entry)
+          continue
+        }
+        const verdict = decideDelivery(this.policyInput(candidate, now, candidate.id))
+        const desktop = verdict.outcome === 'deliver' ? verdict.channels.desktop : verdict
+        if (desktop === 'defer') continue
+        if (desktop !== 'now') {
+          const reason = 'skip' in desktop ? desktop.skip : desktop.reason
+          // Held through a switch that may come back; folded when only the hour or the budget says no; otherwise gone.
+          if (WAITS.has(reason)) continue
+          this.release(candidate.id)
+          if ('outcome' in desktop && desktop.outcome === 'fold' || reason === 'budget' || reason === 'quiet') this.fold(candidate, now, entry)
+          continue
+        }
+        const reached = await this.send('desktop', candidate, why)
+        if (reached) {
+          this.reached(entry, ['desktop'], reached.threadId)
+          this.release(candidate.id)
+        }
+      }
+    } finally {
+      this.flushing = false
     }
+  }
+
+  private release(id: string): void {
+    this.deps.store.update((s) => ({ ...s, deferred: s.deferred.filter((d) => d.candidate.id !== id) }))
+  }
+
+  private entryOf(candidate: Candidate, now: Date): SentEntry {
+    return { id: candidate.id, source: candidate.source, itemKey: candidate.itemKey, category: candidate.category, kind: candidate.kind, day: dayKey(now), at: now.getTime(), channels: [] }
+  }
+
+  /** Into the next greeting, with its words (the only place the state keeps them). The newest 20 are kept; a heartbeat item is not told after the day that follows (plan §12). */
+  private fold(candidate: Candidate, now: Date, entry: SentEntry): void {
+    const expiresAt = candidate.expiresAt ?? (candidate.source === 'heartbeat' ? dayEdge(now) + DAY_MS : undefined)
+    const item = { id: candidate.id, text: candidate.text, why: candidate.why, ...(expiresAt !== undefined ? { expiresAt } : {}) }
+    this.deps.store.update((s) => ({
+      ...s,
+      sent: s.sent.some((e) => e.id === entry.id) ? s.sent : [...s.sent, entry],
+      folded: [...s.folded.filter((f) => f.expiresAt === undefined || now.getTime() <= f.expiresAt), item].slice(-FOLDED_KEEP)
+    }))
   }
 
   /** «Borrar mi historial»: the state file goes and nothing held back is delivered afterwards. */
   clear(): void {
-    this.deferred = []
+    // The day's allowance is a cost cap, not history: erasing it would hand out a fresh one (plan §12).
+    const { allowance } = this.deps.store.state
+    this.controller?.abort()
     this.deps.store.clear()
+    if (allowance?.day === dayKey(this.deps.now())) this.deps.store.update((s) => ({ ...s, allowance }))
     this.publish()
   }
 
@@ -159,12 +215,17 @@ export class InitiativeService implements PresenceConsumer {
     }
   }
 
-  private reached(id: string, channels: InitiativeChannel[], threadId?: string): void {
+  /** Records what reached a channel. An entry not written yet is written now, and only when something reached (AC-3.5). */
+  private reached(entry: SentEntry, channels: InitiativeChannel[], threadId?: string): void {
     this.deps.store.update((s) => ({
       ...s,
       // Only what the engine starts on its own can go unanswered; results and approvals are replies (AC-4.6).
-      runs: this.delivered(s.runs, s.sent.some((e) => e.id === id && (e.kind === 'initiative' || e.kind === 'notable')) ? channels : []),
-      sent: s.sent.map((e) => (e.id === id ? { ...e, channels: [...new Set([...e.channels, ...channels])], ...(threadId && !e.threadId ? { threadId } : {}) } : e))
+      runs: this.delivered(s.runs, entry.kind === 'initiative' || entry.kind === 'notable' ? channels : []),
+      sent: s.sent.some((e) => e.id === entry.id)
+        ? s.sent.map((e) => (e.id === entry.id ? { ...e, channels: [...new Set([...e.channels, ...channels])], ...(threadId && !e.threadId ? { threadId } : {}) } : e))
+        : channels.length
+          ? [...s.sent, { ...entry, channels, ...(threadId ? { threadId } : {}) }]
+          : s.sent
     }))
   }
 
@@ -236,7 +297,8 @@ export class InitiativeService implements PresenceConsumer {
     }
   }
 
-  private policyInput(candidate: Candidate, now: Date): PolicyInput {
+  /** `own`: the id of a held candidate being decided again, which must not count against itself. */
+  private policyInput(candidate: Candidate, now: Date, own?: string): PolicyInput {
     const { store, settings } = this.deps
     const state = store.state
     const config = settings().initiatives
@@ -250,9 +312,10 @@ export class InitiativeService implements PresenceConsumer {
       desktop: { busy: this.busy(now), away: false },
       phoneAvailable: open('phone'),
       telegramBound: open('telegram'),
-      counts: this.counts(state, now),
-      allowance: this.allowance(now),
-      sent: state.sent,
+      counts: this.counts(state, now, own),
+      // A notable item already took its place in the pool when it was first decided.
+      allowance: ((pool) => (own && candidate.kind === 'notable' ? { ...pool, used: Math.max(0, pool.used - 1) } : pool))(this.allowance(now)),
+      sent: own ? state.sent.filter((e) => e.id !== own) : state.sent,
       silenced: new Set(this.silenced(state)),
       pausedChannels: new Set(this.paused(state))
     }
@@ -271,10 +334,17 @@ export class InitiativeService implements PresenceConsumer {
     this.publish()
   }
 
-  /** Pushes counted today per channel; kind `initiative` only (AC-3.3). */
-  private counts(state: InitiativeState, now: Date): Record<InitiativeChannel, number> {
+  /** Pushes counted today per channel; kind `initiative` only (AC-3.3). What is planned or held for the desktop counts too, so a burst of offers cannot overrun the budget. */
+  private counts(state: InitiativeState, now: Date, own?: string): Record<InitiativeChannel, number> {
     const today = dayKey(now)
-    return Object.fromEntries(INITIATIVE_CHANNELS.map((channel) => [channel, state.sent.filter((e) => e.day === today && e.kind === 'initiative' && e.channels.includes(channel)).length])) as Record<InitiativeChannel, number>
+    const planned = [...this.reserved].filter(([id]) => id !== own).flatMap(([, channels]) => channels)
+    const waiting = state.deferred.filter(({ candidate, day }) => candidate.kind === 'initiative' && candidate.id !== own && day === today).length
+    return Object.fromEntries(
+      INITIATIVE_CHANNELS.map((channel) => [
+        channel,
+        state.sent.filter((e) => e.day === today && e.kind === 'initiative' && e.channels.includes(channel)).length + planned.filter((c) => c === channel).length + (channel === 'desktop' ? waiting : 0)
+      ])
+    ) as Record<InitiativeChannel, number>
   }
 
   private silenced = (state: InitiativeState): string[] =>
@@ -366,6 +436,9 @@ export class InitiativeService implements PresenceConsumer {
     // Off: nothing is read, called or delivered (AC-1.1).
     if (!this.config.enabled) return
     const now = this.deps.now()
+    const key = dedupeKey(candidate.source, candidate.itemKey, now)
+    // The same item is already being delivered: this one is its duplicate (AC-3.5).
+    if (this.inFlight.has(key)) return
     const verdict = decideDelivery(this.policyInput(candidate, now))
     this.deps.audit({
       action: 'initiative.offer',
@@ -375,33 +448,35 @@ export class InitiativeService implements PresenceConsumer {
       detail: { id: candidate.id, kind: candidate.kind, category: candidate.category, verdict: verdict.outcome, ...('reason' in verdict ? { reason: verdict.reason } : {}) }
     })
     if (verdict.outcome === 'drop') return
-    const entry: SentEntry = { id: candidate.id, source: candidate.source, itemKey: candidate.itemKey, category: candidate.category, kind: candidate.kind, day: dayKey(now), at: now.getTime(), channels: [] }
-    if (verdict.outcome === 'fold') {
-      this.deps.store.update((s) => ({
-        ...s,
-        sent: [...s.sent, entry],
-        folded: [...s.folded, { id: candidate.id, text: candidate.text, why: candidate.why, ...(candidate.expiresAt !== undefined ? { expiresAt: candidate.expiresAt } : {}) }]
-      }))
-      return
-    }
+    const entry = this.entryOf(candidate, now)
+    if (verdict.outcome === 'fold') return this.fold(candidate, now, entry)
     const planned = INITIATIVE_CHANNELS.filter((channel) => verdict.channels[channel] === 'now')
     const deferred = verdict.channels.desktop === 'defer'
-    // Written before the first await: a second offer of the same item sees it (AC-3.5).
-    this.deps.store.update((s) => ({ ...s, sent: [...s.sent, { ...entry, channels: [] }] }))
-    // A notable message is something Alma starts on its own: it uses the day's allowance, not the budget (AC-9.3, AC-9.4).
-    if (candidate.kind === 'notable') this.useAllowance()
     const { language } = this.deps.settings()
     const why = candidate.kind === 'notable' ? translate(language, 'initiative.notable.why', { reason: candidate.why }) : translate(language, 'initiative.why', { reason: candidate.why })
-    if (deferred) this.deferred.push({ candidate, why, day: dayKey(now) })
-    const reached: InitiativeChannel[] = []
-    let threadId: string | undefined
-    for (const channel of planned) {
-      const result = await this.send(channel, candidate, why)
-      if (!result) continue
-      reached.push(channel)
-      threadId ??= result.threadId
+    // Set before the first await: a second offer of the same item, or one that wants the budget's last place, sees it (AC-3.3, AC-3.5).
+    this.inFlight.add(key)
+    this.reserved.set(candidate.id, candidate.kind === 'initiative' ? planned : [])
+    try {
+      // A held item is written down with its words, so a restart or a failed delivery does not lose it.
+      if (deferred) this.deps.store.update((s) => ({ ...s, sent: [...s.sent, entry], deferred: [...s.deferred, { candidate, why, day: dayKey(now) }] }))
+      // A notable message is something Alma starts on its own: it uses the day's allowance, not the budget (AC-9.3, AC-9.4).
+      if (candidate.kind === 'notable') this.useAllowance()
+      const reached: InitiativeChannel[] = []
+      let threadId: string | undefined
+      for (const channel of planned) {
+        const result = await this.send(channel, candidate, why)
+        if (!result) continue
+        reached.push(channel)
+        threadId ??= result.threadId
+      }
+      // Nothing delivered and nothing held: a result that cannot be written again is kept for the greeting; anything else leaves no entry, so it can be offered again (AC-3.5).
+      if (reached.length === 0 && !deferred && irreplaceable(candidate)) this.fold(candidate, now, entry)
+      else this.reached(entry, reached, threadId)
+    } finally {
+      this.inFlight.delete(key)
+      this.reserved.delete(candidate.id)
     }
-    this.reached(candidate.id, reached, threadId)
     this.publish()
   }
 }

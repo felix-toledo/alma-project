@@ -101,7 +101,7 @@ describe('follow-up store (spec 035 T36)', () => {
 const MIN = 60_000
 const ROW = ECONOMY_MODELS[0]
 
-function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: string; usage?: { inputTokens: number; outputTokens: number }; noJudge?: boolean; capUsd?: number } = {}) {
+function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: string; usage?: { inputTokens: number; outputTokens: number }; noJudge?: boolean; capUsd?: number; checkTimeoutMs?: number; userMessage?: boolean } = {}) {
   let now = NOW
   const store = new FollowupStore(join(temp(), 'followups.json'), () => {}, () => now)
   const told: { id: string; outcome: FollowupOutcome }[] = []
@@ -115,7 +115,8 @@ function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: s
     search: { outcome: 'none', urls: [], text: '' } as SearchOutcome,
     answer: options.answer ?? '{"kind":"not-yet"}',
     gate: null as null | Promise<void>,
-    mailError: null as null | Error
+    mailError: null as null | Error,
+    turnError: null as null | Error
   }
   const track = async <T>(work: () => T): Promise<T> => {
     calls.active++
@@ -137,12 +138,14 @@ function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: s
     mailBody: () => track(() => (calls.body++, feed.body)),
     search: () => track(() => (calls.search++, feed.search))
   }
+  const allowanceUsed = { count: 0 }
   const settings = defaultSettings()
   settings.initiatives.enabled = options.enabled ?? true
   if (options.capUsd !== undefined) settings.initiatives.heartbeatCapUsd = options.capUsd
   const provider = {
     streamTurn: async (request: TurnRequest) => {
       calls.turns.push(request)
+      if (feed.turnError) throw feed.turnError
       return { content: [{ type: 'text' as const, text: feed.answer }], stopReason: 'end_turn' as const, usage: options.usage ?? { inputTokens: 100, outputTokens: 20 }, model: ROW.model }
     }
   }
@@ -158,9 +161,11 @@ function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: s
     log: (line) => logs.push(line),
     id: () => 'new-id',
     broadcast: (items) => broadcasts.push(items),
-    allowance: { read: () => ({ used: 0, limit: 5 }), use: () => {} }
+    allowance: { read: () => ({ used: 0, limit: 5 }), use: () => void allowanceUsed.count++ },
+    ...(options.checkTimeoutMs !== undefined ? { checkTimeoutMs: options.checkTimeoutMs } : {}),
+    ...(options.userMessage !== undefined ? { hasUserMessage: () => options.userMessage as boolean } : {})
   })
-  return { service, store, told, audits, logs, broadcasts, calls, feed, advance: (ms: number) => (now += ms), settings }
+  return { service, store, told, audits, logs, broadcasts, calls, feed, allowanceUsed, spentTodayCheck: () => service.spentToday(), advance: (ms: number) => (now += ms), settings }
 }
 const reply = (over: Partial<{ uid: number; date: number; from: string }> = {}) => ({ uid: 9, date: NOW + MIN, from: 'Juan <juan@example.com>', ...over })
 
@@ -289,14 +294,79 @@ describe('follow-up check loop (spec 035 T37)', () => {
     await t.service.check()
     expect(t.calls.turns).toHaveLength(0)
     expect(t.told).toEqual([{ id: 'f1', outcome: { kind: 'ended', reason: 'capped' } }])
-    // The heartbeat's day cap is shared: a day already at it ends the follow-up too.
+  })
+
+  it('AC-8.10 (035) a day pool spent by others does not end it as capped: it waits and is judged when there is room', async () => {
     const d = setup({ record: mailRecord(), capUsd: 0.01 })
     d.advance(6 * MIN)
     d.feed.headers = [reply()]
     d.service.recordSpend(0.01)
     await d.service.check()
     expect(d.calls.turns).toHaveLength(0)
-    expect(d.told[0].outcome).toEqual({ kind: 'ended', reason: 'capped' })
+    expect(d.told).toEqual([])
+    // The reply was not marked as seen, so it is judged once the day has room.
+    expect(d.store.state.active[0].target).toMatchObject({ sentAt: NOW - 60_000 })
+    d.settings.initiatives.heartbeatCapUsd = 1
+    d.advance(6 * MIN)
+    await d.service.check()
+    expect(d.calls.turns).toHaveLength(1)
+  })
+
+  it('AC-8.10 (035) a judgment is not made in read-only mode', async () => {
+    const t = setup({ record: mailRecord() })
+    t.settings.approvalMode = 'blocked'
+    t.advance(6 * MIN)
+    t.feed.headers = [reply()]
+    await t.service.check()
+    expect(t.calls.turns).toHaveLength(0)
+    expect(t.store.state.active).toHaveLength(1)
+  })
+
+  it('AC-8.10 (035) a judgment that throws is still paid for and three in a row end the follow-up', async () => {
+    const t = setup({ record: mailRecord() })
+    t.feed.turnError = new Error('SECRET-BODY network')
+    t.feed.headers = [reply()]
+    for (let n = 1; n <= 3; n++) {
+      t.advance(6 * MIN)
+      await t.service.check()
+      if (n < 3) expect(t.store.state.active[0].failures).toBe(n)
+    }
+    expect(t.spentTodayCheck()).toBeGreaterThan(0)
+    expect(t.told).toEqual([{ id: 'f1', outcome: { kind: 'ended', reason: 'cannot' } }])
+    expect(t.logs.join(' ')).not.toContain('SECRET')
+  })
+
+  it('AC-8.11 (035) one hung read does not stall the others: a check times out', async () => {
+    const t = setup({ record: mailRecord(), checkTimeoutMs: 30 })
+    t.store.update((s) => ({ ...s, active: [...s.active, mailRecord({ id: 'f2', kind: 'web-lookup', target: { query: 'q', seenUrls: [] } })] }))
+    t.feed.gate = new Promise(() => {})
+    t.advance(6 * MIN)
+    await t.service.check()
+    // Both were tried (the second would never be reached by a stalled loop).
+    expect(t.calls.active).toBe(2)
+    expect(t.store.state.active.map((r) => r.lastCheckAt)).toEqual([NOW + 6 * MIN, NOW + 6 * MIN])
+  })
+
+  it('AC-8.2 (035) urgent is honored only when the person asked, and asked only with a message of theirs in the conversation', () => {
+    const input = { action: 'create' as const, kind: 'web-lookup' as const, request: 'r', done_when: 'd', query: 'q', asked: false, urgent: true }
+    const own = setup()
+    own.service.create(input, { threadId: 't1' })
+    expect(own.store.state.active[0].urgent).toBe(false)
+    expect(own.allowanceUsed.count).toBe(1)
+    const asked = setup()
+    asked.service.create({ ...input, asked: true }, { threadId: 't1' })
+    expect(asked.store.state.active[0]).toMatchObject({ urgent: true, asked: true })
+    const unproven = setup({ userMessage: false })
+    unproven.service.create({ ...input, asked: true }, { threadId: 't1' })
+    expect(unproven.store.state.active[0]).toMatchObject({ urgent: false, asked: false })
+    expect(unproven.allowanceUsed.count).toBe(1)
+  })
+
+  it('AC-9.6 (035) «Borrar mi historial» keeps the judgment spend of the day', () => {
+    const t = setup()
+    t.service.recordSpend(0.02)
+    t.service.clear()
+    expect(t.service.spentToday()).toBe(0.02)
   })
 
   it('AC-8.11 (035) resume runs one overdue check and ends what expired meanwhile', async () => {
@@ -474,6 +544,15 @@ describe('telling a follow-up result (spec 035 T38)', () => {
     expect(w.store.state.folded).toHaveLength(1)
     await w.tell(mailRecord({ id: 'loud', urgent: true }), { kind: 'found', summary: 'x' })
     expect(w.threads.get('t1')?.messages).toHaveLength(1)
+  })
+})
+
+describe('a follow-up result is written from untrusted text (spec 035 plan §12)', () => {
+  it('AC-8.15 (035) the summary is cut, and urgent is not honored without asked', () => {
+    const found = followupResult(mailRecord({ urgent: true, asked: false }), { kind: 'found', summary: 'z'.repeat(5000) }, 'en', new Date(NOW), 'id1')
+    expect(found.text.length).toBeLessThan(700)
+    expect(found.urgent).toBeUndefined()
+    expect(followupResult(mailRecord({ urgent: true, asked: true }), { kind: 'found', summary: 's' }, 'en', new Date(NOW), 'id2').urgent).toBe(true)
   })
 })
 

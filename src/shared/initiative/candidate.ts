@@ -1,6 +1,6 @@
 // A candidate initiative and its de-duplication key (spec 035 AC-2.3, AC-3.5).
 import * as z from 'zod/v4'
-import { dayKey } from '../presence'
+import { DAY_START_HOUR, dayKey } from '../presence'
 import { INITIATIVE_SOURCES } from './settings'
 
 export { dayKey }
@@ -13,6 +13,10 @@ export const EVENT_CATEGORIES: readonly string[] = ['routine-finished', 'approva
 export const NOTABLE_LEVELS: readonly string[] = ['notable', 'urgent']
 /** The lowest level that is sent as a notable message; below it an item is an ordinary candidate (AC-9.2, plan §12 O-11, proposed). */
 export const NOTABLE_THRESHOLD = 'urgent'
+
+/** What a model's words may be before they are shown as Alma's own (they come from text the person did not write). */
+export const CANDIDATE_TEXT_MAX = 600
+export const CANDIDATE_WHY_MAX = 200
 
 export const CANDIDATE_KINDS = ['initiative', 'notable', 'followup-result', 'approval-expired'] as const
 export type CandidateKind = (typeof CANDIDATE_KINDS)[number]
@@ -41,6 +45,9 @@ export const CandidateSchema = z.strictObject({
   expiresAt: z.number().optional()
 })
 export type Candidate = z.infer<typeof CandidateSchema>
+
+/** The next day start (02:00 local), when the day changes. */
+export const dayEdge = (now: Date): number => new Date(now.getFullYear(), now.getMonth(), now.getDate() + (now.getHours() < DAY_START_HOUR ? 0 : 1), DAY_START_HOUR).getTime()
 
 /** Source + item key + day (AC-3.5); the day starts at 02:00. */
 export function dedupeKey(source: string, itemKey: string, now: Date): string {

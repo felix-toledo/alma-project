@@ -67,7 +67,7 @@ const approval = (id: string, threadId: string): PendingApproval => ({ approvalI
 const NOW = 1_800_000_000_000
 const HOUR = 3_600_000
 
-const rig = (over: { unattended?: (t: string) => boolean; enabled?: boolean; available?: boolean; dir?: string } = {}) => {
+const rig = (over: { unattended?: (t: string) => boolean; enabled?: boolean; available?: boolean; dir?: string; gate?: Promise<void> } = {}) => {
   let listener: (event: LiveEvent) => void = () => {}
   let now = NOW
   const sent: string[] = []
@@ -86,7 +86,11 @@ const rig = (over: { unattended?: (t: string) => boolean; enabled?: boolean; ava
     broker: { expire: (id) => (expired.push(id), true), requestedAt: (id) => requested.get(id) },
     telegram: {
       available: () => telegramUp,
-      send: async (a) => (sent.push(a.approvalId), { chatId: 7, messageId: 70 }),
+      send: async (a) => {
+        await over.gate
+        sent.push(a.approvalId)
+        return { chatId: 7, messageId: 70 }
+      },
       expire: async (chatId, messageId) => void edited.push([chatId, messageId])
     },
     store,
@@ -180,6 +184,17 @@ describe('the watcher (spec 035 T54)', () => {
     off.advance(25 * HOUR)
     await off.service.sweep()
     expect(off.expired).toEqual([])
+  })
+
+  it('AC-5.4 (035) an approval answered while its Telegram message was going out gets that message closed, not left with live buttons', async () => {
+    let open = (): void => {}
+    const r = rig({ gate: new Promise((resolve) => (open = resolve)) })
+    await r.request(approval('a8', 'routine-thread'))
+    r.emit({ type: 'approval.resolved', approvalId: 'a8' })
+    open()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(r.edited).toEqual([[7, 70]])
+    expect(r.store.state.approvals).toEqual([])
   })
 
   it('AC-5.2 (035) clear forgets what is tracked and stored', async () => {

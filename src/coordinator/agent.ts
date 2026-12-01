@@ -11,6 +11,7 @@ import { readAttachmentTool } from './attachments/read-tool'
 import type { AttachmentReader } from './attachments/store'
 import type { FollowupHost } from '../shared/followup/tool'
 import { compactHistory } from './context'
+import { frameAutomatic } from '../shared/initiative/frame'
 import { FOLLOWUP_RULE } from './prompts/initiative'
 import { CHANNEL_GUIDES, companyBlock, DELEGATE_BLOCK, environmentBlock, fragmentsBlock, HOME_GUIDE, KNOWLEDGE_GUIDE, memoriesBlock, replyLanguageRule, SUBAGENT_BLOCK } from './prompts/system'
 import type { KnowledgeBase } from './knowledge/base'
@@ -273,7 +274,7 @@ export async function runAgent(profile: AgentProfile, messages: ChatMessage[], c
       effort: ctx.depth === 0 && ctx.thread.channel === 'voice' ? 'low' : profile.effort,
       system,
       tools,
-      messages: compactHistory(expandAttachments(messages, ctx.attachments)),
+      messages: compactHistory(frameAutomatic(expandAttachments(messages, ctx.attachments))),
       signal: ctx.signal,
       onText: (text) => ctx.emit({ type: 'stream.text', scope: ctx.scope, text }),
       onThinking: (text) => ctx.emit({ type: 'stream.thinking', scope: ctx.scope, text }),

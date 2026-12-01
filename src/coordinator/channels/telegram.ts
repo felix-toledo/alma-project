@@ -23,6 +23,8 @@ import type { Answer as InitiativeAnswer } from '../../shared/initiative/feedbac
 import { APPROVAL_INPUT_LIMIT, approvalButtons, approvalPrompt, approvalToast, describeTelegramError } from './texts'
 
 const TELEGRAM_LIMIT = 4096
+/** Initiative messages remembered so an answer can edit them (spec 035). */
+const INITIATIVE_MESSAGES_KEEP = 50
 const STATUS_EDIT_MS = 1500
 const INITIATIVE_ANSWERS = ['useful', 'notNow', 'never'] as const
 
@@ -197,7 +199,11 @@ ${initiative.why}`.slice(0, TELEGRAM_LIMIT)
       for (const answer of INITIATIVE_ANSWERS) keyboard.text(this.text(`initiative.feedback.${answer}`), `in:${initiative.id}:${answer}`)
     }
     const message = await this.bot.api.sendMessage(chatId, text, initiative.buttons === false ? undefined : { reply_markup: keyboard })
-    if (initiative.buttons !== false) this.initiativeMessages.set(initiative.id, { chatId, messageId: message.message_id, text })
+    if (initiative.buttons !== false) {
+      this.initiativeMessages.set(initiative.id, { chatId, messageId: message.message_id, text })
+      // Only to edit the message once answered; a message from long ago just keeps its buttons removed another way.
+      for (const old of [...this.initiativeMessages.keys()].slice(0, Math.max(0, this.initiativeMessages.size - INITIATIVE_MESSAGES_KEEP))) this.initiativeMessages.delete(old)
+    }
     return true
   }
 

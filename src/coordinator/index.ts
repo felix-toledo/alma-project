@@ -453,7 +453,7 @@ function createInitiatives(): InitiativeService {
       telegramChannel({
         available: () => settings.telegram.enabled && settings.telegram.chatId !== null && telegram.currentStatus().state === 'online',
         notify: (initiative) => telegram.notifyInitiative(initiative),
-        appendLine: (text) => appendMessage(channelConversation('telegram'), { role: 'assistant', content: [{ type: 'text', text }], ts: Date.now() })
+        appendLine: (text) => appendMessage(channelConversation('telegram'), { role: 'assistant', content: [{ type: 'text', text }], ts: Date.now(), automatic: true })
       }),
       // A content-free push, only with remote access and the History scope on (spec 035 Q13).
       phoneChannel({ available: () => settings.remote.enabled && settings.remote.scopes.history, notify: async () => remote?.notifyInitiative() })
@@ -480,6 +480,14 @@ function createFollowups(): FollowupService {
     log,
     id: () => crypto.randomUUID(),
     broadcast: (items) => broadcast({ type: 'followup.list', items }),
+    // `asked` and `urgent` are the model's claims: they are believed only with a message of the person's in that conversation (plan §12).
+    hasUserMessage: (threadId) => {
+      try {
+        return store.get(threadId).messages.some((m) => m.role === 'user' && m.content.some((block) => block.type === 'text'))
+      } catch {
+        return false
+      }
+    },
     // What Alma starts on its own shares the day's pool with notable messages (AC-9.4).
     allowance: { read: () => initiatives?.allowance() ?? { used: 0, limit: 0 }, use: () => initiatives?.useAllowance() }
   })

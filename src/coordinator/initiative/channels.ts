@@ -27,6 +27,8 @@ export function desktopChannel(deps: DesktopDeps): InitiativeChannelStrategy {
     role: 'assistant',
     content: [{ type: 'text', text: candidate.text }],
     ts: deps.now().getTime(),
+    // Its words come from outside: later turns read it as data (plan §12).
+    automatic: true,
     // An asked-for follow-up's result and an approval's expiry are replies: nothing to silence (plan §12 O-8).
     ...(replyOnly(candidate) ? {} : { initiative: { id: candidate.id, category: candidate.category, why: candidate.why, ...(candidate.kind === 'notable' ? { notable: true } : {}) } })
   })
