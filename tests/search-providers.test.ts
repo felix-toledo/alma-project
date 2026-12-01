@@ -176,3 +176,14 @@ describe('Exa (044)', () => {
     expect(exa.step(KEY)).toMatchObject({ id: 'exa', brand: 'Exa', paid: false, emptyEndsChain: true })
   })
 })
+
+describe('keyed requests (044)', () => {
+  it('a keyed request never follows a redirect, so the key header cannot reach another host', async () => {
+    let init: RequestInit | undefined
+    vi.stubGlobal('fetch', async (_url: string, i: RequestInit) => ((init = i), new Response('{}')))
+    const { runKeyed } = await import('../src/coordinator/tools/search/keyed')
+    await runKeyed({ url: 'https://k.example/', init: { headers: { 'x-api-key': 'k' } } }, { max: 3, language: 'en', signal: new AbortController().signal, timeoutMs: 1000 }, () => [])
+    expect(init?.redirect).toBe('error')
+    vi.unstubAllGlobals()
+  })
+})

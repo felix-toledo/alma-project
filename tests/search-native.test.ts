@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runChain } from '../src/coordinator/tools/search/chain'
 import { SearchState } from '../src/coordinator/tools/search/state'
+import { capReached } from '../src/shared/search/rules'
 import { SearchSpendStore } from '../src/coordinator/tools/search/spend'
 import type { SearchHost, Step } from '../src/coordinator/tools/search/types'
 
@@ -28,7 +29,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('search spend and the monthly cap (044)', () => {
-  it('AC-4.5 (044) SearchSpendStore reads and adds per month, a new month starts at zero, a missing or corrupt file reads as zero, writes are atomic', () => {
+  it('AC-4.5 (044) SearchSpendStore reads and adds per month, a new month starts at zero, a missing file reads as zero, writes are atomic', () => {
     const file = join(dir, 'search-spend.json')
     const store = new SearchSpendStore(file)
     expect(store.read('2026-11')).toBe(0)
@@ -42,11 +43,47 @@ describe('search spend and the monthly cap (044)', () => {
     expect(readdirSync(dir)).toEqual(['search-spend.json'])
     for (const junk of ['not json', '{"month":3,"usd":"x"}', '{"month":"2026-12","usd":-4}', 'null', '']) {
       writeFileSync(file, junk)
-      expect(new SearchSpendStore(file).read('2026-12')).toBe(0)
+      // fail closed: a file that exists but cannot be read counts as the cap reached
+      expect(capReached(new SearchSpendStore(file).read('2026-12'), 2)).toBe(true)
     }
     // a corrupt file does not stop a new spend from being counted
     new SearchSpendStore(file).add('2026-12', 0.1)
     expect(new SearchSpendStore(file).read('2026-12')).toBe(0.1)
+  })
+
+  const resultsStep = (usd: number, hold?: Promise<void>): Step => ({ id: 'native-anthropic', brand: 'Anthropic', paid: true, emptyEndsChain: true, run: async () => (await hold, { kind: 'results', results: [{ title: 'P', url: 'https://p.example/', snippet: '' }], usd }) })
+  const plainOptions = { max: 5, language: 'en' as const, signal: new AbortController().signal, capUsd: 0.02 }
+
+  it('AC-4.5 (044) a spend file that cannot be written does not lose the results, and the cap still holds this session', async () => {
+    const host: SearchHost = { state: new SearchState(), spend: { read: () => 0, add: () => { throw new Error('EPERM') } }, keyRejected: () => undefined }
+    const step = resultsStep(0.01)
+    expect(await runChain([step], 'q', plainOptions, host)).toMatchObject({ kind: 'results', paidUsd: 0.01 })
+    expect(await runChain([step], 'q', plainOptions, host)).toMatchObject({ kind: 'results' })
+    expect(await runChain([step], 'q', plainOptions, host)).toMatchObject({ kind: 'allFailed' })
+  })
+
+  it('AC-4.5 (044) a billed empty or failed answer is counted', async () => {
+    let total = 0
+    const host: SearchHost = { state: new SearchState(), spend: { read: () => total, add: (_m, usd) => void (total += usd) }, keyRejected: () => undefined }
+    const empty: Step = { id: 'native-anthropic', brand: 'Anthropic', paid: true, emptyEndsChain: true, run: async () => ({ kind: 'empty', usd: 0.01 }) }
+    const failed: Step = { id: 'native-anthropic', brand: 'Anthropic', paid: true, emptyEndsChain: true, run: async () => ({ kind: 'failed', failure: 'malformed', usd: 0.005 }) }
+    expect(await runChain([empty], 'q', plainOptions, host)).toEqual({ kind: 'empty' })
+    await runChain([failed], 'q', plainOptions, host)
+    expect(total).toBeCloseTo(0.015, 10)
+    expect(await runChain([empty], 'q', plainOptions, host)).toEqual({ kind: 'empty' })
+    expect(await runChain([empty], 'q', plainOptions, host)).toMatchObject({ kind: 'allFailed' })
+  })
+
+  it('AC-4.5 (044) parallel paid calls reserve their cost, so they cannot overshoot the cap together', async () => {
+    let total = 0
+    const host: SearchHost = { state: new SearchState(), spend: { read: () => total, add: (_m, usd) => void (total += usd) }, keyRejected: () => undefined }
+    let release = (): void => undefined
+    const hold = new Promise<void>((r) => (release = r))
+    const step = resultsStep(0.01, hold)
+    const runs = [1, 2, 3].map(() => runChain([step], 'q', { ...plainOptions, capUsd: 0.02 }, host))
+    release()
+    const kinds = (await Promise.all(runs)).map((o) => o.kind)
+    expect(kinds.filter((k) => k === 'results')).toHaveLength(2)
   })
 
   it('AC-4.5 (044) at the monthly cap the paid step is skipped with the capReached note; below it the spend is added', async () => {

@@ -11,9 +11,9 @@ export interface SearchResult {
 export type StepResult =
   /** `usd` is what a paid step charged (native search); keyed and keyless steps leave it out. */
   | { kind: 'results'; results: SearchResult[]; usd?: number }
-  /** An honest empty answer. */
-  | { kind: 'empty' }
-  | { kind: 'failed'; failure: FailureKind; status?: number }
+  /** An honest empty answer; `usd` is what a billed paid step charged anyway. */
+  | { kind: 'empty'; usd?: number }
+  | { kind: 'failed'; failure: FailureKind; status?: number; usd?: number }
 
 export interface Step {
   id: StepId

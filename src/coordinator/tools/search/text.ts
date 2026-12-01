@@ -3,7 +3,10 @@ import { ENTITIES } from '../htmlEntities'
 
 export function decodeEntities(text: string): string {
   return text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (whole, code: string) => {
-    if (code[0] === '#') return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10))
+    if (code[0] === '#') {
+      const point = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10)
+      return point <= 0x10ffff ? String.fromCodePoint(point) : whole
+    }
     return ENTITIES[code] ?? whole
   })
 }

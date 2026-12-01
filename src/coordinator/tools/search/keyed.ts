@@ -20,7 +20,7 @@ export async function runKeyed(
 ): Promise<StepResult> {
   let response: Response
   try {
-    response = await fetch(request.url, { ...request.init, signal: AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]) })
+    response = await fetch(request.url, { ...request.init, redirect: 'error', signal: AbortSignal.any([options.signal, AbortSignal.timeout(options.timeoutMs)]) })
   } catch (error) {
     if (options.signal.aborted) throw error
     return { kind: 'failed', failure: failureKind({ threw: (error as Error).name === 'TimeoutError' ? 'timeout' : 'network' }) }

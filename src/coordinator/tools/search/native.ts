@@ -48,16 +48,17 @@ export const anthropicStep = (key: string): Step => ({
         },
         { signal, timeout: timeoutMs }
       )
-      const read = readBlocks(message.content)
-      if (!read) return { kind: 'failed', failure: failureKind({ malformed: true }) }
-      if ('apiError' in read) return { kind: 'failed', failure: failureKind({ status: 200, apiError: read.apiError }) }
-      if (!read.results.length) return { kind: 'empty' }
+      // The side request's tokens are billed whatever the answer; the search fee only when a search ran.
       const { input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens } = message.usage
       const tokens = costOf('anthropic', {
         inputTokens: input_tokens + (cache_creation_input_tokens ?? 0) + (cache_read_input_tokens ?? 0),
         outputTokens: output_tokens,
         cacheReadTokens: cache_read_input_tokens ?? 0
       })
+      const read = readBlocks(message.content)
+      if (!read) return { kind: 'failed', failure: failureKind({ malformed: true }), usd: tokens }
+      if ('apiError' in read) return { kind: 'failed', failure: failureKind({ status: 200, apiError: read.apiError }), usd: tokens }
+      if (!read.results.length) return { kind: 'empty', usd: NATIVE_SEARCH_USD + tokens }
       return { kind: 'results', results: read.results.slice(0, max), usd: NATIVE_SEARCH_USD + tokens }
     } catch (error) {
       if (signal.aborted) throw error
