@@ -108,6 +108,15 @@ describe('importMcpJson', () => {
   })
 })
 
+describe('importMcpJson values', () => {
+  it('coerces numbers and booleans in env and headers to strings and drops objects', () => {
+    const imported = importMcpJson(JSON.stringify({ a: { command: 'x', env: { PORT: 3000, DEBUG: true, BAD: { n: 1 }, NIL: null } }, b: { url: 'https://e.test/', headers: { N: 5 } } }))
+    expect(imported.a).toMatchObject({ env: { PORT: '3000', DEBUG: 'true' } })
+    expect(imported.a).not.toHaveProperty('env.BAD')
+    expect(imported.b).toMatchObject({ headers: { N: '5' } })
+  })
+})
+
 describe('xAI errors', () => {
   let server: Server
   let baseUrl = ''
