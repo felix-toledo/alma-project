@@ -5,6 +5,8 @@ import * as z from 'zod/v4'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initAudit } from '../src/shared/audit'
 import { defaultSettings } from '../src/shared/defaults'
+import { en } from '../src/shared/i18n/en'
+import { es } from '../src/shared/i18n/es'
 import { translateText } from '../src/shared/i18n/messages'
 import type { Block, Company, LiveEvent, Settings, Thread } from '../src/shared/types'
 import type { CompanyEngine } from '../src/coordinator/company/engine'
@@ -763,6 +765,35 @@ describe('create_company: validation before any card (spec 029 T22)', () => {
         const line = translateText(language, shown)
         expect(line, `${issue.code} ${language}`).not.toMatch(/^tool\.company|\{\w+\}/)
       }
+    }
+  })
+})
+
+describe('company tool texts (spec 029 T37)', () => {
+  it('AC-7.1 (029) the tool descriptions the model reads are identical in a Spanish and an English run', async () => {
+    const described = async (language: 'es' | 'en'): Promise<string[]> => {
+      let found: string[] = []
+      script = (request) => {
+        found = request.tools.filter((t) => t.name === 'create_company').map((t) => JSON.stringify(t))
+        return turn([text('ok')])
+      }
+      thread.messages.push({ role: 'user', content: [text('hola')], ts: 0 })
+      await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, context({ language }))
+      return found
+    }
+    const spanish = await described('es')
+    expect(spanish).toHaveLength(1)
+    expect(await described('en')).toEqual(spanish)
+  })
+
+  it('AC-7.1 (029) the company keys exist in es and en with the same params', () => {
+    const params = (line: string): string[] => [...line.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+    const keys = Object.keys(es).filter((key) => /^(tool\.company\.(invalid|created|onlyOne|vaultFailed|noPreview)|company\.proposal\.|chan\.seeOnDesktop|toolLabel\.create_company)/.test(key))
+    expect(keys.length).toBeGreaterThan(20)
+    for (const key of keys) {
+      const [a, b] = [en, es].map((d) => String((d as Record<string, unknown>)[key]))
+      expect(a, key).not.toBe('undefined')
+      expect(params(a), key).toEqual(params(b))
     }
   })
 })

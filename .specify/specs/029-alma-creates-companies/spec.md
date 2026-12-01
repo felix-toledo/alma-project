@@ -119,7 +119,7 @@ Tags: `[gap]` = testable, no test yet; `[manual]` = checked by hand.
 - **AC-6.7** (US-2) Given a creation, then each agent's name comes from the fixed `AGENT_NAMES` list through `pickName`, and the tool's instruction to the model asks for titles, descriptions and instructions in the app `language`. [gap]
 
 ### Presentation
-- **AC-7.1** (US-2) Given a thread, then the tool cards for these tools have a friendly label and the approval card has its text from the Spanish and English dictionaries; the tool descriptions read by the model stay English. [manual] Check both languages.
+- **AC-7.1** (US-2) Given a thread, then the tool cards for these tools have a friendly label and the approval card has its text from the Spanish and English dictionaries; the tool descriptions read by the model stay English. [manual] Check both languages. Test: tests/company-tools.test.ts › "AC-7.1 (029) the tool descriptions the model reads are identical in a Spanish and an English run", "AC-7.1 (029) the company keys exist in es and en with the same params"
 
 ## 6. Business rules
 Rules the code must obey. Everything here is decided: (human) = said by the human; (accepted) = proposed by the planner and accepted by the human ("re bien todo", 2026-11-08); the rest follow from existing specs.
