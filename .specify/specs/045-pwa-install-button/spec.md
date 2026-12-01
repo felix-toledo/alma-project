@@ -56,7 +56,7 @@ Tests name the id: `it('AC-1.1 …')`. The deciding logic (whether to show the b
 
 ### Manifest, icons and shell (US-4, US-5)
 - **AC-2.1** (US-4) Given the shipped manifest, when inspected, then its icons include a 192×192 PNG and a 512×512 PNG with `purpose` `any` and a 512×512 PNG with `purpose` `maskable`, each file present in the built `out/remote` with those real pixel sizes, plus the existing `logo.svg`. Test: tests/remote-client-build.test.ts › "AC-2.1 (045) the manifest lists 192, 512 and maskable 512 PNG icons plus the SVG, each built with its real pixel size"
-- **AC-2.2** (US-5) Given the shipped manifest after this change, when inspected, then it still carries no `start_url` and `display` is still `standalone` (026 AC-4.17 still passes unchanged).
+- **AC-2.2** (US-5) Given the shipped manifest after this change, when inspected, then it still carries no `start_url` and `display` is still `standalone` (026 AC-4.17 still passes unchanged). Test: tests/remote-client-install.test.ts › "AC-2.2 (045) the shipped manifest still has no start_url and display standalone"
 - **AC-2.3** (US-5) Given the service worker, when the new shell ships, then its shell cache name differs from `alma-shell-v11`, so an installed phone retires the old cached shell at its next update. Test: tests/remote-client.test.ts › "AC-2.3 (045) the shell cache name is not the one before this spec"
 - **AC-2.4** (US-5) Given the built PWA, when scanned, then it still has no hard-coded host (026 AC-3.8) and no new network request is made to install. Test: tests/remote-client-install.test.ts › "AC-2.4 (045) lib/install.ts makes no network request"
 

@@ -223,3 +223,11 @@ describe('install texts (spec 045)', () => {
     expect(en['remote.pwa.install.done']).toBe('Done. Open Alma from your home screen to continue pairing.')
   })
 })
+
+describe('manifest after the install change (spec 045)', () => {
+  it('AC-2.2 (045) the shipped manifest still has no start_url and display standalone', () => {
+    const manifest = JSON.parse(readFileSync(join(__dirname, '..', 'src', 'remote-client', 'public', 'manifest.webmanifest'), 'utf8'))
+    expect(manifest).not.toHaveProperty('start_url')
+    expect(manifest.display).toBe('standalone')
+  })
+})
