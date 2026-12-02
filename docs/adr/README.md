@@ -34,5 +34,7 @@ Rules for reading them:
 | [0021](0021-remote-access-tailscale-pwa.md) | Remote access: Tailscale transport, installed PWA, paired phones (specs 026, 028) | accepted |
 | [0022](0022-alma-e2e-relay.md) | Remote access: an Alma-run relay as a third transport with an end-to-end layer (spec 027) | proposed (built and tested in the repository, not deployed) |
 | [0023](0023-nightly-dream-unreviewed-memory-consolidation.md) | The nightly dream rewrites the always-injected memory without review, as a fixed pipeline with no tools, caught up instead of woken (spec 033) | accepted (built; the economy-model table awaits confirmed prices, 033 T5) |
+| [0025](0025-remote-unlock-with-the-passkey.md) | Remote access: the phone app unlocks with the passkey on every open, enforced by the PC, session token in memory only; amends 0020 (spec 039) | proposed (decided and planned, not built) |
+| [0024](0024-oauth-login-in-main-sealed-credential-store.md) | OAuth logins run through `main` (loopback listener, browser) with a separate sealed credential store; the coordinator holds the protocol (specs 051, 050, 053) | proposed (planned, not built) |
 
 Candidates not written because no evidence supports them as separate decisions: the choice of Electron itself, and the choice of React/CodeMirror (the design note covers CodeMirror only as part of the vault editor, in [0006](0006-vault-as-plain-markdown.md)).

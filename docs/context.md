@@ -29,8 +29,16 @@ The policy deciding which tool calls ask the person first (ask, auto-review, all
 _Avoid_: permissions, safety level
 
 **Tool risk**:
-The class a tool declares — `read`, `write`, `exec`, `memory`, `publish`, `home` — which the approval policy keys on. `publish` always asks. Besides acting outward on the user's behalf, `publish` is also the class for a model creating or changing autonomous agents (a company, spec 029).
+The class a tool declares — `read`, `write`, `exec`, `memory`, `publish`, `home` — which the approval policy keys on. `publish` always asks. Besides acting outward on the user's behalf, `publish` is also the class for a model creating or changing autonomous agents (a company, spec 029) and for connecting an MCP server from the chat (spec 052). The settings tool (spec 041) is the one `write` tool that can also force a call to ask: see **Sensitive settings change**.
 _Avoid_: danger level, scope
+
+**Sensitive settings change**:
+A change to settings, proposed by a model, that gives agents more power: a new, changed or re-enabled stdio MCP server, a remote MCP server, moving to "Permitir todo", leaving read-only, adding to `alwaysAllowTools` or an agent's `autoApproveTools`, giving an agent `run_command` or MCP access, editing the auto-review instructions or reviewer (spec 041 Q5). It always asks on a card with no "Always allow", in every mode but read-only, and then needs the native Windows dialog. Every other change through the settings tool is ordinary and may be always allowed. The list is a pure function in `shared`, decided again in `main`.
+_Avoid_: dangerous setting, protected setting
+
+**Interface preferences**:
+The sound, music, volume and moving-background choices of the sound and ambience tab of Settings. They live in the window's `localStorage` (`umbra.prefs`), not in `settings.json`, so only the window can read them; the settings tool reaches them through an event from main. The running app has no theme control.
+_Avoid_: ambience settings, sound settings
 
 **Reminder** / **Routine**:
 A reminder only notifies; a routine makes an agent do a task alone in a new conversation. Both can be one-off, fixed-time or recurring.
@@ -154,6 +162,30 @@ _Avoid_: saved messages, own chat
 How Alma appears to WhatsApp: one more device of the person's own number, paired by QR through the unofficial Baileys library.
 _Avoid_: bot account, WhatsApp bot
 
+**Contact number**:
+Spec 043 (decided 2026-12-02, not built yet). A WhatsApp number Alma is linked to, the person's own or a company's own (007), or the Telegram bot. Each has its own trusted contacts, block list, FAQ folder, contact-agent model and daily cap; a person who is a contact of one number is unknown to the others. Telegram has one list (one bot).
+_Avoid_: account, line
+
+**Trusted contact**:
+Spec 043 (not built yet). A person the owner listed in Settings for one contact number. Their private messages are answered by the **Contact agent**; anyone else who is not the owner is unknown (no reply) or blocked (dropped).
+_Avoid_: friend, whitelisted user, guest
+
+**Contact agent**:
+Spec 043 (not built yet). A built-in agent in code, not an editable profile, that answers trusted contacts with exactly three tools (`contact_faq`, `contact_leave_message`, `contact_ask_owner`), enforced in code before the approval policy. It sees only the number's FAQ folder and the owner's display name, never memories, other threads or secrets, and it has a model and a daily cap per number.
+_Avoid_: bot, assistant for contacts, restricted agent
+
+**Owner request**:
+Spec 043 (not built yet). What `contact_ask_owner` raises when a contact asks for something beyond the allow-list: a card on the desktop and a message to the owner, alive 24 hours, answered allow or refuse. The contact's words in it are third-party data shown as quoted text; only an explicit allow lets the owner's agent see it, framed.
+_Avoid_: approval (it is a second kind of pending decision), ticket
+
+**External inbox**:
+Spec 043 (not built yet). The desktop list called External inbox of what non-owners wrote and nobody answered: unknown senders (memory only), messages trusted contacts left, media, cap notices and failures; last 200 in total, each labelled with its number.
+_Avoid_: spam folder, mailbox
+
+**Contacts source**:
+Spec 043 (not built yet). The source of the initiative engine (035) that tells the owner what is waiting: an owner request, messages in the external inbox, a sender flooding. It has its own switch, builds its text from keys and counts (never a sender's words), counts toward the daily allowance and obeys quiet hours and de-duplication.
+_Avoid_: contact notifications
+
 **Test mode** (Instagram):
 A setting, on by default, in which `instagram_publish` fills in the whole post but never presses "Compartir"; it still returns success.
 _Avoid_: dry run, draft post
@@ -169,6 +201,22 @@ _Avoid_: tool id, full name
 **Tool allow-list**:
 The optional per-server list of MCP tools that agents may see; tools outside it are not offered and cannot be called.
 _Avoid_: tool filter, whitelist
+
+**Connector login**:
+The person signing in to a remote MCP connector's account in the system browser (specs 051). Alma never sees the person's password; it keeps the resulting access sealed. Started only by the person (a click on "Log in", or a "connect this MCP" card they allowed), never by a model tool, never at app start. In the interface it is always "Log in", never "OAuth" (the Spanish interface text is in the dictionaries).
+_Avoid_: OAuth flow (in user-facing text), authorization, pairing
+
+**Needs login**:
+The state of a remote MCP connector that answers 401 asking for a login, or whose saved login can no longer be refreshed (revoked, expired). It exposes no tools. Different from `error` (network, server, or a pasted token the server rejected).
+_Avoid_: unauthorized, logged out
+
+**Credential store**:
+The sealed file `oauth-credentials.json` in the user data folder, owned by `main`, that holds the logins of remote connectors (and, later, of calendar accounts), one slot per name and origin. Never inside `settings.json`, never shown to the window, the model, the logs or the audit trail. Not a secret slot of settings.
+_Avoid_: token store, keychain
+
+**Own OAuth app** (advanced):
+When a service does not let Alma register itself, the person creates an app in the service's developer settings and gives Alma its client id (and secret). Alma shows the exact address to copy into that app, which is always on this PC. Only needed when the plain login says so.
+_Avoid_: custom client, BYO client (in user-facing text)
 
 **Routine run**:
 One execution of a routine: an agent starts a new thread titled "Rutina · name · date" and works alone. A tool that needs approval still waits for the person.
@@ -203,7 +251,7 @@ The approval mode in which a reviewer model judges each action using the person'
 _Avoid_: AI approval, auto-approve
 
 **Always allow** vs **agent auto-approve**:
-"Siempre permitir" is a global per-tool rule saved when the person picks it on an approval card (`alwaysAllowTools`). Auto-approve is a per-agent list (`autoApproveTools`) of tools that one agent runs without asking. Neither ever applies to `publish`.
+"Siempre permitir" is a global per-tool rule saved when the person picks it on an approval card (`alwaysAllowTools`). Auto-approve is a per-agent list (`autoApproveTools`) of tools that one agent runs without asking. Neither ever applies to `publish`, nor to a call the settings tool marks as a **Sensitive settings change** (spec 041).
 _Avoid_: allowlist, whitelist, trust
 
 **Boss review**:
@@ -223,8 +271,20 @@ A local, loopback or LAN address that `fetch_url` refuses to reach.
 _Avoid_: internal URL, localhost (the rule is wider than localhost)
 
 **Secret slot**:
-One of the named places where an encrypted secret lives in settings (`anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, `email`, and the web search keys `tavily`, `exa`, `brave`), plus one mailbox password per company.
+One of the named places where an encrypted secret lives in settings (`anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, and the web search keys `tavily`, `exa`, `brave`), plus one mailbox password per company and, from spec 049, one per personal mail account (keyed by the account's id; the single `email` slot goes away).
 _Avoid_: key store, credential
+
+**Mail account** (spec 049):
+One of the person's own mailboxes connected to Alma: a label they choose, an address, IMAP and SMTP servers and one app password, with an opaque id that never changes. There can be up to 5. A company's own mailbox is not a mail account. An account missing its address, a server or its password is incomplete: kept, never used.
+_Avoid_: mailbox (when the list is meant), email settings
+
+**Default mail account** (spec 049):
+The one mail account Alma uses when nobody says which (a send with no `account`, a follow-up created before accounts existed, a company without its own mailbox). Exactly one while there is at least one account; when it is removed the oldest remaining account takes over.
+_Avoid_: main account, primary mailbox
+
+**Mail provider preset** (spec 049):
+One of Gmail, Outlook, iCloud, Yahoo (or "Other") offered when adding a mail account: it fills the servers and shows plain-language help for that provider (what an app password is and where to create it). Not a sign-in: the account still uses an app password.
+_Avoid_: mail template, provider login
 
 **Public settings**:
 Settings as the renderer sees them: the same shape as the stored settings, but API keys are replaced by "is one stored".
@@ -349,6 +409,10 @@ _Avoid_: permission, role, access level
 **Step-up**:
 A WebAuthn passkey assertion, made on the phone and verified by the PC, required on every action that opens or disarms a sensitive device (locks, alarms, sirens, gate, garage and door covers), with no time window and no fallback; the passkey is registered during pairing. Closing, locking and arming need none, nor do a siren's trigger or silence or a cover's stop or set-position. It is added to the approval card, not a replacement.
 _Avoid_: 2FA, PIN, re-login
+
+**Unlock** (remote, spec [039](../.specify/specs/039-remote-unlock-and-device-lifetime/spec.md)):
+The passkey check that opens the phone app: on every cold start, and on a return from the background after more than 5 minutes, the phone asks for the passkey registered at pairing (the phone's own user verification: fingerprint, face or screen lock) and the PC issues a session token only after it verified that assertion; the token lives only in the phone's memory. Always on, no setting. A device the PC records without a passkey is not asked (it works with its device key alone, with a warning on the phone and a badge in the PC's device list). A silent hourly renewal is allowed only while the session it renews is still live on the PC. It is separate from the **Step-up**, which still asks for every opening or disarming.
+_Avoid_: login, lock screen (the phone draws a screen, but the lock is the PC's check), biometric lock (Alma cannot require a fingerprint)
 
 **Send files** (remote, spec [031](../.specify/specs/031-remote-chat-attachments/spec.md), built; not yet run on a real phone):
 A sub-switch under the Chat scope that lets a paired phone put photos and files (up to 700 000 bytes each, at most 5 per message) on the PC and send them with a message, in the Chat tab and in conversations it may continue. Off at every turn-on, confirmed natively, never changed by the coordinator. The PC re-checks every file with the same rules as the desktop (spec 030); the phone never acknowledges the provider notice and cannot override the secret-name refusal.
@@ -484,6 +548,10 @@ _Avoid_: theme, skin
 The glow and 1.06 scale drawn around the focused or hovered control, the base of keyboard and gamepad navigation.
 _Avoid_: focus ring, outline
 
+**Onboarding**:
+Spec [042](../.specify/specs/042-first-run-onboarding/spec.md). The first-run welcome shown instead of the empty chat on a new install (an existing `settings.json` means none): fixed screens, one idea each, in plain words for people who are not technical, no model call. It asks the name, what Alma is for, the language, a model provider with what a key is and where to get it, the vault folder, then optionally one mail account, Telegram, voice, the dream and initiatives (both off) and a pointer to remote access. Every step can be skipped, left and resumed, and reopened from Settings → General. The name and purpose become two lines of `Alma/Recuerdos.md` once a vault exists; secrets go only through the existing sealed slots.
+_Avoid_: wizard, setup assistant, tutorial
+
 **Search chain**:
 The ordered list of places `web_search` asks (spec 044): the keyed providers whose key is saved (Tavily, Exa, Brave), the opt-in provider-native search, then the keyless engines. A failure moves to the next; the keyless engines are always last.
 _Avoid_: search fallback, search cascade
@@ -495,3 +563,17 @@ _Avoid_: built-in search, model search
 **Reminder toast**:
 The in-app notice of a due reminder that stays until the person closes it, shown in addition to the Windows notification because Windows can drop toasts.
 _Avoid_: popup, banner
+
+## Language: calendars
+
+**Calendar** (specs 050, 053):
+One agenda Alma can read, with a label, a color from a fixed set, an on/off switch and a status. Any number can be connected. Alma keeps no events on disk; they are fetched when asked.
+_Avoid_: agenda source, feed (a feed is how a secret iCal calendar arrives)
+
+**Secret iCal address**:
+The private link a calendar provider offers to read a calendar without signing in ("secret address in iCal format" in Google Calendar's settings). Read-only. Whoever holds it can read that calendar until the person resets it, so Alma stores it sealed and never shows it again. This is the path for people who do not want to touch developer settings (spec 050).
+_Avoid_: public link, ICS URL (in user-facing text)
+
+**Calendar account**:
+A Google account connected to Alma through a sign-in, from which the person picks calendars; allows creating and editing events (spec 053, not built yet). Needs the person's own Google client, set up with a step-by-step guide.
+_Avoid_: Google login (that is the sign-in step, not the account)
