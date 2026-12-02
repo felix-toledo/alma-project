@@ -2,6 +2,7 @@
 import * as z from 'zod/v4'
 import { type Candidate, CANDIDATE_TEXT_MAX, CANDIDATE_WHY_MAX, HEARTBEAT_CATEGORIES, NOTABLE_LEVELS, NOTABLE_THRESHOLD } from './candidate'
 import { type FocusState, inQuietHours } from './quiet'
+import { renderScheduled, type ScheduledItem } from './scheduled'
 import type { InitiativeSettings } from './settings'
 
 /** Q5: every 90 minutes inside active hours. */
@@ -107,6 +108,8 @@ export interface Snapshot {
   recentThreads: { title: string; updatedAt: number }[]
   memory: string
   mailHeaders?: MailHeader[]
+  /** Every enabled routine and reminder with its next and last run (AC-10.4). */
+  scheduled?: ScheduledItem[]
 }
 
 // A closing tag inside the data cannot end its frame (033 BR-8).
@@ -147,6 +150,7 @@ export function renderSnapshot(snapshot: Snapshot): string {
       snapshot.recentThreads.map((thread) => `${when(thread.updatedAt)} ${thread.title}`),
       true
     ),
+    ...part('Scheduled routines and reminders, which deliver themselves', renderScheduled(snapshot.scheduled ?? []), true),
     ...part(
       'New mail headers',
       (snapshot.mailHeaders ?? []).map((mail) => `${when(mail.date)} from ${mail.from}: ${mail.subject}`),

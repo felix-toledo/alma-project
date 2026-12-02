@@ -59,7 +59,8 @@ function service(): FollowupService {
     audit: (event) => audits.push(event),
     log: () => {},
     id: () => `f${++counter}`,
-    allowance: { read: () => allowance, use: () => void allowance.used++ }
+    allowance: { read: () => allowance, use: () => void allowance.used++ },
+    lastUserText: () => 'avisame cuando conteste'
   })
 }
 let counter = 0

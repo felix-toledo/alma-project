@@ -154,6 +154,9 @@ Each slice is shippable alone behind the master switch, which is off by default.
 - **T63:** hand-off for 042 (onboarding): it must offer the master switch and ask about mail with `initiatives.sources.mail`; 042 was not edited.
 - **T66:** the spec has no `[gap]` tag on any criterion (only the prose line of §5 that mentions them), so there was nothing to replace; AC-1.4 and AC-7.3 stay `[manual]`. Every other criterion is named in a test as `AC-x.y (035)`.
 
+## Note of 2026-12-02 (owner change, AC-10.1 to AC-10.5, BR-21, BR-22)
+- Not stepping on routines and reminders: `shared/initiative/scheduled.ts`, wired in the snapshot and the heartbeat pass; `asked` of a follow-up needs `shared/followup/asked.ts` on the last message of the thread. Tests: `tests/initiative-scheduled.test.ts`, `tests/followup-asked.test.ts`, the new cases of `initiative-heartbeat` and `followup-service`.
+
 ## Blocked
 - **T57 (finish):** recompute `tests/support/remote-protected.json` for the three files above (the sha256 of each file with CRLF turned to LF), then tick it.
 - **T58** (locked or idle over 10 minutes): blocked on plan §12 O-3 (a second, non-persisted presence reading from main); `away` stays false.

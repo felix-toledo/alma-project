@@ -1,5 +1,6 @@
 // Follow-ups (spec 035 group 8): its own store and its own tick, not a routine. A check is plain code against two read-only readers; the model is called only when something changed, only to judge, with no tools (BR-14, BR-13).
 import type { AuditEvent } from '../../shared/audit'
+import { plainlyAsks } from '../../shared/followup/asked'
 import { newUrls, repliesFrom } from '../../shared/followup/compare'
 import { type FollowupRecord, FollowupRecordSchema } from '../../shared/followup/model'
 import { decideAfterJudgment, decideCreate, type EndReason, isCheckDue, isExpired, judgmentBudget } from '../../shared/followup/rules'
@@ -39,8 +40,8 @@ export interface FollowupServiceDeps {
   broadcast?(items: FollowupView[]): void
   /** Per check, in milliseconds; a test shortens it. */
   checkTimeoutMs?: number
-  /** The person has a message in that conversation: `asked` and `urgent` are Alma's claims, and without one they are not believed (plan §12). */
-  hasUserMessage?(threadId: string): boolean
+  /** The words of the person's last message in that conversation: `asked` and `urgent` are Alma's claims, believed only when those words plainly ask (AC-10.5). */
+  lastUserText?(threadId: string): string | undefined
 }
 
 type Read = { kind: 'failed' } | { kind: 'nothing' } | { kind: 'change'; input: JudgeInput; after: FollowupRecord['target'] }
@@ -241,8 +242,8 @@ export class FollowupService implements FollowupHost {
     // Master switch off stops new follow-ups (plan §10 G8); read-only mode stops them as it stops the dream (plan §12 O-4).
     if (!config.enabled) return { created: false, reason: 'off' }
     if (approvalMode === 'blocked') return { created: false, reason: 'read-only' }
-    // `asked` and `urgent` are the model's claims: a person's message in the conversation is the least that backs them, and urgent (a way past quiet hours) needs asked.
-    const asked = input.asked && (this.deps.hasUserMessage?.(at.threadId) ?? true)
+    // `asked` and `urgent` are the model's claims: the person's last message plainly asking is the least that backs them, and urgent (a way past quiet hours) needs asked.
+    const asked = input.asked && plainlyAsks(this.deps.lastUserText?.(at.threadId))
     const mail = input.kind === 'mail-reply'
     const to = input.to?.trim()
     const query = input.query?.trim()

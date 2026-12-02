@@ -67,6 +67,7 @@ import { followupResult } from './followup/tell'
 import { desktopChannel, phoneChannel, telegramChannel } from './initiative/channels'
 import { heartbeatPass } from './initiative/heartbeat'
 import { gatherSnapshot } from './initiative/snapshot'
+import { scheduledItems } from '../shared/initiative/scheduled'
 import { UnattendedApprovals } from './initiative/approvals'
 import { InitiativeService } from './initiative/service'
 import { InitiativeSources, MailSource } from './initiative/sources'
@@ -405,7 +406,8 @@ function createInitiatives(): InitiativeService {
                 companyTasks: waitingCompanyTasks,
                 threads: () => store.list().map(({ title, updatedAt }) => ({ title, updatedAt })),
                 memories: async () => (await knowledge?.memories()) ?? [],
-                mailHeaders: () => mail.headers()
+                mailHeaders: () => mail.headers(),
+                scheduled: () => scheduledItems(settings.routines, routines.snapshot(), new Date())
               }),
             spentToday: () => followups?.spentToday() ?? 0,
             recordSpend: (usd) => followups?.recordSpend(usd),
@@ -480,12 +482,13 @@ function createFollowups(): FollowupService {
     log,
     id: () => crypto.randomUUID(),
     broadcast: (items) => broadcast({ type: 'followup.list', items }),
-    // `asked` and `urgent` are the model's claims: they are believed only with a message of the person's in that conversation (plan §12).
-    hasUserMessage: (threadId) => {
+    // `asked` and `urgent` are the model's claims: they are believed only when the person's last message in that conversation plainly asks (AC-10.5).
+    lastUserText: (threadId) => {
       try {
-        return store.get(threadId).messages.some((m) => m.role === 'user' && m.content.some((block) => block.type === 'text'))
+        const last = store.get(threadId).messages.findLast((m) => m.role === 'user' && m.content.some((block) => block.type === 'text'))
+        return last?.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
       } catch {
-        return false
+        return undefined
       }
     },
     // What Alma starts on its own shares the day's pool with notable messages (AC-9.4).

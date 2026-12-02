@@ -5,6 +5,7 @@ import { costAt } from '../../shared/company'
 import { type EconomyRow, estimateCallUsd, wouldCross } from '../../shared/dream/model'
 import { HEARTBEAT_CATEGORIES, NOTABLE_LEVELS } from '../../shared/initiative/candidate'
 import { HEARTBEAT_OUTPUT_TOKENS, type HeartbeatCandidate, parseHeartbeat, renderSnapshot, type Snapshot } from '../../shared/initiative/heartbeat'
+import { dropScheduled } from '../../shared/initiative/scheduled'
 import type { Settings } from '../../shared/types'
 import { heartbeatPrompt, heartbeatSystem } from '../prompts/initiative'
 import type { Provider } from '../providers/types'
@@ -46,7 +47,8 @@ async function pass(deps: HeartbeatPassDeps, signal: AbortSignal): Promise<PassO
   if (!(await deps.online())) return { kind: 'blocked', by: 'offline' }
   const now = deps.now()
   const system = heartbeatSystem(settings.language, HEARTBEAT_CATEGORIES, NOTABLE_LEVELS)
-  const prompt = heartbeatPrompt(renderSnapshot(await deps.snapshot()), now)
+  const snapshot = await deps.snapshot()
+  const prompt = heartbeatPrompt(renderSnapshot(snapshot), now)
   // The call that would cross the day's cap is not made (AC-1.3).
   if (wouldCross(deps.spentToday(), estimateCallUsd(judge.row, system.length + prompt.length, HEARTBEAT_OUTPUT_TOKENS), 0, settings.initiatives.heartbeatCapUsd)) return { kind: 'blocked', by: 'cap' }
   try {
@@ -67,7 +69,9 @@ async function pass(deps: HeartbeatPassDeps, signal: AbortSignal): Promise<PassO
     deps.recordSpend(turn.usage ? costAt(judge.row, { ...turn.usage, outputTokens: Math.min(turn.usage.outputTokens, HEARTBEAT_OUTPUT_TOKENS) }) : estimateCallUsd(judge.row, system.length + prompt.length, HEARTBEAT_OUTPUT_TOKENS))
     // A refusal or a tool call is invalid output, whatever text came with it.
     if (turn.stopReason === 'refusal' || turn.content.some((block) => block.type === 'tool_use')) return { kind: 'silent' }
-    const candidates = parseHeartbeat(turn.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(''))
+    const parsed = parseHeartbeat(turn.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join(''))
+    // What a routine or a reminder delivers by itself is never announced, whatever the model says (AC-10.1 to AC-10.3).
+    const candidates = parsed && dropScheduled(parsed, snapshot.scheduled ?? [], now)
     return candidates && candidates.length > 0 ? { kind: 'found', candidates } : { kind: 'silent' }
   } catch (error) {
     // A network-level error is offline; anything else is a silent pass (the error's text is never kept).

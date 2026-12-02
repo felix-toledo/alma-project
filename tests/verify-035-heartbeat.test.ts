@@ -13,7 +13,7 @@ const ROW: EconomyRow = { provider: 'meta', model: 'eco', input: 1, output: 5, c
 const at = (h: number, m = 0) => new Date(2026, 10, 10, h, m, 0)
 const on = { ...defaultInitiativeSettings(), enabled: true }
 const EMPTY: Snapshot = { reminders: [], routines: [], approvals: [], companyTasks: [], recentThreads: [], memory: '' }
-const item = { itemKey: 'reminder:dentist', category: 'reminder', text: 'The dentist is tomorrow.', why: 'near reminder' }
+const item = { itemKey: 'notes:dentist', category: 'notes', text: 'The dentist is tomorrow.', why: 'near reminder' }
 
 function setup(reply: (r: TurnRequest) => TurnResult | Promise<TurnResult>, spent = 0, signal = new AbortController().signal) {
   const requests: TurnRequest[] = []

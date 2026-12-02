@@ -109,6 +109,7 @@ Only one instance of Alma runs; opening it again shows the existing window. More
 | Routine conversation title | `Rutina · <name> · dd/mm hh:mm` |
 | Completion/failure notices | only when the window is not focused; reminders always show, even focused |
 | With initiatives on (spec 035) | A finished task routine also becomes an initiative: a line in the day's conversation with its why line and feedback buttons (and Telegram or the phone as the policy chooses); the desktop notice above stays as it is and is not doubled |
+| With initiatives on, the heartbeat (spec 035 AC-10.x) | It never announces what a routine or reminder delivers itself: a reminder is never an initiative, a routine's own result is not repeated if it ran today or runs within 2 hours, and mail, web or calendar that a routine about to run reads are left to that routine. The heartbeat reads the list of your routines and reminders (name, next run, last run) with the rest of its snapshot |
 
 Schedule text reads like `lun, mar, mié, jue, vie a las 10:00` or «todos los días a las HH:MM», `cada 3 h` or `cada 90 min`, and `una vez, el <short date>`. All times use the computer's local time zone and clock; if the computer sleeps or Alma is closed nothing fires and the missed-run rules above apply on return. Summary of numbers: [limits reference](../references/limits.md).
 

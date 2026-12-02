@@ -101,7 +101,7 @@ describe('follow-up store (spec 035 T36)', () => {
 const MIN = 60_000
 const ROW = ECONOMY_MODELS[0]
 
-function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: string; usage?: { inputTokens: number; outputTokens: number }; noJudge?: boolean; capUsd?: number; checkTimeoutMs?: number; userMessage?: boolean } = {}) {
+function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: string; usage?: { inputTokens: number; outputTokens: number }; noJudge?: boolean; capUsd?: number; checkTimeoutMs?: number; lastUser?: string } = {}) {
   let now = NOW
   const store = new FollowupStore(join(temp(), 'followups.json'), () => {}, () => now)
   const told: { id: string; outcome: FollowupOutcome }[] = []
@@ -163,7 +163,8 @@ function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: s
     broadcast: (items) => broadcasts.push(items),
     allowance: { read: () => ({ used: 0, limit: 5 }), use: () => void allowanceUsed.count++ },
     ...(options.checkTimeoutMs !== undefined ? { checkTimeoutMs: options.checkTimeoutMs } : {}),
-    ...(options.userMessage !== undefined ? { hasUserMessage: () => options.userMessage as boolean } : {})
+    // The person's last message in the thread; by default one that plainly asks (AC-10.5).
+    lastUserText: () => options.lastUser ?? 'avisame cuando conteste'
   })
   return { service, store, told, audits, logs, broadcasts, calls, feed, allowanceUsed, spentTodayCheck: () => service.spentToday(), advance: (ms: number) => (now += ms), settings }
 }
@@ -356,10 +357,24 @@ describe('follow-up check loop (spec 035 T37)', () => {
     const asked = setup()
     asked.service.create({ ...input, asked: true }, { threadId: 't1' })
     expect(asked.store.state.active[0]).toMatchObject({ urgent: true, asked: true })
-    const unproven = setup({ userMessage: false })
+    const unproven = setup({ lastUser: '' })
     unproven.service.create({ ...input, asked: true }, { threadId: 't1' })
     expect(unproven.store.state.active[0]).toMatchObject({ urgent: false, asked: false })
     expect(unproven.allowanceUsed.count).toBe(1)
+  })
+
+  it('AC-10.5 (035) any message is not enough: a task or a question leaves it unasked, a plain request makes it asked', () => {
+    const input = { action: 'create' as const, kind: 'web-lookup' as const, request: 'r', done_when: 'd', query: 'q', asked: true, urgent: true }
+    for (const lastUser of ['buscame pasajes a Salta', 'what is the weather?']) {
+      const t = setup({ lastUser })
+      t.service.create(input, { threadId: 't1' })
+      expect(t.store.state.active[0], lastUser).toMatchObject({ urgent: false, asked: false })
+      expect(t.allowanceUsed.count).toBe(1)
+    }
+    const plain = setup({ lastUser: 'fijate si bajan los pasajes' })
+    plain.service.create(input, { threadId: 't1' })
+    expect(plain.store.state.active[0]).toMatchObject({ urgent: true, asked: true })
+    expect(plain.allowanceUsed.count).toBe(0)
   })
 
   it('AC-9.6 (035) «Borrar mi historial» keeps the judgment spend of the day', () => {
