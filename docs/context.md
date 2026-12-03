@@ -520,14 +520,14 @@ _Avoid_: quota, limit
 
 ## Language: Alma's browser
 
-Specs [036](../.specify/specs/036-alma-browser-read-only/spec.md) and [037](../.specify/specs/037-alma-browser-session-and-actions/spec.md), both `draft` (not built; their open questions are in the specs). Terms below come from the owner's answers of 2026-11-08 and 2026-12-03; every other detail is still an open question.
+Specs [036](../.specify/specs/036-alma-browser-read-only/spec.md) and [037](../.specify/specs/037-alma-browser-session-and-actions/spec.md), both `draft` (not built). Terms below come from the owner's answers of 2026-11-08 and 2026-12-03; the engine is decided ([ADR 0026](adr/0026-alma-browser-in-process-in-main.md), accepted). Spec 036 has no open question left; 037 waits on the draft spec [054](../.specify/specs/054-channel-input-prompts-and-secret-replies/spec.md) (how a secret or an input is asked for on Telegram and the other channels).
 
 **Alma's browser**:
-A browser built into the app, driven by agents with the `browser_*` tools and watched by the person in a window of Alma's, with a Stop button. Not the Chrome DevTools preset (an MCP connector that drives the person's own Chrome), which stays as an optional extra and is not covered by these rules. Read-only in spec 036; acts in spec 037.
+A browser built into the app, driven by agents with the `browser_*` tools and watched by the person in a window of Alma's, with a Stop button. It introduces itself with the name «BROWSER» (owner's wording). Not the Chrome DevTools preset (an MCP connector that drives the person's own Chrome), which stays as an optional extra and is not covered by these rules. Read-only in spec 036; acts in spec 037.
 _Avoid_: embedded browser, agent browser, built-in Chrome
 
 **Blocked site**:
-A site Alma's browser never opens: banking, health and mail sites (owner decision, 2026-11-08) and the person's own local network, plus any host on the person's own blocked list. How a site is recognized is spec 036 Q7.
+A site Alma's browser does not open by default: banking, health and mail sites (owner decision, 2026-11-08) and any host on the person's own blocked list; the person's own local network is never opened. Relaxed by the owner on 2026-12-03: when the person explicitly asks in the conversation to enter a banking, health or mail site, Alma may enter that site (per site and per task, behind a card that names it, never in a run nobody watches); the local network and the person's own blocked list are not covered. How a site is recognized and how the request is checked: spec 036 BR-4 and AC-4.9.
 _Avoid_: banned site, blacklist
 
 **Browser run**:
@@ -535,12 +535,20 @@ The time between the first browser tool call of a run and the browser's close; i
 _Avoid_: browser session (a session is the logins and cookies, not the run)
 
 **Submission** (browser):
-An action that sends what was filled in or commits something on a site (a form submitted, a purchase, a message, a post, a deletion). It always asks on a card (`publish`, owner decision, 2026-11-08), where clicking and typing never ask. What the code recognizes as one is spec 037 Q2.
+An action that sends what was filled in or commits something on a site (a form submitted, a purchase, a message, a post, a deletion). It asks on a card (`publish`, owner decision, 2026-11-08), where clicking and typing never ask; the person can choose «Always allow» for that kind of action on one site, never for all sites, and never for a payment or a deletion (owner decision, 2026-12-03, a spec-granted exception like the one for trusted contacts in 043 BR-11). What the code recognizes as one: spec 037 BR-3.
 _Avoid_: click, form send
 
 **Take control** / **hand-over**:
-The person taking the browser from Alma to type a password or a code, then giving it back. While the person has it, Alma sees nothing of the page. Alma never types a password, a card number or a code (spec 037 Q3, proposed).
+The person taking the browser from Alma to type a password or a code, then giving it back. While the person has it, Alma sees nothing of the page. For a password, a card number or a code, Alma's first step is always the hand-over (spec 037 AC-3.9). Alma may try a CAPTCHA herself and hands over when it is hard.
 _Avoid_: remote control, co-browsing
+
+**Secret card**:
+The input in the chat card where the person types a secret that Alma needs in a web page: it goes from the window to `main` and is typed into the page by `main`, so Alma and the model never see it (spec 037 AC-3.10; the same field the settings card uses, 041 AC-4.1). On Telegram and the other channels the mechanism is the subject of spec 054.
+_Avoid_: password prompt, secret message
+
+**Watch Mode** (browser):
+No action tool acts while the browser window is hidden or minimized (owner decision, 2026-12-03, from the research of how OpenAI's agent behaves). Reading is not affected.
+_Avoid_: pause, supervised mode
 
 ## Language: images and interface
 
