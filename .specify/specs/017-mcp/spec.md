@@ -31,6 +31,9 @@ confirmation for stdio commands (`src/main/guard.ts` + `settings:update` in `src
   (`../007-companies/spec.md`).
 - The rest of the settings dialog and where settings are stored: `../006-settings/spec.md`.
 - OAuth for remote servers, SSE fallback, MCP resources/prompts: not part of this feature.
+  - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (2026-12-03): the browser login (OAuth) for remote servers is no longer out of scope, it is specified in 051 (built through its slice S2: needs-login, login, refresh, log out); the SSE fallback, resources and prompts stay out._
+
+*Amended by [052](../052-alma-connects-mcp-servers/spec.md) and [041](../041-alma-edits-settings/spec.md) (2026-12-03): servers can also be added, edited and removed from the desktop chat, by a model. `connect_mcp` (052, risk `publish`) adds one: it always asks on a card, then a stdio program owes the same native confirmation as AC-6.3 and a remote address owes one too (see the note under BR-15), an `npx` program only with an exact version, and an existing name is never overwritten without the old and the new entry shown. Editing or removing an existing server goes through the change tool of 041 with the same confirmations (041 AC-3.1, AC-3.5, AC-2.13). The Settings tab keeps its own behavior unchanged (052 AC-3.4, 041 BR-10). A change from a model never uses the coordinator's `settings.patch`: it goes through the `settings.apply` host request, which runs the same guard as `settings:update` (052 AC-3.3). Delivered: 052 slices 1 and 2 and 041 slices 1 to 6 are built; the manual criteria of both are not yet walked.*
 
 ## 4. Users and stories
 - **US-1** As a person using Alma, I want to connect a local MCP program, so that my agents can use its tools.
@@ -70,6 +73,7 @@ confirmation for stdio commands (`src/main/guard.ts` + `settings:update` in `src
 ### Failures and lifecycle (US-5)
 - **AC-3.1** (US-5) Given a stdio command that does not exist, when the manager syncs, then that server is `error` with a message, the sync does not throw, other servers are unaffected and the broken one exposes no tools. Test: tests/mcp.test.ts › "reports disabled and broken servers without throwing"
 - **AC-3.2** (US-5) Given a connected server whose process or connection later closes by itself, when that happens, then its state becomes `error` with `La conexión se cerró.`, its tools disappear from agents, and it is not reconnected automatically. [gap]
+  - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (Q8, AC-7.1 to AC-7.3, 2026-12-03; slice S4, not built at this date): an `http` server that drops or fails for a network or server reason is retried after 5 s, 30 s, 2 min and 10 min, then stays in `error`; a stdio server and a `needs-login` server are never retried automatically, and a call to a down server starts no retry. Until S4 ships the sentence above holds._
 - **AC-3.3** (US-5) Given a server in `error`, when the person presses "Reconectar" in the settings tab, then every server is closed and connected again from the current configuration and the new statuses are returned. [gap]
 - **AC-3.4** (US-5) Given the app starts, when the coordinator receives its first settings, then all configured servers are connected in the background without blocking the rest of start-up. [gap]
 - **AC-3.5** (US-5) Given Alma quits, when the coordinator shuts down, then every MCP connection (and stdio child process) is closed. [gap]
@@ -78,11 +82,13 @@ confirmation for stdio commands (`src/main/guard.ts` + `settings:update` in `src
 
 ### Settings UI (US-1, US-2, US-5)
 - **AC-4.1** (US-5) Given the "Conectores MCP" tab, when servers exist, then each row shows its name, a badge (`N herramientas` when connected, otherwise `disabled` / `connecting` / `error`, `desconocido` if no status yet), its command line or URL, its error text if any, and the tool names when connected. [manual] Check: connect a working and a broken server and read the rows.
+  - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (AC-9.1, 2026-12-03): a `needs login` badge, a login or log-in-again button, a waiting row and a log-out button join the row; the interface is written and not yet walked (051 T41)._
 - **AC-4.2** (US-5) Given no servers, when the tab opens, then it says "No hay conectores. Agregá uno o importá tu mcp.json." [manual] Check: open the tab with an empty list.
 - **AC-4.3** (US-1) Given the form "Nuevo servidor" with type "Comando local (stdio)", when the person fills name and command, then "Agregar" becomes enabled; spaces in the name become `-`; arguments are one per line; environment is `CLAVE=valor` per line; allowed tools are separated by commas, spaces or lines; the server is saved enabled. [manual] Check: add `npx` with two arguments and an `A=1` variable; see them in the row.
 - **AC-4.4** (US-2) Given the form with type "Remoto (HTTPS)", when the person fills name and URL, then "Agregar" becomes enabled; headers are `Nombre: valor` per line. [manual] Check: add a remote server with an Authorization header.
 - **AC-4.5** (US-1) Given no server named `chrome-devtools`, when the tab opens, then a "Chrome DevTools" card offers "Agregar Chrome", which adds a stdio server `npx -y chrome-devtools-mcp@1.11.0`, enabled; once a server with that name exists the card disappears. [manual] Check: press "Agregar Chrome" on a machine with Chrome and ask an agent to open a page.
 - **AC-4.6** (US-5) Given any state, when the sidebar shows MCP, then it says "MCP: N conectado(s)" and, if some failed, " · N con error"; it is hidden when no server is configured. [manual] Check: connect one good and one broken server.
+  - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (AC-9.2, 2026-12-03): the line also says " · N need login" for the servers in that state; texts by dictionary key in both languages._
 - **AC-4.7** (US-9) Given a tool call from an MCP tool, when it is shown in the chat or in Telegram status text, then the chat card is labelled `<servidor> · <herramienta>` and the Telegram status drops the `mcp__` prefix and turns `_` into spaces. [manual] Check: trigger an MCP tool from chat and from Telegram.
 
 ### Import of mcp.json (US-6)
@@ -111,6 +117,7 @@ confirmation for stdio commands (`src/main/guard.ts` + `settings:update` in `src
 
 ## 6. Business rules
 - **BR-1** A server entry is `stdio` (`command`, optional `args`, `env`, `cwd`) or `http` (`url`, optional `headers`), plus `enabled` and an optional `tools` allow-list; empty or missing list = all tools. (src/shared/types.ts)
+  - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (2026-12-03): the `http` entry gains an optional `clientId` and `clientSecret` for a person's own OAuth app (051 AC-6.1, slice S3, not built at this date; the secret is sealed and masked like the header values)._
 - **BR-2** The settings default is no servers (`mcpServers: {}`). (src/shared/defaults.ts)
 - **BR-3** The name agents see is `mcp__` + server name + `__` + tool name, each part with every character outside `[a-zA-Z0-9_-]` replaced by `_`, the whole cut to 64 characters. (src/coordinator/mcp.ts)
 - **BR-4** The description given to the model is `[MCP <server>] <description>` cut to 1024 characters. (src/coordinator/mcp.ts)
@@ -118,19 +125,24 @@ confirmation for stdio commands (`src/main/guard.ts` + `settings:update` in `src
 - **BR-6** The client identifies itself as `alma` version `0.1.0`. (src/coordinator/mcp.ts)
 - **BR-7** A stdio server's environment is the SDK default environment plus the configured `env`; Alma's provider keys are not passed. (src/coordinator/mcp.ts; `docs/security/CONTROLS.md`)
 - **BR-8** Only `connected` servers contribute tools; `disabled`, `connecting` and `error` servers contribute none. (src/coordinator/mcp.ts)
+  - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (AC-9.1, built in its slice S2, 2026-12-03): a fifth state, `needs-login`, for an `http` server that answers 401 and has no login yet (or whose login expired); it contributes no tools, like the other states that are not `connected`. `McpServerStatus` carries it and a login view._
 - **BR-9** Servers are reconciled by comparing the whole serialized entry: new or changed entries (re)connect, removed ones close, unchanged ones are kept. "Reconectar" forces all. (src/coordinator/mcp.ts)
 - **BR-10** There is no automatic reconnection after a connection drops or an attempt fails. (src/coordinator/mcp.ts)
+  - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (Q8, 2026-12-03; slice S4, not built at this date): see the note under AC-3.2. Until S4 ships this rule holds._
 - **BR-11** MCP tools have no declared risk of their own; the agent loop treats them as `exec`. (src/coordinator/agent.ts)
 - **BR-12** An agent gets MCP tools only if its profile has `allowMcp`. Company agents are created with it off. (src/coordinator/agent.ts, src/shared/company.ts)
 - **BR-13** An MCP result is shown to the model as text, truncated in the middle if too long; an `isError` result is marked as an error for the model and the card. (src/coordinator/agent.ts, src/coordinator/mcp.ts)
 - **BR-14** Import accepts `{ "mcpServers": {…} }` or the bare map; imported servers are always `enabled`; the optional `type` field is ignored. (src/shared/mcp-import.ts)
 - **BR-15** A settings update is confirmed natively when it adds a stdio server that would launch, or changes the command, arguments, folder or environment of one, or enables one. Remote servers are never confirmed. (src/main/guard.ts)
+  - _Amended by [052](../052-alma-connects-mcp-servers/spec.md) (AC-3.2, BR-1) and [041](../041-alma-edits-settings/spec.md) (AC-3.2) on the owner's answer of 2026-12-02 (041 Q5): "Remote servers are never confirmed" holds for the Settings tab only. A remote server that a model adds with `connect_mcp` or adds or changes through the change tool of 041 (a new or changed URL, changed header names, a re-enabled one; a change of header values alone owes nothing) owes a native dialog naming the URL and the header names, which the page cannot click; "Cancelar" saves nothing and audits `settings.update` with outcome `denied`. Main decides again from the settings of that moment._
 - **BR-16** The Chrome DevTools shortcut is pinned to `chrome-devtools-mcp@1.11.0`. (src/renderer/src/components/SettingsDialog.tsx)
+  - _Amended by [052](../052-alma-connects-mcp-servers/spec.md) (AC-5.1 to AC-5.3, BR-6) and [041](../041-alma-edits-settings/spec.md) (AC-3.5) (2026-12-03): the pin rule extends to servers a model proposes. `connect_mcp` accepts a stdio server only through `npx` with an exact version (`package@x.y.z`) and with no option before the package but `-y` or `--yes`; the change tool of 041 refuses an added or changed `npx` command whose package is not pinned. The Settings tab and the shortcut are unchanged._
 
 ## 7. Constraints and risks
 - **Layers touched:** `shared` (`types.ts`, `mcp-import.ts`, `defaults.ts`), `coordinator` (`mcp.ts`, `agent.ts`, `index.ts`), `main` (`guard.ts`, `index.ts` for `settings:update`), `renderer` (`SettingsDialog.tsx` McpTab, `Sidebar.tsx`, `lib/format.ts`, `lib/state.ts`).
 - **Messages:** requests `mcp.status` and `mcp.reconnect`; event `mcp.status` (list of `McpServerStatus`: `name`, `state` ∈ disabled / connecting / connected / error, `error?`, `tools`). The renderer asks for status at start and then follows events.
 - **Persistence:** `mcpServers` lives in `settings.json` in the user data folder, written by the main process. `env` values and `headers` (which may carry tokens) are stored there in plain text and sent to the renderer with the public settings; only provider API keys are encrypted.
+  - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (AC-1.1 to AC-1.4, delivered as F6, 2026-12-03): the sentence above no longer holds. `env` and header values are sealed on disk (`enc:`) and every value sent to the renderer is replaced by a fixed mask; names stay readable. Login credentials, when 051 stores them, live in their own sealed credential store, never in `settings.json`._
 - **Security:** a stdio server is arbitrary code with the user's permissions (R-12 in `docs/security/RISKS.md`). Controls: native confirmation (BR-15), allow-list, minimal environment, per-agent switch, approval policy. Remote servers see whatever the agent sends in tool arguments. Tool output from a server is untrusted text given to the model.
 - **Platform:** `StdioClientTransport` spawns the command directly (no shell); `npx` shortcuts need Node on the PATH. Server stderr is piped and not shown. Large servers should use the allow-list (the type comment cites ~200 tools).
 - **Tests:** `tests/mcp.test.ts` uses the stdio fixture `tests/fixtures/echo-mcp-server.mjs` (tools `echo` and `fail`); no test uses an http server.

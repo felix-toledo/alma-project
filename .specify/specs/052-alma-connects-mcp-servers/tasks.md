@@ -37,4 +37,4 @@ Dictionary keys (es and en together) are added by the task that first uses them.
 
 ## Close-out
 
-- [ ] **T21** Update `docs/security/RISKS.md` (R-12), `CONTROLS.md`, `docs/modules/mcp.md`, `docs/references/tools.md`, `docs/references/ipc-messages.md` as plan §7 says; amend 017, 004 BR-4, 022 per spec §7.1; list the new spec in `.specify/specs/README.md` (docs done: RISKS R-12, CONTROLS, mcp.md, tools.md, ipc-messages.md; NOT done: amending specs 017, 004 BR-4, 022 and the specs README, which are the planner's ground)
+- [x] **T21** Update `docs/security/RISKS.md` (R-12), `CONTROLS.md`, `docs/modules/mcp.md`, `docs/references/tools.md`, `docs/references/ipc-messages.md` as plan §7 says; amend 017, 004 BR-4, 022 per spec §7.1; list the new spec in `.specify/specs/README.md` (docs done by the implementer: RISKS R-12, CONTROLS, mcp.md, tools.md, ipc-messages.md; *planner, 2026-12-03: amended 017 (§3, BR-15, BR-16), 004 (BR-4, AC-5.3) and 022 (AC-3.11, BR-6) as dated notes; the 052 row was already in `.specify/specs/README.md` and is now updated to the built state; nothing decided: every text restates a rule already in this spec*)

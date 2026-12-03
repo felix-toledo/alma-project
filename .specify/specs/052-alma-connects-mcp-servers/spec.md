@@ -117,6 +117,8 @@ Proposed dictionary keys (es / en), for the plan: `mcpConnect.cardTitle` ¿Conec
 | 051 | The login hand-off (AC-7.1) is the "card allowed" start of 051 AC-3.12 |
 | 022 | New audit action `mcp.connect` |
 
+Written on 2026-12-03 (task T21), as dated notes: 017 (§3 and BR-15, BR-16), 004 (BR-4, AC-5.3), 022 (AC-3.11, BR-6) and this spec's row in `.specify/specs/README.md`; 041 already points here and 051 already names this spec (its note at the top, its AC-3.12), so neither needed a change.
+
 ## 8. Open Questions
 None pending. Decisions this spec carries, from the owner's answers of 2026-12-02 to 041:
 - [x] 041 Q10 Dedicated tool `connect_mcp`, risk `publish`. Decided (owner, 2026-12-02, recommended option). AC-2.1, BR-4.

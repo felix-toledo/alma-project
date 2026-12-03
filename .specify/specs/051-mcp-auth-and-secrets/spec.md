@@ -178,6 +178,8 @@ Dictionary keys (es / en), for the plan: `mcp.state.needsLogin` Necesita iniciar
 | 022 audit and controls | New audit kinds (Q7); MCP credentials covered by the secrets control |
 | 041 AC-1.1, §7 | Same mask; the login triggered from the chat path (its slice 1) |
 
+Written on 2026-12-03 (task T53), as dated notes: 017 (§3, BR-1, BR-8, BR-10, AC-3.2, AC-4.1, AC-4.6, §7 Persistence), 006 (BR-6), 022 (AC-3.11) and 041 (§7 Related). The notes for the parts not built yet (slice S3, the client id and secret; slice S4, the reconnection) say so and the old text holds until they ship. The row of this spec in `.specify/specs/README.md` is updated to the state of the tasks file at that date.
+
 ## 8. Open Questions
 All decided by the owner on 2026-12-02: "all recommended". Each answer is written into §5 and §6 (the criterion or rule is named).
 

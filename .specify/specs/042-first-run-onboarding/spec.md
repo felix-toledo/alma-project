@@ -140,6 +140,8 @@ Proposed dictionary keys (es / en). Core: `onboarding.welcome.title` Hola, soy A
 | 049 multiple mail accounts | §7 "Depends on" already names this spec; add the onboarding as a caller of its channels |
 | `docs/security/PRIVACY.md`, `docs/references/settings.md`, `docs/context.md` | Name and purpose stored; the section; the term **Onboarding** |
 
+Specs written on 2026-12-03 (task T36), as dated notes: 006 (AC-1.1, AC-9.6), 023 (AC-8.3), 002 (AC-3.18), 009 (AC-6.4), 005 (BR-12) and 049 (§7 Depends on). The `docs/` files were done by T35.
+
 ## 8. Open Questions
 Each item records the owner's answer of 2026-12-02 ("all recommended, OK for Q1 to Q9") and where it landed. None is open.
 
