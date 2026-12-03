@@ -246,3 +246,19 @@ describe('architecture: presence signals (spec 034)', () => {
     expect(offenders.map(([file]) => file)).toEqual([])
   })
 })
+
+describe('architecture: the generic login pieces (spec 051 AC-9.6)', () => {
+  it('flags a login piece that learns about MCP or electron, and allows its own neighbours', () => {
+    const files = {
+      'src/main/oauth/loopback.ts': "import { Client } from '@modelcontextprotocol/sdk/client/index.js'\nimport { app } from 'electron'\nimport { validateCallback } from '../../shared/oauth'",
+      'src/main/oauth/credentials.ts': "import { x } from '../../coordinator/mcp'\nimport { readFileSync } from 'node:fs'",
+      'src/shared/oauth.ts': "import type { McpServerStatus } from './mcp-secrets'\nimport { isPrivateHost } from './private-host'"
+    }
+    expect(violations(files).map((v) => v.split(': ')[0])).toEqual([
+      'src/main/oauth/loopback.ts imports @modelcontextprotocol/sdk/client/index.js',
+      'src/main/oauth/loopback.ts imports electron',
+      'src/main/oauth/credentials.ts imports ../../coordinator/mcp',
+      'src/shared/oauth.ts imports ./mcp-secrets'
+    ])
+  })
+})

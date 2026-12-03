@@ -51,6 +51,11 @@ export const RULES: Rule[] = [
     from: /^src\/relay\//,
     forbid: /^(src\/(?!relay\/|shared\/remote\/(relay-frame|relay-limits|crypto)(\.|$))|node:|electron$)/
   },
+  {
+    name: 'the generic login pieces (loopback listener, credential store, URL and callback rules) know nothing of MCP and get electron only as injected functions',
+    from: /^src\/(main\/oauth\/|shared\/oauth\.ts$)/,
+    forbid: /^(@modelcontextprotocol\/|electron$|src\/shared\/mcp)/
+  },
   { name: 'nobody imports the relay server', from: /^src\/(?!relay\/)/, forbid: /^src\/relay\// }
 ]
 
