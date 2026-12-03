@@ -6,6 +6,9 @@ import { type FollowupRecord, FollowupRecordSchema } from '../../shared/followup
 import { decideAfterJudgment, decideCreate, type EndReason, isCheckDue, isExpired, judgmentBudget } from '../../shared/followup/rules'
 import { type CreateResult, type FollowupCreateInput, type FollowupHost, type FollowupView, viewOf } from '../../shared/followup/tool'
 import { dayKey } from '../../shared/initiative/candidate'
+import { followupAccount } from '../../shared/mail/background'
+import { accountForRead } from '../../shared/mail/choose'
+import type { MailView } from '../../shared/mail/view'
 import type { Settings } from '../../shared/types'
 import { estimateJudgment, type Judge, type JudgeInput, judgeChange } from './judge'
 import type { FollowupReaders } from './readers'
@@ -26,6 +29,8 @@ export interface FollowupServiceDeps {
   settings(): Settings
   now(): Date
   readers: FollowupReaders
+  /** The person's mail accounts: a mail follow-up reads the one that sent the mail (spec 049). */
+  mail(): MailView
   /** The economy model for judgments; null when none has a key. */
   judge(): Judge | null
   /** Tells the person through the initiative engine's policy (spec 035 AC-8.15). */
@@ -44,7 +49,7 @@ export interface FollowupServiceDeps {
   lastUserText?(threadId: string): string | undefined
 }
 
-type Read = { kind: 'failed' } | { kind: 'nothing' } | { kind: 'change'; input: JudgeInput; after: FollowupRecord['target'] }
+type Read = { kind: 'cannot' } | { kind: 'failed' } | { kind: 'nothing' } | { kind: 'change'; input: JudgeInput; after: FollowupRecord['target'] }
 
 export class FollowupService implements FollowupHost {
   private running = false
@@ -118,6 +123,8 @@ export class FollowupService implements FollowupHost {
       const found = await Promise.race([reading, new Promise<never>((_, reject) => timeout.addEventListener('abort', () => reject(timeout.reason), { once: true }))])
       // Cancelled while reading: nothing is kept and nobody is told (AC-8.9).
       if (!this.find(record.id)) return
+      // The account that sent the mail is gone or incomplete: it ends, with no other account tried (spec 049 AC-5.5).
+      if (found.kind === 'cannot') return await this.end(record, 'cannot')
       if (found.kind === 'failed') {
         // Counts no check, but the cadence goes on: a mailbox or a search that is down is not asked every tick.
         this.change(record.id, (r) => ({ ...r, lastCheckAt: at }))
@@ -144,10 +151,12 @@ export class FollowupService implements FollowupHost {
   private async read(record: FollowupRecord, signal: AbortSignal): Promise<Read> {
     const { target } = record
     if ('to' in target) {
-      const replies = repliesFrom(await this.deps.readers.mailRepliesSince(target.to, target.sentAt), target)
+      const account = followupAccount(this.deps.mail(), target.accountId)
+      if (!account.ok) return { kind: 'cannot' }
+      const replies = repliesFrom(await this.deps.readers.mailRepliesSince(account.value, target.to, target.sentAt), target)
       if (!replies.length) return { kind: 'nothing' }
       const newest = replies.reduce((a, b) => (b.date > a.date ? b : a))
-      const body = await this.deps.readers.mailBody(newest.uid)
+      const body = await this.deps.readers.mailBody(account.value, newest.uid)
       // A reply judged not-yet must not be judged again: only a newer one is a change.
       return { kind: 'change', input: { kind: record.kind, request: record.request, doneWhen: record.doneWhen, content: body }, after: { ...target, sentAt: newest.date } }
     }
@@ -248,6 +257,9 @@ export class FollowupService implements FollowupHost {
     const to = input.to?.trim()
     const query = input.query?.trim()
     if (mail ? !to : !query) return { created: false, reason: 'bad-target' }
+    // The account that sent it is recorded by id, so a rename or a new default does not change which mailbox is read (spec 049 BR-1).
+    const sender = mail ? (input.account?.trim() ? accountForRead(this.deps.mail(), input.account) : followupAccount(this.deps.mail(), undefined)) : undefined
+    if (sender && !sender.ok) return { created: false, reason: 'bad-target' }
     const now = this.deps.now().getTime()
     const decision = decideCreate({
       kind: input.kind,
@@ -264,7 +276,7 @@ export class FollowupService implements FollowupHost {
       kind: input.kind,
       request: input.request,
       doneWhen: input.done_when,
-      target: mail ? { to, sentAt: now } : { query, seenUrls: [] },
+      target: mail ? { to, sentAt: now, accountId: sender?.ok ? sender.value.id : undefined } : { query, seenUrls: [] },
       everyMinutes: decision.everyMinutes,
       createdAt: now,
       endsAt: now + decision.lifeHours * 3_600_000,

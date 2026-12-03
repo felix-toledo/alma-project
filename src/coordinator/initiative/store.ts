@@ -49,7 +49,14 @@ const StateSchema = z.object({
   heartbeat: z.object({ lastPassAt: z.number().optional(), silentPasses: z.number() }).default({ silentPasses: 0 }),
   /** Telegram messages of unattended approvals still waiting: ids only, so a restart can edit them to expired (AC-5.4). */
   /** The mail source's bookkeeping (AC-2.7): when it last tried and when it last listed. Times only; headers are held in memory. */
-  mail: z.object({ lastCheckAt: z.number().optional(), lastOkAt: z.number().optional() }).default({}),
+  // Spec 049: each account keeps its own marker by id (times and a reason only); `lastOkAt` is the old single marker, moved to the default account on the next check.
+  mail: z
+    .object({
+      lastCheckAt: z.number().optional(),
+      lastOkAt: z.number().optional(),
+      accounts: z.record(z.string(), z.object({ lastOkAt: z.number().optional(), blockedBy: z.enum(['login', 'offline']).optional() })).default({})
+    })
+    .default({ accounts: {} }),
   approvals: z.array(z.strictObject({ approvalId: z.string(), chatId: z.number(), messageId: z.number() })).default([])
 })
 export type InitiativeState = z.infer<typeof StateSchema>

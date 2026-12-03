@@ -98,6 +98,8 @@ export interface MailHeader {
   from: string
   subject: string
   date: number
+  /** The label of the account it arrived in (spec 049). */
+  account?: string
 }
 
 export interface Snapshot {
@@ -153,7 +155,7 @@ export function renderSnapshot(snapshot: Snapshot): string {
     ...part('Scheduled routines and reminders, which deliver themselves', renderScheduled(snapshot.scheduled ?? []), true),
     ...part(
       'New mail headers',
-      (snapshot.mailHeaders ?? []).map((mail) => `${when(mail.date)} from ${mail.from}: ${mail.subject}`),
+      (snapshot.mailHeaders ?? []).map((mail) => `${when(mail.date)} from ${mail.from}${mail.account ? ` (account ${mail.account})` : ''}: ${mail.subject}`),
       true
     ),
     // The person's own memory file is not wrapped (Q8); it takes what is left of the room.

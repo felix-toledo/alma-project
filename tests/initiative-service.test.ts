@@ -7,6 +7,7 @@ import { InitiativeStore } from '../src/coordinator/initiative/store'
 import { InitiativeService, type InitiativeChannelStrategy, type InitiativeServiceDeps } from '../src/coordinator/initiative/service'
 import type { AuditEvent } from '../src/shared/audit'
 import { defaultSettings } from '../src/shared/defaults'
+import { personalView } from '../src/shared/mail/view'
 import { desktopChannel, type DesktopDeps, phoneChannel, telegramChannel } from '../src/coordinator/initiative/channels'
 import { greetingThreadTitle } from '../src/coordinator/generated'
 import { InitiativeSources, MailSource } from '../src/coordinator/initiative/sources'
@@ -826,9 +827,9 @@ describe('initiative mail source (spec 035 T61)', () => {
       settings: () => ({ ...defaultSettings(), initiatives }),
       now: () => clock.now,
       focus: () => 'unknown',
-      configured: () => over.configured ?? true,
+      view: () => personalView({ mailAccounts: over.configured === false ? [] : [{ id: 'a', label: 'Work', address: 'w@example.com', imapHost: 'i', imapPort: 993, smtpHost: 's', smtpPort: 465 }], mailDefaultId: 'a', mailSecrets: { a: 'pw' } }),
       online: async () => over.online ?? true,
-      list: async (since) => {
+      list: async (_account, since) => {
         listed.push(since)
         if (over.fail) throw over.fail
         return headers

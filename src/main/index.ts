@@ -32,17 +32,23 @@ import type {
 } from '../shared/types'
 import { audit, initAudit } from '../shared/audit'
 import { unmaskMcp } from '../shared/mcp-secrets'
+import { translate } from '../shared/i18n/messages'
+import { OAUTH_LOGIN_TIMEOUT_MS } from '../shared/oauth'
 import { acknowledgeNotice, threadReaders } from '../shared/attach/readers'
 import { IDLE_POLL_MS } from '../shared/presence'
 import { planRemoteChange, stripRemotePatch } from '../shared/remote/confirmations'
 import { Grants, inspectGranted, openableAttachment, pickPaths, readGranted, touchesAttachmentStore } from './attach'
 import { newCommands } from './guard'
 import { connectInstagram, disconnectInstagram, instagramStatus, publishToInstagram } from './instagram'
+import { mailChannels } from './mail-channels'
+import { createCredentialStore } from './oauth/credentials'
+import { createOAuthHostHandler, isOAuthRequest } from './oauth/host'
+import { createLoopback } from './oauth/loopback'
 import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, REMOTE_OPEN_URLS, remoteDialog, securityDialog, trayMenu, trayState } from './messages'
 import { movedExclusions } from './remote-exclusions'
 import { type TrackerInput, type TrackerState, trackPresence } from './presence'
 import { renderSvgToPng } from './render'
-import { decrypt, encrypt, SECRET_PROVIDERS, SettingsStore } from './settings'
+import { decrypt, encrypt, SECRET_PROVIDERS, secretsProtected, SettingsStore } from './settings'
 
 // Separate profile (settings + conversations) for testing or portable use.
 if (process.env.ALMA_USER_DATA) app.setPath('userData', process.env.ALMA_USER_DATA)
@@ -223,7 +229,28 @@ function notify(title: string, body: string, threadId?: string, always = false):
   notification.show()
 }
 
+/** The login listener and the sealed credential store (spec 051, ADR 0024), built on first use. */
+let oauthHost: ReturnType<typeof createOAuthHostHandler> | undefined
+function oauthHandler(): ReturnType<typeof createOAuthHostHandler> {
+  oauthHost ??= createOAuthHostHandler({
+    loopback: createLoopback({
+      openExternal: (url) => shell.openExternal(url),
+      timeoutMs: OAUTH_LOGIN_TIMEOUT_MS,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (handle) => clearTimeout(handle as NodeJS.Timeout),
+      pageText: (kind) => translate(settings.get().language, kind === 'done' ? 'mcp.loginDone' : kind === 'denied' ? 'mcp.loginPageDenied' : 'mcp.loginPageError')
+    }),
+    store: createCredentialStore({
+      file: join(app.getPath('userData'), 'oauth-credentials.json'),
+      seal: (text) => (secretsProtected() ? encrypt(text) : undefined),
+      open: (cipher) => decrypt(cipher) || undefined
+    })
+  })
+  return oauthHost
+}
+
 async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; message: string }> {
+  if (isOAuthRequest(request)) return oauthHandler()(request)
   switch (request.action) {
     case 'instagram.publish':
       return publishToInstagram(request, settings.get().language).then((result) => {
@@ -547,6 +574,13 @@ function registerIpc(): void {
     audit({ action: secret ? 'secret.set' : 'secret.clear', actor: 'user', target: `company:${companyId}`, outcome: 'ok' })
     return settings.getPublic()
   })
+
+  // Spec 049: the mail accounts. A password travels only through mail:setPassword, never through settings:update.
+  const mail = mailChannels({ settings, audit, push: pushSettings })
+  handle('mail:saveAccount', (_event, id: unknown, input: unknown) => mail.saveAccount(id, input))
+  handle('mail:removeAccount', (_event, id: unknown) => mail.removeAccount(id))
+  handle('mail:setDefault', (_event, id: unknown) => mail.setDefault(id))
+  handle('mail:setPassword', (_event, id: unknown, password: unknown) => mail.setPassword(id, password))
 
   handle('instagram:status', () => instagramStatus())
   handle('instagram:connect', () => {

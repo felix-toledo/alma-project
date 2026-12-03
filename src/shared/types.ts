@@ -1,5 +1,6 @@
 // Types shared by the main process, the coordinator utility process and the renderer.
 import type { Language } from './i18n/language'
+import type { MailAccount, PublicMailAccount } from './mail/accounts'
 export type { Language }
 import type { MessageKey } from './i18n/messages'
 import type { CompanyProposalView } from './companyAuthoring'
@@ -91,6 +92,9 @@ export type McpServerConfig = (
       type: 'http'
       url: string
       headers?: Record<string, string>
+      /** The person's own OAuth app, for services that refuse dynamic registration (spec 051 AC-6.1). The secret is sealed on disk. */
+      clientId?: string
+      clientSecret?: string
       enabled: boolean
     }
 ) & {
@@ -112,8 +116,6 @@ export interface ProviderSecrets {
   telegram: { apiKey: string }
   /** Text-to-speech voices for the voice assistant. */
   elevenlabs: { apiKey: string }
-  /** The mailbox's app password (IMAP/SMTP), stored encrypted like the API keys. */
-  email: { apiKey: string }
   /** Web search keys (spec 044), tried in this order before the keyless engines. Sealed like the others; the renderer only learns that one exists. */
   tavily: { apiKey: string }
   exa: { apiKey: string }
@@ -181,7 +183,7 @@ export interface TelegramSettings {
   threadId: string | null
 }
 
-/** The user's mailbox over IMAP (read) and SMTP (send); the password lives in providers.email. */
+/** A company's mailbox over IMAP (read) and SMTP (send); its password lives in companySecrets. The person's own accounts are in shared/mail. */
 export interface EmailSettings {
   address: string
   imapHost: string
@@ -342,12 +344,19 @@ export interface Settings {
   activeVault: string
   telegram: TelegramSettings
   voice: VoiceSettings
-  email: EmailSettings
   whatsapp: WhatsAppSettings
   remote: RemoteSettings
   companies: Company[]
   /** Company mailbox passwords by company id, encrypted at rest like the API keys; never sent to the window. */
   companySecrets: Record<string, string>
+  /** The person's mail accounts, oldest first (spec 049); a company's own mailbox is not one of them. */
+  mailAccounts: MailAccount[]
+  /** Id of the default account; empty only when there is none. */
+  mailDefaultId: string
+  /** Account passwords by account id, opened in memory and sealed on disk; never sent to the window. */
+  mailSecrets: Record<string, string>
+  /** One-time migration marker: the old single mailbox moved into the list (spec 049 BR-8). */
+  mailMigrated?: boolean
   /** One-time migration marker: saved agents got the Office tools. */
   officeToolsAdded?: boolean
   /** The default Multimedia agent was added once to a settings file saved before it existed. */
@@ -481,7 +490,9 @@ export interface CompanySnapshot {
 }
 
 /** Settings as the renderer sees them: API keys are never sent back, only whether one is stored. */
-export interface PublicSettings extends Omit<Settings, 'providers' | 'companySecrets'> {
+export interface PublicSettings extends Omit<Settings, 'providers' | 'companySecrets' | 'mailAccounts' | 'mailSecrets'> {
+  /** The mail accounts with whether each has a password, never the password (spec 049 AC-7.2). */
+  mailAccounts: PublicMailAccount[]
   /** Which companies have a mailbox password stored. */
   companyPasswords: Record<string, boolean>
   providers: {
@@ -493,7 +504,6 @@ export interface PublicSettings extends Omit<Settings, 'providers' | 'companySec
     openai: { hasKey: boolean; fromEnv: boolean }
     telegram: { hasKey: boolean; fromEnv: boolean }
     elevenlabs: { hasKey: boolean; fromEnv: boolean }
-    email: { hasKey: boolean; fromEnv: boolean }
     tavily: { hasKey: boolean; fromEnv: boolean }
     exa: { hasKey: boolean; fromEnv: boolean }
     brave: { hasKey: boolean; fromEnv: boolean }
@@ -624,11 +634,30 @@ export interface ModelChoice {
 
 export type ThreadSummary = Pick<Thread, 'id' | 'title' | 'agentId' | 'model' | 'workspace' | 'updatedAt' | 'channel'>
 
+export type McpLoginReason = 'cancelled' | 'denied' | 'timed-out' | 'expired' | 'registration-rejected' | 'browser-failed' | 'port-busy'
+
+export interface McpLoginView {
+  /** A login is waiting for the browser (spec 051 AC-3.2). */
+  waiting: boolean
+  /** Why the last attempt ended; drives the plain message. */
+  reason?: McpLoginReason
+  /** "Log in again" instead of "Log in" (AC-5.2). */
+  hadLogin: boolean
+  /** Credentials are stored: shows "Log out". */
+  loggedIn: boolean
+  /** The service refused registration: opens the advanced fold (AC-6.2). */
+  needsOwnApp: boolean
+  /** The fixed own-app address, set when a client id exists or `needsOwnApp` (AC-6.3). */
+  redirectUrl?: string
+}
+
 export interface McpServerStatus {
   name: string
-  state: 'disabled' | 'connecting' | 'connected' | 'error'
+  state: 'disabled' | 'connecting' | 'connected' | 'error' | 'needs-login'
   error?: string
   tools: { name: string; description?: string }[]
+  /** Only for http servers. */
+  login?: McpLoginView
 }
 
 // ---------------------------------------------------------------------------
@@ -736,6 +765,10 @@ export type CoordinatorRequest =
   /** Deletes every conversation, the received files and the voice print. Not the vault, nor keys or channels. */
   | { method: 'privacy.erase' }
   | { method: 'mcp.reconnect' }
+  /** Starts a login in the system browser; the only way one starts (spec 051 BR-3). */
+  | { method: 'mcp.login'; name: string }
+  | { method: 'mcp.logout'; name: string }
+  | { method: 'mcp.cancelLogin'; name: string }
   | { method: 'models.list'; provider: ProviderId }
   | { method: 'runs.active' }
   | { method: 'images.models'; provider?: ImageProviderId }
@@ -762,7 +795,7 @@ export type CoordinatorRequest =
   /** Unlinks this device from WhatsApp (a new QR appears). */
   | { method: 'whatsapp.logout' }
   /** Logs in to IMAP and SMTP with the saved settings, without reading or sending anything. */
-  | { method: 'email.test' }
+  | { method: 'email.test'; accountId: string }
   | { method: 'company.snapshot'; companyId: string }
   | { method: 'company.task.create'; companyId: string; title: string; description: string; assignee: string }
   | { method: 'company.task.comment'; companyId: string; taskId: string; text: string }
@@ -947,6 +980,21 @@ export type HostRequest =
   | { action: 'net.online' }
   /** Opens a stored attachment with the system app (spec 030 BR-25); main re-checks the store root and the type. */
   | { action: 'attachment.open'; path: string }
+  /** OAuth login (spec 051, ADR 0024). The reply `message` is JSON: see `OAuthHostReply`. */
+  | { action: 'oauth.listen'; loginId: string; port: 'any' | number }
+  | { action: 'oauth.authorize'; loginId: string; url: string; state: string; serverUrl: string }
+  | { action: 'oauth.cancel'; loginId: string }
+  /** Sealed credential slots; the reply `message` of `credential.get` is the opened JSON text, `ok: false` when there is none. */
+  | { action: 'credential.get'; slot: string }
+  | { action: 'credential.set'; slot: string; value: string }
+  | { action: 'credential.delete'; slot: string }
+  | { action: 'credential.deleteWhere'; prefix: string }
+
+/** The JSON inside the host reply `message` of `oauth.listen` and `oauth.authorize`. */
+export type OAuthHostReply =
+  | { ok: true; redirectUrl: string }
+  | { ok: true; code: string }
+  | { ok: false; reason: 'port-busy' | 'denied' | 'timed-out' | 'cancelled' | 'browser-failed' | 'bad-url' }
 
 export type CoordinatorToParent =
   /** The user picked "Siempre permitir": main persists it in settings and pushes them back. */
@@ -955,7 +1003,7 @@ export type CoordinatorToParent =
   /** Shown as a system notification when the window isn't focused (always, with `always`); clicking opens the thread. */
   | { type: 'notify'; title: string; body: string; threadId?: string; always?: boolean }
   /** The coordinator changed settings (routines from an agent, the bound Telegram chat): main persists and pushes them back. */
-  | { type: 'settings.patch'; patch: Partial<Omit<Settings, 'providers'>> }
+  | { type: 'settings.patch'; patch: Partial<Omit<Settings, 'providers' | 'mailAccounts' | 'mailDefaultId' | 'mailSecrets' | 'mailMigrated'>> }
   /** The coordinator owns the device list: main caches the names for the turn-on dialog (spec 026 AC-1.11). */
   | { type: 'remote.devices'; names: string[] }
   /** The next opening of the window lands in this conversation, the morning greeting's (spec 033 BR-29). */

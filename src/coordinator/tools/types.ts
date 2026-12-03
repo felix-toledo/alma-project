@@ -9,6 +9,7 @@ import type { KnowledgeBase } from '../knowledge/base'
 import type { HomeService } from '../home'
 import type { FollowupHost } from '../../shared/followup/tool'
 import type { SearchHost } from './search/types'
+import type { MailGateway } from './email'
 
 /**
  * read: never needs approval. write/exec: go through the approval policy.
@@ -77,6 +78,8 @@ export interface ToolContext {
   search?: SearchHost
   /** Spec 035: the follow-ups, present only in an attended run (plan §12 O-7). */
   followups?: FollowupHost
+  /** The mail network seam (spec 049); absent means the real one. Tests pass a fake. */
+  mail?: MailGateway
   /** The user's linked WhatsApp, when it's turned on. */
   whatsapp?: {
     resolve(to: string): Promise<{ jid: string; label: string }>

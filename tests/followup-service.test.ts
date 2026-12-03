@@ -13,6 +13,8 @@ import { FollowupStore } from '../src/coordinator/followup/store'
 import type { TurnRequest } from '../src/coordinator/providers/types'
 import type { AuditEvent } from '../src/shared/audit'
 import { defaultSettings } from '../src/shared/defaults'
+import type { MailAccount } from '../src/shared/mail/accounts'
+import { type MailView, personalView } from '../src/shared/mail/view'
 import type { FollowupView } from '../src/shared/followup/tool'
 import { ECONOMY_MODELS } from '../src/shared/dream/model'
 import { type FollowupRecord, FollowupRecordSchema } from '../src/shared/followup/model'
@@ -28,6 +30,9 @@ const temp = (): string => {
   return dir
 }
 const DAY = 86_400_000
+const mailAccount = (id: string, label: string): MailAccount => ({ id, label, address: id + '@example.com', imapHost: 'i', imapPort: 993, smtpHost: 's', smtpPort: 465 })
+const mailView = (secrets: Record<string, string>, labels: Record<string, string> = {}): MailView => personalView({ mailAccounts: [mailAccount('a', labels.a ?? 'Work'), mailAccount('b', labels.b ?? 'Home')], mailDefaultId: 'a', mailSecrets: secrets })
+const DEFAULT_MAIL = mailView({ a: 'pw', b: 'pw' })
 const NOW = 1_800_000_000_000
 
 export const mailRecord = (over: Partial<FollowupRecord> = {}): FollowupRecord =>
@@ -101,14 +106,14 @@ describe('follow-up store (spec 035 T36)', () => {
 const MIN = 60_000
 const ROW = ECONOMY_MODELS[0]
 
-function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: string; usage?: { inputTokens: number; outputTokens: number }; noJudge?: boolean; capUsd?: number; checkTimeoutMs?: number; lastUser?: string } = {}) {
+function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: string; usage?: { inputTokens: number; outputTokens: number }; noJudge?: boolean; capUsd?: number; checkTimeoutMs?: number; lastUser?: string; mail?: MailView } = {}) {
   let now = NOW
   const store = new FollowupStore(join(temp(), 'followups.json'), () => {}, () => now)
   const told: { id: string; outcome: FollowupOutcome }[] = []
   const audits: AuditEvent[] = []
   const logs: string[] = []
   const broadcasts: FollowupView[][] = []
-  const calls = { mail: 0, body: 0, search: 0, turns: [] as TurnRequest[], active: 0, maxActive: 0 }
+  const calls = { accounts: [] as string[], mail: 0, body: 0, search: 0, turns: [] as TurnRequest[], active: 0, maxActive: 0 }
   const feed = {
     headers: [] as { uid: number; date: number; from: string }[],
     body: 'MARKER-BODY Yes, I can watch it.',
@@ -129,8 +134,9 @@ function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: s
     }
   }
   const readers: FollowupReaders = {
-    mailRepliesSince: () =>
+    mailRepliesSince: (account) =>
       track(() => {
+        calls.accounts.push(account.id)
         if (feed.mailError) throw feed.mailError
         calls.mail++
         return feed.headers
@@ -155,6 +161,7 @@ function setup(options: { record?: FollowupRecord; enabled?: boolean; answer?: s
     settings: () => settings,
     now: () => new Date(now),
     readers,
+    mail: () => options.mail ?? DEFAULT_MAIL,
     judge: () => (options.noJudge ? null : { provider, row: ROW }),
     tell: async (record, outcome) => void told.push({ id: record.id, outcome }),
     audit: (event) => audits.push(event),
@@ -591,5 +598,59 @@ describe('the engine hands out the allowance of the day (spec 035 T43)', () => {
     expect(w.service.allowance().used).toBe(2)
     w.state.now = new Date(2026, 10, 11, 2, 0, 0)
     expect(w.service.allowance().used).toBe(0)
+  })
+})
+
+describe('follow-ups over several mail accounts (spec 049)', () => {
+  const due = async (t: ReturnType<typeof setup>) => {
+    t.advance(6 * MIN)
+    await t.service.check()
+  }
+
+  it('AC-5.4 a follow-up reads only the account that sent the mail', async () => {
+    const t = setup({ record: mailRecord({ target: { to: 'juan@example.com', sentAt: NOW - 60_000, accountId: 'b' } }) })
+    await due(t)
+    expect(t.calls.accounts).toEqual(['b'])
+  })
+
+  it('AC-5.5 a follow-up whose account is gone ends as cannot, told once, no fallback', async () => {
+    const t = setup({ record: mailRecord({ target: { to: 'juan@example.com', sentAt: NOW - 60_000, accountId: 'gone' } }) })
+    await due(t)
+    expect(t.calls.accounts).toEqual([])
+    expect(t.told).toEqual([{ id: 'f1', outcome: { kind: 'ended', reason: 'cannot' } }])
+    expect(t.store.state.active).toEqual([])
+    await due(t)
+    expect(t.told).toHaveLength(1)
+  })
+
+  it('AC-5.5 an account that lost its password also ends it, without trying another', async () => {
+    const t = setup({ record: mailRecord({ target: { to: 'juan@example.com', sentAt: NOW - 60_000, accountId: 'b' } }), mail: mailView({ a: 'pw', b: '' }) })
+    await due(t)
+    expect(t.calls.accounts).toEqual([])
+    expect(t.told).toHaveLength(1)
+  })
+
+  it('AC-2.5 a follow-up without an account id uses the default account', async () => {
+    const t = setup({ record: mailRecord() })
+    await due(t)
+    expect(t.calls.accounts).toEqual(['a'])
+  })
+
+  it('AC-1.5 a rename does not break a follow-up', async () => {
+    const t = setup({ record: mailRecord({ target: { to: 'juan@example.com', sentAt: NOW - 60_000, accountId: 'b' } }), mail: mailView({ a: 'pw', b: 'pw' }, { b: 'Renamed' }) })
+    await due(t)
+    expect(t.calls.accounts).toEqual(['b'])
+    expect(t.told).toEqual([])
+  })
+
+  it('AC-5.4 a new follow-up records the account that sent the mail, or the default one', () => {
+    const t = setup()
+    const base = { action: 'create' as const, kind: 'mail-reply' as const, request: 'r', done_when: 'd', to: 'juan@example.com', asked: true }
+    expect(t.service.create({ ...base, account: ' home ' }, { threadId: 't1' })).toMatchObject({ created: true })
+    expect(t.store.state.active[0].target).toMatchObject({ accountId: 'b' })
+    t.service.cancel(t.store.state.active[0].id)
+    t.service.create(base, { threadId: 't1' })
+    expect(t.store.state.active[0].target).toMatchObject({ accountId: 'a' })
+    expect(t.service.create({ ...base, account: 'nope' }, { threadId: 't1' })).toEqual({ created: false, reason: 'bad-target' })
   })
 })

@@ -26,6 +26,8 @@ export const shell = {
   'sidebar.deleteConfirm': 'Delete “{title}”?',
   'sidebar.mcp.connected': { one: 'MCP: {count} connected', other: 'MCP: {count} connected' },
   'sidebar.mcp.failing': '{count} with errors',
+  'mcp.sidebar.needsLogin': { one: '{count} needs login', other: '{count} need login' },
+  'notice.mcp.needsLogin': '"{name}" needs you to log in again.',
   'sidebar.voice.listening': 'Speak',
   'sidebar.voice.speaking': 'Stop',
   'sidebar.voice.error': 'Voice error',

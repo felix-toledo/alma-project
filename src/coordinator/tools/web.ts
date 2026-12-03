@@ -4,6 +4,7 @@ import * as z from 'zod/v4'
 import type { Language } from '../../shared/i18n/language'
 import { translate } from '../../shared/i18n/messages'
 import { hasKey } from '../../shared/attach/readers'
+import { isPrivateHost } from '../../shared/private-host'
 import { failureKind, planSteps } from '../../shared/search/rules'
 import * as brave from './search/brave'
 import { runChain } from './search/chain'
@@ -98,18 +99,7 @@ export function parseBing(html: string): SearchResult[] {
   return results
 }
 
-/** The agent reads files too: keep page fetches off this machine and the local network. */
-export function isPrivateHost(hostname: string): boolean {
-  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase()
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return true
-  const version = isIP(host)
-  if (version === 4) {
-    const [a, b] = host.split('.').map(Number)
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)
-  }
-  if (version === 6) return host === '::1' || host === '::' || /^(fc|fd|fe80)/.test(host) || host.startsWith('::ffff:')
-  return false
-}
+export { isPrivateHost }
 
 async function get(url: string, signal: AbortSignal, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<Response> {
   try {

@@ -126,13 +126,15 @@ export function attachPickTitle(language: Language): string {
   return translate(language, 'main.attach.pickTitle')
 }
 
-export type MainError = 'rejected-origin' | 'cancelled' | 'unknown-provider' | 'unknown-company' | 'path-missing' | 'no-programs' | 'invalid-language' | 'unknown-target' | 'missing-data'
+export type MainError = 'rejected-origin' | 'cancelled' | 'unknown-provider' | 'unknown-company' | 'unknown-account' | 'invalid-account' | 'path-missing' | 'no-programs' | 'invalid-language' | 'unknown-target' | 'missing-data'
 
 const ERROR_KEYS = {
   'rejected-origin': 'main.error.rejectedOrigin',
   cancelled: 'main.error.cancelled',
   'unknown-provider': 'main.error.unknownProvider',
   'unknown-company': 'main.error.unknownCompany',
+  'unknown-account': 'main.error.unknownAccount',
+  'invalid-account': 'main.error.invalidAccount',
   'path-missing': 'main.error.pathMissing',
   'no-programs': 'main.error.noPrograms',
   'invalid-language': 'main.error.invalidLanguage',

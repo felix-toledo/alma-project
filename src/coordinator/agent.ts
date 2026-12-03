@@ -16,7 +16,7 @@ import { FOLLOWUP_RULE } from './prompts/initiative'
 import { CHANNEL_GUIDES, companyBlock, DELEGATE_BLOCK, environmentBlock, fragmentsBlock, HOME_GUIDE, KNOWLEDGE_GUIDE, memoriesBlock, replyLanguageRule, SUBAGENT_BLOCK } from './prompts/system'
 import type { KnowledgeBase } from './knowledge/base'
 import { knowledgeTools } from './knowledge/tools'
-import type { McpManager } from './mcp'
+import type { McpToolPort } from './mcp-oauth'
 import { getProvider } from './providers'
 import type { ToolSpec } from './providers/types'
 import { builtinToolsByName } from './tools'
@@ -49,7 +49,7 @@ export interface RunContext {
   signal: AbortSignal
   depth: number
   approvals: ApprovalBroker
-  mcp: McpManager
+  mcp: McpToolPort
   host: Host
   /** The active vault: its memories and relevant notes go into the prompt, and its tools are offered. */
   knowledge: KnowledgeBase | null

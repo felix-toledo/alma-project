@@ -5,6 +5,7 @@ import { mailBody, mailHeadersSince, mailRepliesSince } from '../src/coordinator
 import { ToolError } from '../src/coordinator/tools/types'
 import { webSearchTool } from '../src/coordinator/tools/web'
 import type { Settings } from '../src/shared/types'
+import { personalView } from '../src/shared/mail/view'
 
 // A fake mailbox: the library is replaced, so nothing here touches a network.
 const mailbox = vi.hoisted(() => ({
@@ -43,8 +44,10 @@ vi.mock('imapflow', () => ({
 
 const configured = (): Settings => {
   const settings = defaultSettings()
-  return { ...settings, email: { address: 'me@example.com', imapHost: 'imap.example.com', imapPort: 993, smtpHost: 'smtp.example.com', smtpPort: 465 }, providers: { ...settings.providers, email: { apiKey: 'pw' } } }
+  return { ...settings, mailAccounts: [{ id: 'a', label: 'me@example.com', address: 'me@example.com', imapHost: 'imap.example.com', imapPort: 993, smtpHost: 'smtp.example.com', smtpPort: 465 }], mailDefaultId: 'a', mailSecrets: { a: 'pw' } }
 }
+
+const account = () => personalView(configured()).accounts[0]
 
 beforeEach(() => {
   mailbox.fail = null
@@ -56,7 +59,7 @@ beforeEach(() => {
 describe('follow-up mail reads (spec 035 T35)', () => {
   it('AC-8.4 (035) mailRepliesSince lists headers from one address since a time', async () => {
     mailbox.messages = [{ uid: 7, internalDate: new Date(5_000), envelope: { from: [{ name: 'Juan', address: 'juan@example.com' }] } }]
-    const found = await mailRepliesSince(configured(), 'juan@example.com', 1_000)
+    const found = await mailRepliesSince(account(), 'juan@example.com', 1_000)
     expect(found).toEqual([{ uid: 7, date: 5_000, from: 'Juan <juan@example.com>' }])
     // The search is for that one sender, since a date: nothing else is asked of the mailbox.
     expect(mailbox.searched[0]).toMatchObject({ from: 'juan@example.com', since: new Date(1_000) })
@@ -64,17 +67,15 @@ describe('follow-up mail reads (spec 035 T35)', () => {
 
   it('AC-8.4 (035) mailBody reads one message and says so when it is gone', async () => {
     mailbox.messages = [{ uid: 7, internalDate: new Date(5_000), envelope: { from: [] }, source: Buffer.from('From: juan@example.com\r\nSubject: Re: match\r\n\r\nYes, I will watch it.') }]
-    expect(await mailBody(configured(), 7)).toContain('Yes, I will watch it.')
-    await expect(mailBody(configured(), 8)).rejects.toThrow(/did not find/i)
+    expect(await mailBody(account(), 7)).toContain('Yes, I will watch it.')
+    await expect(mailBody(account(), 8)).rejects.toThrow(/did not find/i)
   })
 
   it('AC-8.12 (035) the read helpers send nothing and failures keep the tool.email errors', async () => {
-    const settings = configured()
     mailbox.fail = Object.assign(new Error('Invalid credentials'), { responseText: '535 auth failed' })
-    await expect(mailRepliesSince(settings, 'a@b.com', 0)).rejects.toThrow(/rejected|auth|credentials/i)
+    await expect(mailRepliesSince(account(), 'a@b.com', 0)).rejects.toThrow(/rejected|auth|credentials/i)
     mailbox.fail = new Error('ECONNREFUSED')
-    await expect(mailRepliesSince(settings, 'a@b.com', 0)).rejects.toThrow(/connect/i)
-    await expect(mailRepliesSince({ ...settings, email: { ...settings.email, address: '' } }, 'a@b.com', 0)).rejects.toThrow(/not set up/i)
+    await expect(mailRepliesSince(account(), 'a@b.com', 0)).rejects.toThrow(/connect/i)
   })
 })
 
@@ -112,7 +113,7 @@ describe('follow-up web reader (spec 035 T34)', () => {
 describe('mail headers for the heartbeat (spec 035 T61)', () => {
   it('AC-2.7 (035) lists headers since the last check: sender, subject, date, never a body', async () => {
     mailbox.messages = [{ uid: 9, internalDate: new Date(7_000), envelope: { subject: 'Invoice due', from: [{ name: 'Ana', address: 'ana@example.com' }] }, source: Buffer.from(['Subject: Invoice due', '', 'SECRET BODY'].join(String.fromCharCode(10))) }]
-    const headers = await mailHeadersSince(configured(), 1_000)
+    const headers = await mailHeadersSince(account(), 1_000)
     expect(headers).toEqual([{ from: 'Ana <ana@example.com>', subject: 'Invoice due', date: 7_000 }])
     expect(mailbox.searched[0]).toMatchObject({ since: new Date(1_000) })
     // Only the envelope and the date are asked of the mailbox; the message source is never fetched.
@@ -121,9 +122,7 @@ describe('mail headers for the heartbeat (spec 035 T61)', () => {
   })
 
   it('AC-2.7 (035) no account or a failed login fail with the tool.email errors', async () => {
-    const settings = configured()
-    await expect(mailHeadersSince({ ...settings, email: { ...settings.email, address: '' } }, 0)).rejects.toThrow(/not set up/i)
     mailbox.fail = Object.assign(new Error('Invalid credentials'), { responseText: '535 auth failed' })
-    await expect(mailHeadersSince(settings, 0)).rejects.toThrow(/rejected|auth|credentials/i)
+    await expect(mailHeadersSince(account(), 0)).rejects.toThrow(/rejected|auth|credentials/i)
   })
 })

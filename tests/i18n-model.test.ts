@@ -354,7 +354,7 @@ describe('AC-4.4 follow-ups: capped params and denied results', () => {
 
 describe('AC-4.2 and AC-4.4 web and mail tools', () => {
   const { fetchUrlTool, webSearchTool, webTools } = webModule
-  const { emailSearchTool, emailTools, testEmail } = emailModule
+  const { emailSearchTool, emailTools, testAccount } = emailModule
   const reportTo = (seen: ToolText[]): ToolContext => ({ signal: new AbortController().signal, settings: defaultSettings(), reportText: (text: ToolText) => void seen.push(text) }) as unknown as ToolContext
   afterEach(() => vi.unstubAllGlobals())
 
@@ -404,8 +404,8 @@ describe('AC-4.2 and AC-4.4 web and mail tools', () => {
   })
 
   it('AC-4.4 mail tools: the connection test the person runs from Settings answers in their language', async () => {
-    await expect(testEmail({ ...defaultSettings(), language: 'es' })).rejects.toThrow('El mail no está configurado: cargá la casilla y la contraseña de aplicación en Configuración → Mail.')
-    await expect(testEmail({ ...defaultSettings(), language: 'en' })).rejects.toThrow('Email is not set up: enter the mailbox and the app password in Settings → Mail.')
+    expect((await testAccount({ accounts: [], defaultId: '' }, 'gone', 'es')).text).toBe('Esa cuenta de mail no existe.')
+    expect((await testAccount({ accounts: [], defaultId: '' }, 'gone', 'en')).text).toBe('That mail account does not exist.')
   })
 })
 

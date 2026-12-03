@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { DesktopApi, PathInfo, PathRead } from '../shared/desktop-api'
+import type { DesktopApi, PathInfo, PathRead, SaveAccountAnswer } from '../shared/desktop-api'
+import type { MailAccountInput } from '../shared/mail/accounts'
 import type { AudioEnvelope, CoordinatorMessage, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from '../shared/types'
 
 // MessagePorts can't cross the context bridge, so the preload keeps the port and relays messages.
@@ -52,6 +53,12 @@ const api: DesktopApi = {
       connectionListeners.add(listener)
       return () => connectionListeners.delete(listener)
     }
+  },
+  mail: {
+    saveAccount: (id: string | null, input: MailAccountInput): Promise<SaveAccountAnswer> => ipcRenderer.invoke('mail:saveAccount', id, input),
+    removeAccount: (id: string): Promise<PublicSettings> => ipcRenderer.invoke('mail:removeAccount', id),
+    setDefault: (id: string): Promise<PublicSettings> => ipcRenderer.invoke('mail:setDefault', id),
+    setPassword: (id: string, password: string): Promise<PublicSettings> => ipcRenderer.invoke('mail:setPassword', id, password)
   },
   settings: {
     get: (): Promise<PublicSettings> => ipcRenderer.invoke('settings:get'),

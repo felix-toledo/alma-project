@@ -1,5 +1,9 @@
 import type { ReadFailure } from './attach/rules'
+import type { MailAccountError, MailAccountInput } from './mail/accounts'
 import type { CoordinatorMessage, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from './types'
+
+/** What `mail.saveAccount` answers: the account's id and the new settings, or why it was refused (spec 049 AC-1.3, AC-1.4). */
+export type SaveAccountAnswer = { ok: true; id: string; settings: PublicSettings } | { ok: false; error: MailAccountError }
 
 /** What `attach.inspect` says about a path the page holds (spec 030 AC-1.9). */
 export type PathInfo =
@@ -19,6 +23,13 @@ export interface DesktopApi {
     sendAudio(pcm: ArrayBuffer): void
     onMessage(listener: (message: CoordinatorMessage) => void): () => void
     onConnected(listener: () => void): () => void
+  }
+  /** The mail accounts (spec 049). The password goes only through `setPassword`; an unknown id throws and stores nothing. */
+  mail: {
+    saveAccount(id: string | null, input: MailAccountInput): Promise<SaveAccountAnswer>
+    removeAccount(id: string): Promise<PublicSettings>
+    setDefault(id: string): Promise<PublicSettings>
+    setPassword(id: string, password: string): Promise<PublicSettings>
   }
   settings: {
     get(): Promise<PublicSettings>

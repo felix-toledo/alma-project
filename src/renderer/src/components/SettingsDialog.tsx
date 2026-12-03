@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { planSeeModelSave, planSeeProvider } from '../../../shared/attach/readers'
-import { BUILTIN_TOOLS, CLAUDE_MODELS, emailServersFor, looksLikeApiKey, PROVIDER_NAMES, READ_ONLY_TOOLS } from '../../../shared/defaults'
+import { BUILTIN_TOOLS, CLAUDE_MODELS, looksLikeApiKey, PROVIDER_NAMES, READ_ONLY_TOOLS } from '../../../shared/defaults'
 import { hasSeeRule, SEE_PROVIDERS, seeCandidates } from '../../../shared/images/models'
 import { resolveVision } from '../../../shared/images/vision'
 import { importMcpJson } from '../../../shared/mcp-import'
@@ -21,6 +21,7 @@ import type {
   InstagramStatus,
   Language,
   McpServerConfig,
+  McpLoginView,
   McpServerStatus,
   ProviderId,
   PublicSettings,
@@ -37,7 +38,10 @@ import { enrollmentPhrases, kokoroVoices, windowsVoices } from '../../../shared/
 import { recordFor } from '../voice/audio'
 import { onEvent, request } from '../lib/coordinator'
 import { approvalModes, toolLabel } from '../lib/format'
-import { Play, RefreshCw, X } from 'lucide-react'
+import { Loader2, LogIn, LogOut, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { isComplete, MAIL_ACCOUNT_LIMIT } from '../../../shared/mail/accounts'
+import { mailHelpAfterTest, mailProviderOf } from '../../../shared/mail/presets'
+import { MailAccountForm } from './MailAccountForm'
 import { AmbienceSettings } from '../umbra/AmbienceControls'
 import { SeeProviderDialog } from './AttachDialogs'
 import { Icon } from '../umbra/Icon'
@@ -671,6 +675,54 @@ function parseLines(text: string, separator: RegExp): Record<string, string> {
   return out
 }
 
+const LOGIN_REASONS = {
+  cancelled: 'mcp.login.reason.cancelled',
+  denied: 'mcp.login.reason.denied',
+  'timed-out': 'mcp.login.reason.timedOut',
+  expired: 'mcp.login.reason.expired',
+  'registration-rejected': 'mcp.login.reason.registrationRejected',
+  'browser-failed': 'mcp.login.reason.browserFailed',
+  'port-busy': 'mcp.login.reason.portBusy'
+} as const
+
+/** The login controls of one remote server: log in, wait, cancel, log out, and why the last attempt ended. */
+function McpLoginRow({ name, status, login }: { name: string; status: McpServerStatus; login: McpLoginView }): React.JSX.Element | null {
+  const t = useT()
+  const act = (method: 'mcp.login' | 'mcp.logout' | 'mcp.cancelLogin'): void => void request({ method, name })
+  const canLogin = status.state === 'needs-login' || login.loggedIn
+  if (!login.waiting && !canLogin && !login.reason) return null
+  return (
+    <div className="mcp-login">
+      <div className="row">
+        {login.waiting ? (
+          <>
+            <span className="muted small" role="status" aria-busy="true">
+              <Icon icon={Loader2} size="sm" className="spin" /> {t('mcp.loginWaiting')}
+            </span>
+            <button className="ghost small" onClick={() => act('mcp.cancelLogin')}>
+              {t('mcp.loginCancel')}
+            </button>
+          </>
+        ) : (
+          <>
+            {canLogin && (
+              <button className={login.loggedIn || status.state !== 'needs-login' ? 'ghost small' : 'primary small'} onClick={() => act('mcp.login')}>
+                <Icon icon={LogIn} size="sm" /> {login.hadLogin ? t('mcp.loginAgain') : t('mcp.login')}
+              </button>
+            )}
+            {login.loggedIn && (
+              <button className="ghost small" onClick={() => act('mcp.logout')}>
+                <Icon icon={LogOut} size="sm" /> {t('mcp.logout')}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {!login.waiting && login.reason && <div className="muted small">{t(LOGIN_REASONS[login.reason])}</div>}
+    </div>
+  )
+}
+
 function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
   const t = useT()
   const [adding, setAdding] = useState(false)
@@ -733,8 +785,15 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
               <div className="row space">
                 <div>
                   <strong>{name}</strong>{' '}
-                  <span className={`badge ${status?.state === 'connected' ? 'ok' : status?.state === 'error' ? 'danger' : ''}`}>
-                    {status?.state === 'connected' ? t('mcp.tools', { count: status.tools.length }) : status?.state ?? t('mcp.unknown')}
+                  <span
+                    className={`badge ${status?.state === 'connected' ? 'ok' : status?.state === 'error' ? 'danger' : ''}`}
+                    style={status?.state === 'needs-login' ? { color: 'var(--warning)' } : undefined}
+                  >
+                    {status?.state === 'connected'
+                      ? t('mcp.tools', { count: status.tools.length })
+                      : status?.state === 'needs-login'
+                        ? t('mcp.state.needsLogin')
+                        : status?.state ?? t('mcp.unknown')}
                   </span>
                   <div className="muted small mono ellipsis">
                     {config.type === 'stdio' ? `${config.command} ${(config.args ?? []).join(' ')}` : config.url}
@@ -757,6 +816,7 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
                 </div>
               </div>
               {status?.error && <div className="text-danger small">{status.error}</div>}
+              {status?.login && <McpLoginRow name={name} status={status} login={status.login} />}
               {status?.state === 'connected' && status.tools.length > 0 && (
                 <div className="muted small">{status.tools.map((t) => t.name).join(', ')}</div>
               )}
@@ -1047,6 +1107,8 @@ function InitiativeCard({ settings, onChange }: Pick<Props, 'settings' | 'onChan
   const blocked = status?.heartbeat.blockedBy
   const blockedKey = { 'no-key': 'noKey', offline: 'offline', cap: 'cap', quiet: 'quiet', 'read-only': 'readOnly' } as const
   const mailBlocked = status?.mail?.blockedBy
+  // The accounts the mail source reads: the complete ones (spec 049 AC-5.7).
+  const mailReads = settings.mailAccounts.filter((a) => isComplete(a, a.hasPassword)).map((a) => a.label)
   const mailKey = { 'no-account': 'noAccount', login: 'login', offline: 'offline' } as const
   return (
     <div className="card">
@@ -1101,6 +1163,7 @@ function InitiativeCard({ settings, onChange }: Pick<Props, 'settings' | 'onChan
             {mailBlocked && ` ${t(`initiative.settings.mail.status.${mailKey[mailBlocked]}`)}`}
             {status.pausedChannels.length > 0 && ` ${t('initiative.settings.paused', { channels: status.pausedChannels.map((c) => t(`initiative.settings.channel.${c}`)).join(', ') })}`}
           </p>
+          {config.sources.mail && mailReads.length > 0 && <p className="muted small">{t('mail.source.reads', { accounts: mailReads.join(', ') })}</p>}
           <p className="muted small">{t('initiative.settings.silenced')}</p>
           {status.silenced.length === 0 && <p className="muted small">{t('initiative.settings.silenced.none')}</p>}
           {status.silenced.map((name) => (
@@ -1453,113 +1516,95 @@ function WhatsAppTab({ settings, onChange, whatsapp }: Props): React.JSX.Element
   )
 }
 
-function EmailTab({ settings, onChange, onSettingsReplaced }: Props): React.JSX.Element {
+type MailTest = { ok: boolean; kind: 'ok' | 'login' | 'connect'; text: string }
+
+function EmailTab({ settings, onSettingsReplaced }: Props): React.JSX.Element {
   const t = useT()
-  const config = settings.email
-  const [password, setPassword] = useState('')
-  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null)
-  const [testing, setTesting] = useState(false)
-  const patch = (next: Partial<typeof config>): Promise<void> => onChange({ email: { ...config, ...next } })
-  const hasPassword = settings.providers.email.hasKey
-  const gmail = /@(gmail|googlemail)\.com$/i.test(config.address)
+  const accounts = settings.mailAccounts
+  const [editing, setEditing] = useState<'new' | string | null>(null)
+  const [testing, setTesting] = useState<string | null>(null)
+  const [results, setResults] = useState<Record<string, MailTest>>({})
+  const [justSaved, setJustSaved] = useState(false)
+  const full = accounts.length >= MAIL_ACCOUNT_LIMIT
+
+  const test = (id: string): void => {
+    setTesting(id)
+    request<MailTest>({ method: 'email.test', accountId: id })
+      .then((answer) => setResults((current) => ({ ...current, [id]: answer })))
+      .catch((error: Error) => setResults((current) => ({ ...current, [id]: { ok: false, kind: 'connect', text: error.message } })))
+      .finally(() => setTesting(null))
+  }
+
+  const editingAccount = editing && editing !== 'new' ? accounts.find((a) => a.id === editing) : undefined
   return (
     <>
       <div className="card">
-        <h3>{t('email.title')}</h3>
-        <p className="muted small">
-          {t('email.about')}
-        </p>
-        <label className="field">
-          <span>{t('email.address')}</span>
-          <input
-            type="email"
-            placeholder={t('email.addressExample')}
-            value={config.address}
-            onChange={(e) => void patch({ address: e.target.value.trim() })}
-            onBlur={() => !config.imapHost && config.address.includes('@') && void patch(emailServersFor(config.address))}
-          />
-        </label>
-        <label className="field">
-          <span>{t('email.appPassword')}</span>
-          <div className="row">
-            <input
-              type="password"
-              className="grow"
-              placeholder={hasPassword ? t('email.passwordSaved') : t('email.passwordExample')}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <button
-              className="primary"
-              disabled={!password.trim()}
-              onClick={async () => {
-                onSettingsReplaced(await window.desktop.settings.setApiKey('email', password.replace(/\s+/g, '')))
-                setPassword('')
-              }}
-            >
-              {t('common.save')}
-            </button>
-            {hasPassword && (
-              <button className="ghost" onClick={async () => onSettingsReplaced(await window.desktop.settings.setApiKey('email', ''))}>
-                {t('common.delete')}
-              </button>
-            )}
-          </div>
-        </label>
-        {gmail && (
-          <p className="small">
-            {t('email.gmail.before')}{' '}
-            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">
-              myaccount.google.com/apppasswords
-            </a>
-            . {t('email.gmail.after')}
-          </p>
-        )}
+        <div className="row space">
+          <h3>{t('mail.accounts.title')}</h3>
+          <button className="primary small" disabled={full || editing !== null} onClick={() => (setJustSaved(false), setEditing('new'))}>
+            <Icon icon={Plus} size="sm" /> {t('mail.accounts.add')}
+          </button>
+        </div>
+        <p className="muted small">{t('mail.accounts.about', { max: MAIL_ACCOUNT_LIMIT })}</p>
+        {full && <p className="small">{t('mail.accounts.limit', { max: MAIL_ACCOUNT_LIMIT })}</p>}
+        {!accounts.length && <p className="muted small">{t('mail.accounts.none')}</p>}
+        {justSaved && <p className="small">{t('mail.help.test.next')}</p>}
+        {accounts.map((account) => {
+          const result = results[account.id]
+          const complete = !!(account.address && account.imapHost && account.smtpHost && account.hasPassword)
+          const provider = mailProviderOf(account.address) ?? 'other'
+          return (
+            <div key={account.id} className="card">
+              <div className="row space">
+                <div>
+                  <strong>{account.label}</strong>
+                  <div className="muted small">{account.address}</div>
+                </div>
+                <div className="row">
+                  {account.isDefault && <span className="badge ok">{t('mail.accounts.default')}</span>}
+                  <span className={`badge ${complete ? 'ok' : 'warn'}`}>{complete ? t('mail.accounts.hasPassword') : t('mail.accounts.incomplete')}</span>
+                </div>
+              </div>
+              <div className="row">
+                <button className="primary small" disabled={testing !== null || !complete} aria-busy={testing === account.id} onClick={() => test(account.id)}>
+                  {testing === account.id ? t('providers.testing') : t('providers.test')}
+                </button>
+                <button className="ghost small" disabled={editing !== null} onClick={() => (setJustSaved(false), setEditing(account.id))}>
+                  {t('mail.accounts.edit')}
+                </button>
+                {!account.isDefault && (
+                  <button className="ghost small" onClick={async () => onSettingsReplaced(await window.desktop.mail.setDefault(account.id))}>
+                    {t('mail.accounts.makeDefault')}
+                  </button>
+                )}
+                <button
+                  className="ghost small"
+                  onClick={async () => {
+                    if (confirm(t('mail.accounts.removeConfirm'))) onSettingsReplaced(await window.desktop.mail.removeAccount(account.id))
+                  }}
+                >
+                  <Icon icon={Trash2} size="sm" /> {t('mail.accounts.remove')}
+                </button>
+              </div>
+              {result && <p className={`small ${result.ok ? '' : 'text-danger'}`}>{result.text}</p>}
+              {result && !result.ok && mailHelpAfterTest(provider, result.kind).map((key) => <p key={key} className="muted small">{t(key)}</p>)}
+            </div>
+          )
+        })}
       </div>
 
-      <div className="card">
-        <h3>{t('mcp.servers')}</h3>
-        <div className="row">
-          <label className="field grow">
-            <span>{t('email.imap')}</span>
-            <input value={config.imapHost} placeholder="imap.gmail.com" onChange={(e) => void patch({ imapHost: e.target.value.trim() })} />
-          </label>
-          <label className="field">
-            <span>{t('email.port')}</span>
-            <input type="number" value={config.imapPort} onChange={(e) => void patch({ imapPort: Number(e.target.value) || 993 })} />
-          </label>
-        </div>
-        <div className="row">
-          <label className="field grow">
-            <span>{t('email.smtp')}</span>
-            <input value={config.smtpHost} placeholder="smtp.gmail.com" onChange={(e) => void patch({ smtpHost: e.target.value.trim() })} />
-          </label>
-          <label className="field">
-            <span>{t('email.port')}</span>
-            <input type="number" value={config.smtpPort} onChange={(e) => void patch({ smtpPort: Number(e.target.value) || 465 })} />
-          </label>
-        </div>
-        <div className="row">
-          <button className="ghost small" onClick={() => void patch(emailServersFor(config.address))} disabled={!config.address.includes('@')}>
-            {t('email.autofill')}
-          </button>
-          <button
-            className="primary small"
-            disabled={testing || !hasPassword || !config.imapHost || !config.smtpHost}
-            onClick={() => {
-              setTesting(true)
-              setTest(null)
-              request<string>({ method: 'email.test' })
-                .then((text) => setTest({ ok: true, text }))
-                .catch((error: Error) => setTest({ ok: false, text: error.message }))
-                .finally(() => setTesting(false))
-            }}
-          >
-            {testing ? t('providers.testing') : t('providers.test')}
-          </button>
-        </div>
-        {test && <p className={`small ${test.ok ? '' : 'text-danger'}`}>{test.text}</p>}
-      </div>
+      {editing !== null && (
+        <MailAccountForm
+          key={editing}
+          account={editingAccount}
+          onCancel={() => setEditing(null)}
+          onSaved={(next) => {
+            onSettingsReplaced(next)
+            setEditing(null)
+            setJustSaved(true)
+          }}
+        />
+      )}
     </>
   )
 }

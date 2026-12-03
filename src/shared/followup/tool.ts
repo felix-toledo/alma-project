@@ -12,6 +12,7 @@ export const FollowupToolInput = z.discriminatedUnion('action', [
     request: z.string().min(1).describe("The person's own words that asked for it, or the nearest thing they said"),
     done_when: z.string().min(1).describe('What counts as done, in one sentence'),
     to: z.string().optional().describe('mail-reply: the address you sent the mail to'),
+    account: z.string().optional().describe('mail-reply: the account (label or address) the mail was sent from; empty = the default account'),
     query: z.string().optional().describe('web-lookup: what to search for'),
     every_minutes: z.number().optional().describe('How often to check. A reply: 5 at the fastest. A web look-up: 60 at the fastest, or later (a day is 1440)'),
     life_hours: z.number().optional().describe('How long to keep checking. 24 when you give none; 168 at most'),

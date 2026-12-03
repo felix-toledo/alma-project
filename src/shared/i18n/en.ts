@@ -11,6 +11,7 @@ import { general } from './en/general'
 import { home } from './en/home'
 import { initiative } from './en/initiative'
 import { languages } from './en/languages'
+import { mail } from './en/mail'
 import { main } from './en/main'
 import { settings } from './en/settings'
 import { shell } from './en/shell'
@@ -23,4 +24,4 @@ import { remote } from './en/remote'
 import type { es } from './es'
 import type { Message } from './messages'
 
-export const en = { ...ambience, ...attach, ...channels, ...chat, ...companies, ...common, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...languages, ...main, ...routines, ...search, ...settings, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>
+export const en = { ...ambience, ...attach, ...channels, ...chat, ...companies, ...common, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...languages, ...mail, ...main, ...routines, ...search, ...settings, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>

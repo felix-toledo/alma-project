@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { loginNotices } from '../../shared/oauth'
 import type { KnowledgeStatus, McpServerStatus, PendingApproval, PublicSettings, RoutineState, TelegramStatus, WhatsAppStatus, Thread, ThreadSummary, VoiceStatus } from '../../shared/types'
 import { VoiceLayer } from './voice/VoiceLayer'
 import { useLanguageSync } from './i18n/I18nProvider'
@@ -215,6 +216,17 @@ export function App(): React.JSX.Element {
       }),
     []
   )
+
+  // A server that fell back to needing a login is noticed once per session (spec 051 AC-4.6); the set lives only in this window.
+  const loginSeen = useRef<{ prev: McpServerStatus[]; noticed: ReadonlySet<string> }>({ prev: [], noticed: new Set() })
+  useEffect(() => {
+    const { names, noticed } = loginNotices(loginSeen.current.prev, state.mcp, loginSeen.current.noticed)
+    loginSeen.current = { prev: state.mcp, noticed }
+    for (const name of names) {
+      playUISound('notification')
+      setReminders((list) => [...list, { id: Date.now() + Math.random(), title: t('mcp.state.needsLogin'), body: t('notice.mcp.needsLogin', { name }) }])
+    }
+  }, [state.mcp, t])
 
   const hasVault = !!settings?.activeVault
   const companies = settings?.companies ?? []

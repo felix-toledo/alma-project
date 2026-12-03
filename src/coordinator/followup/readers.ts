@@ -1,5 +1,6 @@
 // The only things a follow-up check can touch (spec 035 AC-8.12, BR-13): the mailbox for one addressee's reply and web search. There is no write member here, so a check cannot send or publish by construction.
 import type { Language } from '../../shared/i18n/language'
+import type { ResolvedAccount } from '../../shared/mail/view'
 import { mailBody, mailRepliesSince } from '../tools/email'
 import type { SearchHost } from '../tools/search/types'
 import { ToolError } from '../tools/types'
@@ -15,8 +16,8 @@ export interface SearchOutcome {
 }
 
 export interface FollowupReaders {
-  mailRepliesSince(to: string, since: number): Promise<{ uid: number; date: number; from: string }[]>
-  mailBody(uid: number): Promise<string>
+  mailRepliesSince(account: ResolvedAccount, to: string, since: number): Promise<{ uid: number; date: number; from: string }[]>
+  mailBody(account: ResolvedAccount, uid: number): Promise<string>
   search(query: string, language: Language, signal: AbortSignal): Promise<SearchOutcome>
 }
 
@@ -52,8 +53,8 @@ export async function searchWeb(deps: { settings: Settings; search?: SearchHost 
 
 export function productionReaders(deps: { settings(): Settings; search?: SearchHost }): FollowupReaders {
   return {
-    mailRepliesSince: (to, since) => mailRepliesSince(deps.settings(), to, since),
-    mailBody: (uid) => mailBody(deps.settings(), uid),
+    mailRepliesSince,
+    mailBody,
     search: (query, language, signal) => searchWeb({ settings: deps.settings(), search: deps.search }, query, language, signal)
   }
 }

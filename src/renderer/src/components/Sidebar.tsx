@@ -1,3 +1,4 @@
+import { mcpSidebarSummary } from '../../../shared/oauth'
 import type { AgentProfile, McpServerStatus, PendingApproval, ThreadSummary, VoiceState } from '../../../shared/types'
 import { request } from '../lib/coordinator'
 import { agentName, relativeTime, threadTitle } from '../lib/format'
@@ -35,8 +36,7 @@ interface Props {
 
 export function Sidebar(props: Props): React.JSX.Element {
   const t = useT()
-  const connected = props.mcp.filter((s) => s.state === 'connected').length
-  const failing = props.mcp.filter((s) => s.state === 'error').length
+  const { connected, failing, needsLogin } = mcpSidebarSummary(props.mcp)
 
   return (
     <aside className="sidebar">
@@ -114,6 +114,7 @@ export function Sidebar(props: Props): React.JSX.Element {
           <div className="small muted pad">
             {t('sidebar.mcp.connected', { count: connected })}
             {failing > 0 && <span className="text-danger"> · {t('sidebar.mcp.failing', { count: failing })}</span>}
+            {needsLogin > 0 && <span style={{ color: 'var(--warning)' }}> · {t('mcp.sidebar.needsLogin', { count: needsLogin })}</span>}
           </div>
         )}
         {props.voiceEnabled && (

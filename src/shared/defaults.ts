@@ -4,7 +4,7 @@ import { defaultTexts } from './i18n/defaultTexts'
 import { defaultInitiativeSettings } from './initiative/settings'
 import { defaultRemote } from './remote/settings'
 import type { Language } from './i18n/language'
-import type { AgentProfile, ProviderId, Settings, Thread } from './types'
+import type { AgentProfile, EmailSettings, ProviderId, Settings, Thread } from './types'
 
 /** Word, Excel, PowerPoint and PDF: read, create and edit (src/coordinator/tools/office). */
 export const OFFICE_TOOLS = ['office_read', 'office_create', 'office_edit']
@@ -112,7 +112,6 @@ export function defaultSettings(language: Language = 'es'): Settings {
       openai: { apiKey: '' },
       telegram: { apiKey: '' },
       elevenlabs: { apiKey: '' },
-      email: { apiKey: '' },
       tavily: { apiKey: '' },
       exa: { apiKey: '' },
       brave: { apiKey: '' }
@@ -156,17 +155,21 @@ export function defaultSettings(language: Language = 'es'): Settings {
       agentId: 'general',
       threadId: null
     },
-    email: { address: '', imapHost: '', imapPort: 993, smtpHost: '', smtpPort: 465 },
     whatsapp: { enabled: false, agentId: 'general', threadId: null },
     remote: defaultRemote(),
     companies: [],
     companySecrets: {},
+    mailAccounts: [],
+    mailDefaultId: '',
+    mailSecrets: {},
+    // A fresh install has no old mailbox to move (spec 049 BR-8).
+    mailMigrated: true,
     home: { enabled: false, mode: 'managed', externalUrl: '', mirrored: false, agentId: '' }
   }
 }
 
 /** IMAP/SMTP servers for the usual providers, guessed from the address (the user can still edit them). */
-export function emailServersFor(address: string): Partial<Settings['email']> {
+export function emailServersFor(address: string): Partial<EmailSettings> {
   const domain = address.split('@')[1]?.toLowerCase() ?? ''
   if (/^(gmail|googlemail)\.com$/.test(domain)) return { imapHost: 'imap.gmail.com', imapPort: 993, smtpHost: 'smtp.gmail.com', smtpPort: 465 }
   if (/^(outlook|hotmail|live|msn)\.[a-z.]+$/.test(domain)) return { imapHost: 'outlook.office365.com', imapPort: 993, smtpHost: 'smtp-mail.outlook.com', smtpPort: 587 }

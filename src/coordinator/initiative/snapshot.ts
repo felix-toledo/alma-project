@@ -40,7 +40,7 @@ export async function gatherSnapshot(sources: SnapshotSources): Promise<Snapshot
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map(({ title, updatedAt }) => ({ title, updatedAt })),
     ...(scheduled.length ? { scheduled } : {}),
-    ...(mail ? { mailHeaders: mail.map(({ from, subject, date }) => ({ from, subject, date })) } : {}),
+    ...(mail ? { mailHeaders: mail.map(({ from, subject, date, account }) => ({ from, subject, date, ...(account ? { account } : {}) })) } : {}),
     memory: (await sources.memories()).map((line) => `- ${line}`).join('\n')
   }
 }

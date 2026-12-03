@@ -23,8 +23,9 @@ function fullCtx(): RunContext {
   const base = defaultSettings()
   const settings: Settings = {
     ...base,
-    email: { ...base.email, address: 'a@example.com', imapHost: 'imap.example.com', smtpHost: 'smtp.example.com' },
-    providers: { ...base.providers, email: { apiKey: 'k' } },
+    mailAccounts: [{ id: 'a', label: 'Work', address: 'a@example.com', imapHost: 'imap.example.com', imapPort: 993, smtpHost: 'smtp.example.com', smtpPort: 465 }],
+    mailDefaultId: 'a',
+    mailSecrets: { a: 'k' },
     home: { ...base.home, enabled: true }
   }
   return {

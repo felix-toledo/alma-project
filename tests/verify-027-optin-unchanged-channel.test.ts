@@ -148,7 +148,7 @@ describe('verify 027 (8) no agent tool or settings patch reaches the relay setti
 
   it('AC-1.6 no agent tool, in any agent definition, mentions the relay or remote access in its name, description or schema', async () => {
     const base = defaultSettings()
-    const settings = { ...base, email: { ...base.email, address: 'a@example.com', imapHost: 'i.example.com', smtpHost: 's.example.com' }, providers: { ...base.providers, email: { apiKey: 'k' } }, home: { ...base.home, enabled: true } }
+    const settings = { ...base, mailAccounts: [{ id: 'a', label: 'Work', address: 'a@example.com', imapHost: 'i.example.com', imapPort: 993, smtpHost: 's.example.com', smtpPort: 465 }], mailDefaultId: 'a', mailSecrets: { a: 'k' }, home: { ...base.home, enabled: true } }
     const seat = (channel: string, depth: number, extra: object) => ({ getSettings: () => settings, thread: { channel }, depth, knowledge: {}, whatsapp: {}, home: {}, ...extra }) as unknown as RunContext
     const allTools: ToolDefinition[] = [...builtinTools, ...appTools(seat('voice', 0, {})), ...appTools(seat('company', 1, { company: {}, knowledge: null, whatsapp: null }))]
     expect(allTools.length).toBeGreaterThan(30)

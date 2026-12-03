@@ -25,6 +25,7 @@ const toolUse = (id: string, name: string, input: unknown): Block => ({ type: 't
 const turn = (content: Block[]): TurnResult => ({ content, stopReason: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn', model: 'fake' })
 const toolResults = (request: TurnRequest): Extract<Block, { type: 'tool_result' }>[] => (request.messages.at(-1)?.content ?? []).filter((b) => b.type === 'tool_result') as Extract<Block, { type: 'tool_result' }>[]
 
+import { personalView } from '../src/shared/mail/view'
 let dirs: string[] = []
 let settings: Settings
 let thread: Thread
@@ -54,6 +55,7 @@ function service(): FollowupService {
     settings: () => settings,
     now: () => new Date(NOW),
     readers: { mailRepliesSince: async () => [], mailBody: async () => '', search: async () => ({ outcome: 'none', urls: [], text: '' }) },
+    mail: () => personalView({ mailAccounts: [{ id: 'a', label: 'Work', address: 'w@example.com', imapHost: 'i', imapPort: 993, smtpHost: 's', smtpPort: 465 }], mailDefaultId: 'a', mailSecrets: { a: 'pw' } }),
     judge: () => null,
     tell: async () => {},
     audit: (event) => audits.push(event),

@@ -79,13 +79,15 @@ import { CompanyEngine } from './company/engine'
 import { CompanyStore } from './company/store'
 import { HomeService } from './home'
 import { look } from './vision'
-import { emailConfigured, mailHeadersSince, testEmail } from './tools/email'
+import { mailHeadersSince, testAccount } from './tools/email'
+import { companyMail, personalView } from '../shared/mail/view'
 import { folderHasFiles, initVault } from './vault-fs'
 import { VoiceAssistant } from './voice/assistant'
 import { conversationEnded } from './voice/speech'
 import { KnowledgeBase } from './knowledge/base'
 import { WorkerEmbedder } from './knowledge/embedder'
 import { McpManager } from './mcp'
+import { hostOAuthPort, mcpToolPort } from './mcp-oauth'
 import { getProvider } from './providers'
 import { RoutineRunner } from './routines'
 import { isUntitled, ThreadStore, summarize, untitledTitle } from './store'
@@ -163,7 +165,7 @@ const approvals = new ApprovalBroker((event) => {
 })
 // What Telegram, WhatsApp and the voice assistant see: nothing of a run a phone started in their conversation (spec 028 BR-34).
 const quiet = quietForPhoneRuns((threadId) => remote?.startedByPhone(threadId) ?? false, () => approvals.pending())
-const mcp = new McpManager((servers) => broadcast({ type: 'mcp.status', servers }), () => settings.language)
+const mcp = new McpManager((servers) => broadcast({ type: 'mcp.status', servers }), () => settings.language, { host: hostOAuthPort((request) => host.request(request)), audit })
 
 let vaultSync = Promise.resolve()
 
@@ -237,10 +239,9 @@ function vaultFor(root: string): KnowledgeBase | null {
   return base
 }
 
-/** Settings as a company agent sees them: the company's own mailbox when it has one. */
+/** Settings as a company agent sees them: its own mailbox as the only mail account, or only the default account when it has none (spec 049 Q5). */
 function companySettings(company: Company): Settings {
-  if (!company.email.address) return settings
-  return { ...settings, email: company.email, providers: { ...settings.providers, email: { apiKey: settings.companySecrets[company.id] ?? '' } } }
+  return { ...settings, ...companyMail(company, settings, settings.companySecrets[company.id] ?? '') }
 }
 
 function activeVault(): KnowledgeBase {
@@ -288,7 +289,7 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     signal: controller.signal,
     depth: 0,
     approvals,
-    mcp,
+    mcp: mcpToolPort(mcp),
     host,
     knowledge: company ? vaultFor(company.vault) : knowledge,
     emit: broadcast,
@@ -363,9 +364,9 @@ function createInitiatives(): InitiativeService {
     settings: () => settings,
     now: () => new Date(),
     focus: () => 'unknown',
-    configured: () => emailConfigured(settings),
+    view: () => personalView(settings),
     online: async () => (await host.request({ action: 'net.online' })).ok,
-    list: (since) => mailHeadersSince(settings, since),
+    list: (account, since) => mailHeadersSince(account, since),
     store: state,
     log
   })
@@ -471,6 +472,7 @@ function createFollowups(): FollowupService {
     settings: () => settings,
     now: () => new Date(),
     readers: productionReaders({ settings: () => settings, search: searchHost }),
+    mail: () => personalView(settings),
     // The heartbeat's model, the dream's economy row (plan §9 item 3); no key, no judgment.
     judge: () => {
       const row = pickDreamModel((provider) => hasKey(settings, provider, process.env), ECONOMY_MODELS)
@@ -1267,6 +1269,17 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
     case 'mcp.reconnect':
       await mcp.sync(settings.mcpServers, true)
       return mcp.statuses()
+    // The only places a login can start: the window's own requests (spec 051 BR-3, AC-3.17).
+    case 'mcp.login':
+      // Not awaited: a login waits up to five minutes for the browser; the row follows the status stream.
+      void mcp.login(request.name).catch(() => {})
+      return mcp.statuses()
+    case 'mcp.logout':
+      await mcp.logout(request.name)
+      return mcp.statuses()
+    case 'mcp.cancelLogin':
+      mcp.cancelLogin(request.name)
+      return mcp.statuses()
     case 'models.list':
       return (await getProvider(request.provider, settings).listModels()).sort()
     case 'images.models':
@@ -1337,7 +1350,7 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       await whatsapp.logout()
       return null
     case 'email.test':
-      return testEmail(settings)
+      return testAccount(personalView(settings), request.accountId, settings.language)
     case 'company.snapshot':
       return companies.snapshot(request.companyId)
     case 'company.task.create':

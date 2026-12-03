@@ -12,7 +12,8 @@ export const REQUEST_MAX_CHARS = 500
 export const FOLLOWUP_KINDS = ['mail-reply', 'web-lookup'] as const
 export type FollowupKind = (typeof FOLLOWUP_KINDS)[number]
 
-const MailTarget = z.strictObject({ to: z.string().min(1), sentAt: z.number() })
+// `accountId`: the mail account that sent it (spec 049); absent in follow-ups saved before, which read the default account.
+const MailTarget = z.strictObject({ to: z.string().min(1), sentAt: z.number(), accountId: z.string().min(1).optional() })
 const WebTarget = z.strictObject({ query: z.string().min(1), seenUrls: z.array(z.string()) })
 
 export const FollowupRecordSchema = z

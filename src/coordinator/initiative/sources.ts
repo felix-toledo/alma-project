@@ -9,7 +9,11 @@ import { candidateOf, isNotableLevel, MAIL_CHECK_MS, type MailHeader, mailCheckD
 import type { FocusState } from '../../shared/initiative/quiet'
 import { admitEvent } from '../../shared/initiative/rate'
 import type { InitiativeSource } from '../../shared/initiative/settings'
+import { mailCheckPlan, pruneMarkers } from '../../shared/mail/background'
+import type { MailView, ResolvedAccount } from '../../shared/mail/view'
 import type { Settings } from '../../shared/types'
+
+type MailMarker = { lastOkAt?: number; blockedBy?: 'login' | 'offline' }
 import type { InitiativeStore } from './store'
 
 export interface InitiativeSourcesDeps {
@@ -74,11 +78,11 @@ export interface MailSourceDeps {
   settings(): Settings
   now(): Date
   focus(): FocusState
-  /** An account is set up (address, hosts and password). */
-  configured(): boolean
+  /** The person's accounts; only the complete ones are read (spec 049 BR-4). */
+  view(): MailView
   online(): Promise<boolean>
-  /** Headers only: sender, subject, date (AC-2.7). */
-  list(since: number): Promise<MailHeader[]>
+  /** Headers only: sender, subject, date (AC-2.7), of one account. */
+  list(account: ResolvedAccount, since: number): Promise<MailHeader[]>
   store: InitiativeStore
   log(line: string): void
 }
@@ -98,22 +102,38 @@ export class MailSource {
       const { store } = this.deps
       const now = this.deps.now()
       if (!mailCheckDue({ now, lastCheckAt: store.state.mail.lastCheckAt, settings: this.deps.settings().initiatives, focus: this.deps.focus() }).due) return
-      if (!this.deps.configured()) return void (this.blocked = 'no-account')
+      const view = this.deps.view()
+      const old = store.state.mail
+      // The marker of the single old mailbox belongs to the account it became: the default one.
+      const markers: Record<string, MailMarker> = Object.keys(old.accounts).length || old.lastOkAt === undefined || !view.defaultId ? old.accounts : { [view.defaultId]: { lastOkAt: old.lastOkAt } }
+      const plan = mailCheckPlan(view, markers, now.getTime(), MAIL_CHECK_MS)
+      if (!plan.length) return void (this.blocked = 'no-account')
       if (!(await this.deps.online())) return void (this.blocked = 'offline')
-      // The first listing looks back one interval.
-      const since = store.state.mail.lastOkAt ?? now.getTime() - MAIL_CHECK_MS
-      try {
-        const found = await this.deps.list(since)
-        // ponytail: at most the 100 newest are kept for the next pass; the pass cuts the snapshot anyway.
-        this.held = [...this.held, ...found].slice(-100)
-        this.blocked = undefined
-        store.update((s) => ({ ...s, mail: { lastCheckAt: now.getTime(), lastOkAt: now.getTime() } }))
-      } catch (error) {
-        // An attempt counts as a check: a refused login is tried again in 3 hours, not at every tick.
-        this.blocked = (error as { text?: { key?: string } }).text?.key === 'tool.email.authRejected' ? 'login' : 'offline'
-        store.update((s) => ({ ...s, mail: { ...s.mail, lastCheckAt: now.getTime() } }))
-        this.deps.log(`[initiative] the mail check failed: ${this.blocked}`)
+      const accounts: Record<string, MailMarker> = pruneMarkers(markers, view)
+      const byId = new Map(view.accounts.map((a) => [a.id, a]))
+      let failed: MailBlock | undefined
+      let listed = 0
+      // One account failing never stops the others (BR-10); it keeps its marker so the next check asks from the same point.
+      for (const { accountId, since } of plan) {
+        const account = byId.get(accountId) as ResolvedAccount
+        try {
+          const found = await this.deps.list(account, since)
+          // ponytail: at most the 100 newest are kept for the next pass; the pass cuts the snapshot anyway.
+          this.held = [...this.held, ...found.map((h) => ({ ...h, account: account.label }))].slice(-100)
+          accounts[accountId] = { lastOkAt: now.getTime() }
+          listed++
+        } catch (error) {
+          const block: MailBlock = (error as { text?: { key?: string } }).text?.key === 'tool.email.authRejected' ? 'login' : 'offline'
+          failed = failed === 'login' ? 'login' : block
+          const previous: number = since
+          accounts[accountId] = { lastOkAt: previous, blockedBy: block }
+          // Ids and counters only: no address, label or error text (spec 049 AC-5.6).
+          this.deps.log(`[initiative] the mail check failed for an account: ${block} (${accountId})`)
+        }
       }
+      this.blocked = failed
+      // An attempt counts as a check: a failed account is tried again in 3 hours, not at every tick.
+      store.update((s) => ({ ...s, mail: { lastCheckAt: now.getTime(), ...(listed ? { lastOkAt: now.getTime() } : old.lastOkAt !== undefined ? { lastOkAt: old.lastOkAt } : {}), accounts } }))
     } catch (error) {
       this.deps.log(`[initiative] the mail source failed: ${error instanceof Error ? error.name : 'error'}`)
     }
