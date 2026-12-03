@@ -523,7 +523,7 @@ _Avoid_: quota, limit
 Specs [036](../.specify/specs/036-alma-browser-read-only/spec.md) and [037](../.specify/specs/037-alma-browser-session-and-actions/spec.md), built (037 apart from its manual walks and the cookie-encryption switch). Terms below come from the owner's answers of 2026-11-08 and 2026-12-03; the engine is decided ([ADR 0026](adr/0026-alma-browser-in-process-in-main.md), accepted). Spec 036 has no open question left; 037 waits on the draft spec [054](../.specify/specs/054-channel-input-prompts-and-secret-replies/spec.md) (how a secret or an input is asked for on Telegram and the other channels).
 
 **Alma's browser**:
-A browser built into the app, driven by agents with the `browser_*` tools and watched by the person in a window of Alma's, with a Stop button. It introduces itself with the name «BROWSER» (owner's wording). Not the Chrome DevTools preset (an MCP connector that drives the person's own Chrome), which stays as an optional extra and is not covered by these rules. Read-only in spec 036; acts in spec 037.
+A browser built into the app, driven by agents with the `browser_*` tools and watched by the person in the browser panel docked on the right of the main window (spec 055, ADR 0027; it was a separate window until 2026-12-03), with a Stop button. The person can also move it to another page themself. It introduces itself with the name «BROWSER» (owner's wording). Not the Chrome DevTools preset (an MCP connector that drives the person's own Chrome), which stays as an optional extra and is not covered by these rules. Read-only in spec 036; acts in spec 037.
 _Avoid_: embedded browser, agent browser, built-in Chrome
 
 **Blocked site**:
@@ -547,8 +547,16 @@ The input in the chat card where the person types a secret that Alma needs in a 
 _Avoid_: password prompt, secret message
 
 **Watch Mode** (browser):
-No action tool acts while the browser window is hidden or minimized (owner decision, 2026-12-03, from the research of how OpenAI's agent behaves). Reading is not affected.
+No action tool acts while the person cannot see the page: the browser panel is collapsed or closed, a modal of Alma covers it, or the main window is hidden or minimized (owner decision, 2026-12-03, from the research of how OpenAI's agent behaves; read as «the page view is shown» since spec 055). Reading is not affected.
 _Avoid_: pause, supervised mode
+
+**Browser panel**:
+The surface of Alma's browser: a panel docked on the right of the main window, next to the chat, that holds the page and a bar (address box, back, forward, reload, the line that says what Alma is doing, Stop, Take control, Give back, the cards, Close). It exists exactly while an attended browser session exists; runs nobody watches have none. The person sizes it with a splitter (about 45% by default, remembered). Spec 055.
+_Avoid_: browser window, side window, tab
+
+**Address box**:
+The editable box of the browser panel where the person types or pastes an address. It follows the same site and network rules as everything Alma opens, it is never shown to the model (Alma sees only the page it leaves open), a word that is not an address is refused and never turned into a search, and an address with no scheme that looks like a host gets `https://`. Spec 055 BR-4.
+_Avoid_: URL bar, search bar, omnibox
 
 ## Language: images and interface
 

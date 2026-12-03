@@ -1,5 +1,7 @@
 # 036 — Plan
 
+> Amendment, 2026-12-03: the watch window, its bar view, `barUrl` and `barPreload` described below are replaced by the docked browser panel of [055](../055-alma-browser-docked-panel/plan.md) ([ADR 0027](../../../docs/adr/0027-alma-browser-docked-in-the-main-window.md)). The engine, the manager, the shared rules and the tools of this plan are unchanged.
+
 <!-- Written 2026-12-03, after the owner answered every question and the status line was set to `ready` on his word. Contracts and signatures only. Skills loaded for the renderer parts: `console-ui` and `umbra-ui`. Follows ADR 0026 (accepted). Spec 054 is built first only where this plan says so (it is not needed by 036). -->
 
 ## 1. Approach

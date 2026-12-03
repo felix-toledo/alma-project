@@ -1,5 +1,7 @@
 # 037 — Plan
 
+> Amendment, 2026-12-03: «the bar» and «the window» below (Take control, Give back, the reason strip, the keep-login card, Watch Mode's window facts) now live in the docked browser panel of [055](../055-alma-browser-docked-panel/plan.md) ([ADR 0027](../../../docs/adr/0027-alma-browser-docked-in-the-main-window.md)); Watch Mode's «visible» means the page view is shown (055 AC-3.4). Nothing else of this plan changes.
+
 <!-- Written 2026-12-03, after the owner answered every question and the status line was set to `ready` on his word. Contracts and signatures only. Skills loaded for the renderer parts: `console-ui` and `umbra-ui`. Follows ADR 0026 (accepted). Built after 054 (channel input prompts) and 036 (the engine and the read tools). Nothing here edits the protected remote layer. -->
 
 ## 1. Approach

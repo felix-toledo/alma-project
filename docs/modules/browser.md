@@ -1,6 +1,6 @@
 # Browser
 
-> Alma's own browser: an agent opens a page, reads it, looks at it and scrolls (spec [036](../../.specify/specs/036-alma-browser-read-only/spec.md)) and, with a switch on, clicks, types, fills in forms, hands the browser to the person and uploads and downloads files (spec [037](../../.specify/specs/037-alma-browser-session-and-actions/spec.md)), in a window the person watches and can stop. Decision: decision: [ADR 0026](../adr/0026-alma-browser-in-process-in-main.md).
+> Alma's own browser: an agent opens a page, reads it, looks at it and scrolls (spec [036](../../.specify/specs/036-alma-browser-read-only/spec.md)) and, with a switch on, clicks, types, fills in forms, hands the browser to the person and uploads and downloads files (spec [037](../../.specify/specs/037-alma-browser-session-and-actions/spec.md)), in a window the person watches and can stop. Decision: [ADR 0026](../adr/0026-alma-browser-in-process-in-main.md). **Amended 2026-12-03 (spec [055](../../.specify/specs/055-alma-browser-docked-panel/spec.md), [ADR 0027](../adr/0027-alma-browser-docked-in-the-main-window.md), not built yet):** the «window» becomes a panel docked on the right of the main window with an address box the person can type in; the table «Where it lives» below is updated by task T53 of 055 when the code lands.
 
 ## What it does
 
