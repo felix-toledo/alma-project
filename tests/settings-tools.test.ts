@@ -292,4 +292,12 @@ describe('secrets', () => {
     expect(result).toContain('Set by the person on the card: openai.')
     expect(result).toContain('Nothing was set for telegram: the field was left empty.')
   })
+
+  it('AC-6.3 the settings card still stages its secret through settings.apply and no input message is involved', async () => {
+    const host = fakeHost({ ok: true, message: 'applied' })
+    await updateSettingsTool.run(secret('openai'), context({}, host))
+    // spec 054 adds channels, not a path: the 041 secret still travels as a settings.apply and nothing of it is an input.* message
+    expect(host.requests.map((request) => request.action)).toEqual(['settings.apply'])
+    expect(JSON.stringify(host.requests)).not.toContain('input.')
+  })
 })

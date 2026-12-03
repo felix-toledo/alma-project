@@ -2,7 +2,8 @@
 // this). Pure and in the app language of the moment, so both channels share it and the tests can read it.
 import { APPROVAL_INPUT_LIMIT, canAnswerFrom } from '../../shared/companyAuthoring'
 import type { Language } from '../../shared/i18n/language'
-import { translate } from '../../shared/i18n/messages'
+import { translate, translateText } from '../../shared/i18n/messages'
+import type { InputRequestSpec } from '../../shared/input/request'
 import type { PendingApproval } from '../../shared/types'
 
 export { APPROVAL_INPUT_LIMIT }
@@ -42,3 +43,22 @@ export function describeTelegramError(language: Language, error: unknown): strin
   if (/409|conflict/i.test(message)) return translate(language, 'tg.conflict')
   return message
 }
+
+export type InputStatus = 'answeredElsewhere' | 'answered' | 'expired' | 'cancelled'
+
+/** The request message for a person on Telegram: what it is for, where it goes, how to answer, and what Telegram cannot protect (spec 054 AC-2.5, AC-2.6). */
+export function inputPromptText(language: Language, spec: InputRequestSpec): string {
+  const destination = spec.destination.slot ? `${spec.destination.host} (${spec.destination.slot})` : spec.destination.host
+  const how = { secret: 'input.tg.secretHow', choice: 'input.tg.choiceHow', value: 'input.tg.valueHow' } as const
+  return [
+    translate(language, 'input.tg.purpose', { purpose: translateText(language, spec.label) }),
+    translate(language, 'input.tg.destination', { destination }),
+    translate(language, how[spec.kind]),
+    spec.kind === 'choice' ? '' : translate(language, 'input.tg.orDesktop'),
+    spec.kind === 'secret' ? `${translate(language, 'input.tg.notEncrypted')} ${translate(language, 'input.tg.willDelete')}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export const inputStatusLine = (language: Language, status: InputStatus): string => translate(language, `input.tg.${status}`)

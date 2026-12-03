@@ -2,7 +2,8 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { DesktopApi, PathInfo, PathRead, SaveAccountAnswer } from '../shared/desktop-api'
 import type { MailAccountInput } from '../shared/mail/accounts'
 import type { UiPrefsPatch } from '../shared/settings-registry'
-import type { AudioEnvelope, CoordinatorMessage, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from '../shared/types'
+import type { InputOutcome } from '../shared/input/request'
+import type { AudioEnvelope, CoordinatorMessage, InputRequestView, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from '../shared/types'
 
 // MessagePorts can't cross the context bridge, so the preload keeps the port and relays messages.
 let port: MessagePort | null = null
@@ -103,6 +104,17 @@ const api: DesktopApi = {
     inspect: (path: string): Promise<PathInfo> => ipcRenderer.invoke('attach:inspect', path),
     read: (path: string): Promise<PathRead> => ipcRenderer.invoke('attach:read', path)
   },
+  onInputRequest(listener: (request: InputRequestView) => void): () => void {
+    const handler = (_event: unknown, request: InputRequestView): void => listener(request)
+    ipcRenderer.on('input:request', handler)
+    return () => ipcRenderer.removeListener('input:request', handler)
+  },
+  onInputClosed(listener: (requestId: string, why: InputOutcome | 'answeredElsewhere') => void): () => void {
+    const handler = (_event: unknown, requestId: string, why: InputOutcome | 'answeredElsewhere'): void => listener(requestId, why)
+    ipcRenderer.on('input:closed', handler)
+    return () => ipcRenderer.removeListener('input:closed', handler)
+  },
+  answerInput: (requestId: string, answer: { value: string } | { cancel: true }): Promise<void> => ipcRenderer.invoke('input:answer', requestId, answer),
   onOpenThread(listener: (threadId: string) => void): () => void {
     openListeners.add(listener)
     if (unopened) listener(unopened)

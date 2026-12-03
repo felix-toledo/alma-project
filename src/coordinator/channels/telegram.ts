@@ -20,7 +20,9 @@ import {
   type MenuView
 } from './home-menu'
 import type { Answer as InitiativeAnswer } from '../../shared/initiative/feedback'
-import { APPROVAL_INPUT_LIMIT, approvalButtons, approvalPrompt, approvalToast, describeTelegramError } from './texts'
+import type { MessageRef, TelegramPromptPort } from '../input/broker'
+import type { InputRequestSpec } from '../../shared/input/request'
+import { APPROVAL_INPUT_LIMIT, approvalButtons, approvalPrompt, approvalToast, describeTelegramError, type InputStatus, inputPromptText, inputStatusLine } from './texts'
 
 const TELEGRAM_LIMIT = 4096
 /** Initiative messages remembered so an answer can edit them (spec 035). */
@@ -47,6 +49,13 @@ export interface TelegramDeps {
   /** Records the answer to an initiative (spec 035 AC-4.1); false when the id is unknown or already answered. */
   initiativeFeedback?(id: string, answer: InitiativeAnswer): boolean
   onStatus(status: TelegramStatus): void
+  /** Requests for input (spec 054): the owner's text goes here before it becomes a turn. */
+  inputs?: {
+    offerTelegramText(chatId: number, ref: MessageRef, text: string): Promise<'consumed' | 'ordinary'>
+    cancelFromTelegram(requestId: string): void
+    answerChoice(requestId: string, index: number): Promise<void>
+    closeAll(reason: 'cancelled'): void
+  }
   /** The house behind the /home panel; snapshot() is null while it is off or still connecting. */
   home?: {
     enabled(): boolean
@@ -108,6 +117,9 @@ export class TelegramChannel {
   private initiativeMessages = new Map<string, { chatId: number; messageId: number; text: string }>()
   private offApprovals: (() => void) | null = null
   private homeTokens = new HomeTokens()
+  /** The messages of open requests for input, to edit them and to answer a question about a failed deletion. */
+  private inputMessages = new Map<string, { ref: MessageRef; text: string; keep?: { ref: MessageRef; answer(answer: 'keep' | 'cancel' | 'none'): void } }>()
+  private boundChat: number | null | undefined
 
   constructor(private deps: TelegramDeps) {}
 
@@ -127,6 +139,9 @@ export class TelegramChannel {
 
   /** Starts, restarts or stops the bot to match settings (call on every settings change). */
   async sync(): Promise<void> {
+    const chat = this.deps.settings().telegram.chatId
+    if (this.boundChat != null && chat !== this.boundChat) this.deps.inputs?.closeAll('cancelled')
+    this.boundChat = chat
     const token = this.deps.settings().telegram.enabled ? this.deps.token() : ''
     if (token === this.runningToken) return
     await this.stop()
@@ -163,7 +178,7 @@ export class TelegramChannel {
     const detach = (work: Promise<void>): void => void work.catch((error) => console.error('[telegram]', error))
     bot.command('start', (ctx) => this.onStart(ctx))
     bot.command('nuevo', (ctx) => this.onNew(ctx))
-    bot.on('message:text', (ctx) => detach(this.onText(ctx, ctx.message.text)))
+    bot.on('message:text', (ctx) => detach(this.onTextMessage(ctx)))
     bot.on(['message:voice', 'message:audio'], (ctx) => detach(this.onVoice(ctx)))
     bot.on('message:photo', (ctx) => detach(this.onPhoto(ctx)))
     bot.on('callback_query:data', (ctx) => this.onCallback(ctx))
@@ -176,6 +191,8 @@ export class TelegramChannel {
     this.offApprovals = null
     this.approvalMessages.clear()
     this.initiativeMessages.clear()
+    this.deps.inputs?.closeAll('cancelled')
+    this.inputMessages.clear()
     if (bot?.isRunning()) await bot.stop().catch(() => {})
   }
 
@@ -289,6 +306,17 @@ ${ctx.message!.caption}` : ''}`)
     }
   }
 
+  /** A text message: the owner's reply to an open request for input is taken here, before it can become a turn (spec 054). Voice and photos reach `onText` directly and are never replies. */
+  private async onTextMessage(ctx: Context): Promise<void> {
+    const text = ctx.message?.text
+    const chatId = ctx.chat?.id
+    // authorizeChat alone (no binding, no audit): a request can only be open in a chat that is already bound
+    if (text !== undefined && chatId !== undefined && this.deps.inputs && authorizeChat(this.deps.settings().telegram, ctx.chat, ctx.from?.username) === 'ok') {
+      if ((await this.deps.inputs.offerTelegramText(chatId, { chatId, messageId: ctx.message!.message_id }, text)) === 'consumed') return
+    }
+    return this.onText(ctx, text ?? '')
+  }
+
   private async onText(ctx: Context, text: string): Promise<void> {
     if (!this.check(ctx)) return this.deny(ctx)
     // /home opens the panel instead of asking the agent. It is caught here (not with bot.command) because grammY
@@ -363,6 +391,7 @@ ${ctx.message!.caption}` : ''}`)
 
   private async onCallback(ctx: Context): Promise<void> {
     const data = ctx.callbackQuery?.data ?? ''
+    if (data.startsWith('ip:')) return this.onInputCallback(ctx, data)
     if (data.startsWith('hm:')) {
       if (!this.check(ctx)) return void (await ctx.answerCallbackQuery())
       return this.onHomeCallback(ctx, data)
@@ -373,6 +402,71 @@ ${ctx.message!.caption}` : ''}`)
     if (!match || !this.check(ctx)) return void (await ctx.answerCallbackQuery())
     this.deps.respondApproval(match[1], match[2] as 'allow' | 'always' | 'deny')
     await ctx.answerCallbackQuery({ text: approvalToast(this.deps.settings().language, match[2] as 'allow' | 'always' | 'deny') })
+  }
+
+  /** The request for input as a Telegram port: the broker decides, this only talks to the chat (spec 054). */
+  readonly prompts: TelegramPromptPort = {
+    send: (spec) => this.sendInput(spec),
+    edit: (ref, status) => this.editInput(ref, status),
+    deleteReply: async (ref) => {
+      try {
+        return Boolean(await this.bot?.api.deleteMessage(ref.chatId, ref.messageId))
+      } catch {
+        return false
+      }
+    },
+    askKeep: (ref, requestId) => this.askKeep(ref, requestId)
+  }
+
+  private async sendInput(spec: InputRequestSpec): Promise<MessageRef | null> {
+    const chatId = this.deps.settings().telegram.chatId
+    if (!this.bot || chatId === null) return null
+    const language = this.deps.settings().language
+    const text = inputPromptText(language, spec)
+    const keyboard = new InlineKeyboard()
+    if (spec.kind === 'choice') spec.options?.forEach((option, index) => keyboard.text(option, `ip:${spec.requestId}:c${index}`).row())
+    keyboard.text(this.text('input.tg.cancel'), `ip:${spec.requestId}:cancel`)
+    const message = await this.bot.api.sendMessage(chatId, text, { reply_markup: keyboard })
+    const ref = { chatId, messageId: message.message_id }
+    this.inputMessages.set(spec.requestId, { ref, text })
+    return ref
+  }
+
+  /** The request message says how it ended and loses its buttons; a pending Keep question is answered "none". */
+  private async editInput(ref: MessageRef, status: InputStatus): Promise<void> {
+    const found = [...this.inputMessages.entries()].find(([, entry]) => entry.ref.messageId === ref.messageId)
+    if (!found) return
+    const [requestId, entry] = found
+    this.inputMessages.delete(requestId)
+    entry.keep?.answer('none')
+    await this.bot?.api.editMessageText(ref.chatId, ref.messageId, `${entry.text}\n\n${inputStatusLine(this.deps.settings().language, status)}`).catch(() => {})
+  }
+
+  /** After a failed deletion: the person confirms (Continue) or cancels. The wording never repeats the reply. */
+  private async askKeep(_reply: MessageRef, requestId: string): Promise<'keep' | 'cancel' | 'none'> {
+    const entry = this.inputMessages.get(requestId)
+    if (!this.bot || !entry) return 'none'
+    const keyboard = new InlineKeyboard().text(this.text('input.tg.keep'), `ip:${requestId}:keep`).text(this.text('input.tg.cancel'), `ip:${requestId}:drop`)
+    const message = await this.bot.api.sendMessage(entry.ref.chatId, this.text('input.tg.deleteFailed'), { reply_markup: keyboard })
+    return new Promise((resolve) => {
+      entry.keep = { ref: { chatId: entry.ref.chatId, messageId: message.message_id }, answer: resolve }
+    })
+  }
+
+  /** A tap on a request for input: only the bound chat answers, a stale button does nothing. */
+  private async onInputCallback(ctx: Context, data: string): Promise<void> {
+    const match = /^ip:([\w-]+):(cancel|keep|drop|c\d+)$/.exec(data)
+    if (!match || !this.check(ctx)) return void (await ctx.answerCallbackQuery())
+    const [, requestId, action] = match
+    const entry = this.inputMessages.get(requestId)
+    await ctx.answerCallbackQuery()
+    if (!entry) return
+    if (action === 'cancel') this.deps.inputs?.cancelFromTelegram(requestId)
+    else if (action === 'keep' || action === 'drop') {
+      const keep = entry.keep
+      entry.keep = undefined
+      keep?.answer(action === 'keep' ? 'keep' : 'cancel')
+    } else await this.deps.inputs?.answerChoice(requestId, Number(action.slice(1)))
   }
 
   /** A tap on an initiative's buttons: only the bound chat answers, and the keyboard goes away once it is recorded. */

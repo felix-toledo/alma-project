@@ -364,6 +364,8 @@ Amendments are made when the plan lands, not in this draft.
 | 022 security and privacy | BR-9 inventory (Tailscale, push services), BR-12 owner-only access, AC-3.11 list of audited actions (`actor: 'remote'` events), AC-8.2 erase and AC-8.1 export of device records |
 | 023 app shell | the tray kill switch item |
 
+- **Amended by [054](../054-channel-input-prompts-and-secret-replies/spec.md) (2026-12-03):** the phone app's secret path is not built by 054: a request for a secret raised in a run started on the phone is refused with "needed at the desktop" (054 AC-6.1, AC-6.2). Building it would change the protected remote layer and a new frame kind on the encrypted channel, and only the owner approves that (054 task T40).
+
 ## 8. Open Questions
 Unchecked items block `ready`. Checked items are answered and written into §3/§5/§6. All 29 are answered (OQ-29 was found by the spikes); only the human sets `ready`.
 

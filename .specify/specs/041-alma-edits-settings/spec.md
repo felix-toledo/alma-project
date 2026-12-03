@@ -166,6 +166,8 @@ Proposed dictionary keys (es / en): `settingsTool.cardTitle` ¿Cambiar esta conf
 
 Written on 2026-12-03 (tasks T19 and T36), as dated notes in each spec: 006, 004, 017, 022, 023 and 049, and this spec's row in `.specify/specs/README.md`; 026 and 040 are unchanged by design; the `docs/` files were written by the implementer.
 
+- **Amended by [054](../054-channel-input-prompts-and-secret-replies/spec.md) (2026-12-03):** Q7 is unchanged for the tools of this spec (the change tool is still not offered on Telegram, WhatsApp, voice or the phone), but a secret path now exists on Telegram for tools that take one (054 AC-2.1 to AC-2.7); the desktop secret field of AC-4.3 to AC-4.5 works exactly as before (054 AC-6.3, BR-11).
+
 ## 8. Open Questions
 Q1 to Q13 decided on 2026-12-02 and Q14 to Q17 on 2026-12-03. Each answer is written into §5, §6 and §7. No question is open.
 

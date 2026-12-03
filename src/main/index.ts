@@ -49,6 +49,7 @@ import { createCredentialStore } from './oauth/credentials'
 import { createOAuthHostHandler, isOAuthRequest } from './oauth/host'
 import { createLoopback } from './oauth/loopback'
 import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, mcpRemoteLines, REMOTE_OPEN_URLS, remoteDialog, securityDialog, settingsOwedLines, trayMenu, trayState } from './messages'
+import { deliver, discard } from './input-sinks'
 import { movedExclusions } from './remote-exclusions'
 import { type TrackerInput, type TrackerState, trackPresence } from './presence'
 import { renderSvgToPng } from './render'
@@ -413,6 +414,8 @@ async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; m
       return 'changes' in request ? applySettingsChanges(request) : applyAgentSettings(request)
     case 'ui.prefs':
       return applyUiPrefs(request.patch)
+    case 'input.supply':
+      return { ok: (await deliver(request.requestId, request.value)) === 'ok', message: '' }
     case 'instagram.publish':
       return publishToInstagram(request, settings.get().language).then((result) => {
         audit({ action: 'instagram.publish', actor: 'agent', outcome: result.ok ? 'ok' : 'error' })
@@ -559,6 +562,14 @@ function startCoordinator(): void {
         break
       case 'landing':
         landing = message.threadId
+        break
+      case 'input.request':
+        mainWindow?.webContents.send('input:request', message.request)
+        break
+      case 'input.closed':
+        // A request that ended without a value (Stop, expiry, answered on Telegram): the consumer's staged sink goes too.
+        if (message.why !== 'given') discard(message.requestId)
+        mainWindow?.webContents.send('input:closed', message.requestId, message.why)
         break
     }
   })
@@ -729,6 +740,14 @@ function registerIpc(): void {
   })
   handle('mcp:dropSecrets', (_event, threadId: unknown, server: unknown) => {
     if (typeof threadId === 'string' && typeof server === 'string') stagedSecrets.drop(stagedKey(threadId, server))
+  })
+  // A typed secret goes window -> main -> the consumer's sink; the coordinator only learns the outcome (spec 054 AC-1.4).
+  handle('input:answer', async (_event, requestId: unknown, answer: unknown) => {
+    if (typeof requestId !== 'string') return
+    const typed = typeof answer === 'object' && answer !== null && 'value' in answer && typeof answer.value === 'string' ? answer.value : null
+    const outcome = typed !== null && (await deliver(requestId, typed)) === 'ok' ? 'given' : 'cancelled'
+    if (outcome === 'cancelled') discard(requestId)
+    postToCoordinator({ type: 'input.answered', requestId, outcome })
   })
   ipcMain.on('ui:prefs.applied', (event, answer: { id?: unknown; previous?: unknown }) => {
     if (!isTrusted(event) || typeof answer?.id !== 'string') return

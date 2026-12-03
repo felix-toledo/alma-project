@@ -1,7 +1,8 @@
 import type { ReadFailure } from './attach/rules'
 import type { MailAccountError, MailAccountInput } from './mail/accounts'
 import type { UiPrefsPatch } from './settings-registry'
-import type { CoordinatorMessage, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from './types'
+import type { InputOutcome } from './input/request'
+import type { CoordinatorMessage, InputRequestView, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from './types'
 
 /** What `mail.saveAccount` answers: the account's id and the new settings, or why it was refused (spec 049 AC-1.3, AC-1.4). */
 export type SaveAccountAnswer = { ok: true; id: string; settings: PublicSettings } | { ok: false; error: MailAccountError }
@@ -69,6 +70,10 @@ export interface DesktopApi {
     /** The bytes of a granted path (size checked before reading); the grant is used up. */
     read(path: string): Promise<PathRead>
   }
+  /** Requests for input raised by an agent (spec 054). The value of an answer goes to main only, never to the coordinator. */
+  onInputRequest(listener: (request: InputRequestView) => void): () => void
+  onInputClosed(listener: (requestId: string, why: InputOutcome | 'answeredElsewhere') => void): () => void
+  answerInput(requestId: string, answer: { value: string } | { cancel: true }): Promise<void>
   /** A notification was clicked: show this thread. */
   onOpenThread(listener: (threadId: string) => void): () => void
   /** A reminder fired: shown inside the app too, since OS toasts can be dropped. */

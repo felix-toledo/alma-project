@@ -11,6 +11,7 @@ import { Backdrop } from './umbra/Backdrop'
 import { Icon } from './umbra/Icon'
 import { playUISound } from './umbra/useUISound'
 import { ChatView } from './components/ChatView'
+import { InputRequests } from './components/InputRequestCard'
 import { RoutinesDialog } from './components/RoutinesDialog'
 import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDialog'
 import { OnboardingView } from './onboarding/OnboardingView'
@@ -495,6 +496,7 @@ export function App(): React.JSX.Element {
         </main>
       )}
       {settings && <VoiceLayer settings={settings} status={state.voice} />}
+      <InputRequests />
       {reminders.length > 0 && (
         <div className="reminder-stack" role="status" aria-live="assertive">
           {reminders.map((reminder) => (

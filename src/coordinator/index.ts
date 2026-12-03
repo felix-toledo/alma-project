@@ -74,6 +74,7 @@ import { InitiativeSources, MailSource } from './initiative/sources'
 import { InitiativeStore } from './initiative/store'
 import { hasKey } from '../shared/attach/readers'
 import { TelegramChannel } from './channels/telegram'
+import { InputBroker } from './input/broker'
 import { WhatsAppChannel } from './channels/whatsapp'
 import { CompanyEngine } from './company/engine'
 import { CompanyStore } from './company/store'
@@ -159,6 +160,24 @@ function notifyApproval(approval: PendingApproval): void {
   const caption = approval.preview?.caption?.split('\n')[0]
   toParent({ type: 'notify', ...approvalNotice(settings.language, { toolName: approval.toolName, caption }, thread.title), threadId: thread.id })
 }
+
+// Requests for input (spec 054): the value of a secret goes to the consumer's sink in main, never through a model call.
+const inputs = new InputBroker({
+  now: Date.now,
+  after: (ms, fn) => {
+    const timer = setTimeout(fn, ms)
+    return () => clearTimeout(timer)
+  },
+  emit: toParent,
+  hostSupply: async (requestId, value) => ((await host.request({ action: 'input.supply', requestId, value })).ok ? 'ok' : 'rejected'),
+  audit,
+  telegram: {
+    send: (spec) => telegram.prompts.send(spec),
+    edit: (ref, status) => telegram.prompts.edit(ref, status),
+    deleteReply: (ref) => telegram.prompts.deleteReply(ref),
+    askKeep: (ref, requestId) => telegram.prompts.askKeep(ref, requestId)
+  }
+})
 
 const approvals = new ApprovalBroker((event) => {
   broadcast(event)
@@ -315,6 +334,8 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     approvals,
     mcp: mcpToolPort(mcp),
     mcpConnect: mcpConnectPort(mcp),
+    inputs,
+    inputChannel: thread.channel,
     host,
     knowledge: company ? vaultFor(company.vault) : knowledge,
     emit: broadcast,
@@ -634,6 +655,7 @@ const telegram = new TelegramChannel({
   initiativeFeedback: (id, answer) => initiatives?.feedback(id, answer, 'telegram') ?? false,
   respondApproval: quiet.respondApproval((approvalId, decision) => approvals.respond(approvalId, decision, 'telegram')),
   onStatus: (status) => broadcast({ type: 'telegram.status', status }),
+  inputs,
   home: {
     enabled: () => settings.home.enabled,
     snapshot: () => (home.hub.ready ? home.hub.snapshot() : null),
@@ -1622,6 +1644,9 @@ process.parentPort.on('message', (event) => {
       break
     case 'landing.used':
       dream?.landingUsed(message.threadId)
+      break
+    case 'input.answered':
+      inputs.answerFromDesktop(message.requestId, message.outcome)
       break
     case 'home.connect':
       void home

@@ -49,6 +49,9 @@ Defined in `src/shared/desktop-api.ts`, built in `src/preload/index.ts`, exposed
 | `instagram.status()` / `connect()` / `disconnect()` | `Promise<InstagramStatus>` | `invoke('instagram:status' \| 'instagram:connect' \| 'instagram:disconnect')` | No arguments |
 | `onOpenThread(listener)` | `(threadId) => void` | `on('app:openThread')` | n/a |
 | `onReminder(listener)` | `({ title, body }) => void` | `on('app:reminder')` | n/a |
+| `onInputRequest(listener)` | `(InputRequestView) => void` | `on('input:request')` | n/a |
+| `onInputClosed(listener)` | `(requestId, why) => void` | `on('input:closed')` | n/a |
+| `answerInput(requestId, answer)` | `(string, { value: string } | { cancel: true }) => Promise<void>` | `invoke('input:answer')` | `requestId` must be a string; the value goes to main only (spec 054) |
 | `pickFolder()` | `Promise<string \| null>` | `invoke('dialog:pickFolder')` | No arguments |
 | `openPath(path)` | `Promise<string>` (empty = ok, otherwise an error text) | `invoke('shell:openPath', path)` | Hand-written, see below |
 | `defaultVaultPath()` | `Promise<string>` | `invoke('vault:defaultPath')` | No arguments |
@@ -84,6 +87,7 @@ All `ipcMain.handle` channels go through `handle()` in `src/main/index.ts`, whic
 | `attach:pick` | none | `string[]` | Native file dialog (several files, no type filter, title in the app language); the returned paths are granted; cancelling returns `[]` and grants nothing (spec 030) | `src/main/attach.ts` `pickPaths` |
 | `attach:inspect` | `path: string` | `PathInfo` | For a granted path: `{kind:'file', name, size}`, or `{kind:'folder', name, files, skipped}` (direct regular files only; links, junctions and subfolders count as skipped, and the listed files become granted), or `{kind:'failed', reason}`. An ungranted path answers `denied` | Grants are in memory, 5 minutes, at most 1000 |
 | `attach:read` | `path: string` | `PathRead` | For a granted path, once: `{ok:true, name, size, base64}` or `{ok:false, reason}` (`missing`, `is-folder`, `denied`, `busy`, `unreadable`, `too-big`). The size comes from `lstat` before reading, a link is never followed, at most 2 MiB + 1 byte is read | The grant is used up even when the read fails |
+| `input:answer` | `requestId, answer: { value } | { cancel }` | `void` | A request for input answered on the desktop (spec 054): a typed value goes to the consumer's sink in main (`deliver`, `src/main/input-sinks.ts`), then main sends `input.answered` (outcome only, never the value) to the coordinator; a cancel discards the sink | `requestId` a string, `value` a string or the answer is a cancel |
 
 ### Fire-and-forget channel (renderer to main)
 
@@ -102,6 +106,8 @@ All `ipcMain.handle` channels go through `handle()` in `src/main/index.ts`, whic
 | `ui:prefs.apply` | `{ id, patch }` | Main applies an interface-preference change an agent proposed (spec 041); the window answers with `ui:prefs.applied` `{ id, previous }` | `ui.onPrefs` |
 | `app:openThread` | `threadId: string` | A notification was clicked, or the window opened with a pending greeting landing (spec 033) | `onOpenThread` |
 | `app:reminder` | `{ title, body }` | A `notify` with `always` (reminders, home notices): also shown in-app because OS toasts can be dropped | `onReminder` |
+| `input:request` | `InputRequestView` | The coordinator raised a request for input (spec 054): the window shows the card | `onInputRequest` |
+| `input:closed` | `requestId, why` | The request ended (answered elsewhere, cancelled, expired): the card is removed and a staged sink is dropped | `onInputClosed` |
 
 ### Not an IPC channel but part of the surface
 
@@ -299,6 +305,7 @@ Over the utility process `parentPort`. Types in `src/shared/types.ts`. Unvalidat
 | `voice.trigger` | none | The global hotkey was pressed | `voice.trigger()` |
 | `presence` | `event`: `{ kind: 'unlock' \| 'resume' \| 'idle-return', absenceMs: number \| null }`, `{ kind: 'start' }` or `{ kind: 'active' }` (spec 034) | Windows reported `unlock-screen` or `resume`; the once-a-minute idle poll saw a return after a period without input (`idle-return`) or input in the last minute (`active`); `start` once per app process, right after the first `init` | `presence?.receive(event)`: validated with Zod (a malformed one is dropped and logged without its payload), then the once-a-day rule. Dropped when there is no coordinator or it has not had `init` yet; main never queues or replays it |
 | `landing.used` | `threadId` | The window opened on the greeting conversation it was told to land in (spec 033 BR-29) | `dream.landingUsed(threadId)`: the desktop landing is consumed; later openings behave as today |
+| `input.answered` | `requestId, outcome: 'given' | 'cancelled'` | A request for input was answered on the desktop (spec 054); never carries the value | `InputBroker.answerFromDesktop`: closes it and the Telegram message |
 
 ### Coordinator to main (`CoordinatorToParent`)
 
@@ -310,6 +317,8 @@ Over the utility process `parentPort`. Types in `src/shared/types.ts`. Unvalidat
 | `host.request` | `reqId, request: HostRequest` | See below; answers with `host.result` |
 | `home.connected` | `reqId, ok` | The answer to `home.connect`: whether the engine connected, never its error text (it can hold the address) | Resolves the waiting `settings.apply`, which replies `;home:connected` or `;home:failed` |
 | `landing` | `threadId` | Keeps it as the pending landing (spec 033 BR-29). At the window's next opening (shown from hidden, minimized or not yet created, the first show at start included; `show` and `restore` events) or a click on the greeting's notification, sends `app:openThread` and posts `landing.used`. A window already visible keeps it for its next opening. Posted when the greeting is delivered and again after `init` while the state still holds a desktop landing |
+| `input.request` | `request: InputRequestView` | Forwards it to the window as `input:request` (spec 054) |
+| `input.closed` | `requestId, why` | Drops the staged sink unless it was given, and forwards `input:closed` to the window |
 
 ### Phone API: the greeting landing (spec 033)
 
@@ -335,6 +344,7 @@ The coordinator wraps these in `host.request(...)` (`Host` in `src/coordinator/t
 | `oauth.cancel` | `loginId` | OAuth login | Closes that listener and ends a waiting `oauth.authorize` as `cancelled` | none |
 | `credential.get` / `credential.set` / `credential.delete` | `slot` (and `value`) | OAuth login, token refresh | Reads, seals and writes, or deletes one slot of `oauth-credentials.json`; `get` replies the opened JSON text in `message` | none |
 | `credential.deleteWhere` | `prefix` | `McpManager.sync` | Deletes every slot that starts with the prefix (`mcp:<name>@`) | none |
+| `input.supply` (spec 054) | `requestId, value` | `InputBroker` (a secret typed on Telegram, or the option of a choice) | Gives the value once to the sink the consumer registered (`deliver`); `ok` says whether the sink accepted it | none; the value is never logged, and an error from the sink is not returned |
 
 Reply: `{ ok: boolean, message: string }`; for `secret.*` the result text is in `message`, so an error text and a secret travel in the same field.
 

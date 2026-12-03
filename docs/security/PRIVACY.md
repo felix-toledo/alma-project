@@ -63,6 +63,13 @@ They are activated only when the person loads the key or chooses the service. Re
 | Alma's relay, run by the project maintainer | Sealed frames it cannot open, and the metadata listed below: addresses, timing, sizes, the routing id. Nothing is kept | Remote access on, with «Alma's relay» selected (opt-in, off by default) |
 | Cloudflare (hosts the relay and serves the phone app) | The same sealed frames and metadata as the relay, as host and TLS terminator, plus the public phone app files. Its own logs follow its policy (to verify, below) | Same as the row above |
 
+### A secret typed on Telegram (spec [054](../../.specify/specs/054-channel-input-prompts-and-secret-replies/spec.md)): what Telegram sees
+
+- **What Telegram sees.** When an agent needs a password or a code and the run was started on Telegram, the request is also sent as a message and the owner may answer it in the chat. The request message (what it is for, the site) and the reply (the secret itself) pass through Telegram's servers, which are not end-to-end encrypted for bots, for a moment: the bot deletes the reply right after it arrives, and tells the owner when it cannot.
+- **What Alma keeps.** Nothing. The value goes from the coordinator's memory to the main process and to the one consumer that asked for it; it is never written to a thread, a log, a model call or the audit trail. The audit line `input.secret` holds the channel, the outcome (given, cancelled, expired, refused) and the site or slot.
+- **What the model sees.** One line from a dictionary key saying that a secret was given, cancelled or expired; never the value.
+- **Where it is not offered.** WhatsApp, voice, company agents, subagents, unattended runs and, until the owner approves it, the phone app: the person is told they are needed at the desktop.
+
 ### Chat attachments (spec 030): the notice, the measures and their limits
 
 What is built, from the code. The desktop composer and, since spec 031, the paired phone's chat (next subsection); Telegram, WhatsApp, voice and company agents' conversations take no attachments. The phone never receives the files themselves, only their names, kinds and sizes.

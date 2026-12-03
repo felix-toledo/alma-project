@@ -1,4 +1,5 @@
 // Types shared by the main process, the coordinator utility process and the renderer.
+import type { InputKind, InputLabel, InputOutcome } from './input/request'
 import type { Language } from './i18n/language'
 import type { OnboardingSettings } from './onboarding/settings'
 import type { MailAccount, PublicMailAccount } from './mail/accounts'
@@ -999,6 +1000,8 @@ export type ParentToCoordinator =
   | { type: 'presence'; event: PresenceEvent }
   /** The window opened on the greeting conversation it was told to land in (spec 033 BR-29). */
   | { type: 'landing.used'; threadId: string }
+  /** A request for input was answered or cancelled on the desktop (spec 054). The value never travels here: it went window -> main. */
+  | { type: 'input.answered'; requestId: string; outcome: 'given' | 'cancelled' }
 
 /** Things only the main process can do for the coordinator: it owns windows and the browser session. */
 export type HostRequest =
@@ -1033,6 +1036,8 @@ export type HostRequest =
   | { action: 'settings.apply'; changes: SettingsChangeInput; origin: { tool: string; threadId: string } }
   /** Interface preferences live in the window (spec 041 AC-5.4); the reply `message` is the previous values as JSON, or `noWindow`. */
   | { action: 'ui.prefs'; patch: UiPrefsPatch }
+  /** A secret typed on a channel, handed to the sink the consumer registered in main (spec 054). The reply `ok` says whether the sink accepted it. */
+  | { action: 'input.supply'; requestId: string; value: string }
 
 /** The JSON inside the host reply `message` of `oauth.listen` and `oauth.authorize`. */
 export type OAuthHostReply =
@@ -1040,7 +1045,19 @@ export type OAuthHostReply =
   | { ok: true; code: string }
   | { ok: false; reason: 'port-busy' | 'denied' | 'timed-out' | 'cancelled' | 'browser-failed' | 'bad-url' }
 
+/** A request for input as the desktop card shows it (spec 054). */
+export interface InputRequestView {
+  requestId: string
+  kind: InputKind
+  label: InputLabel
+  destination: { host: string; slot?: string }
+  options?: string[]
+  telegramToo: boolean
+}
+
 export type CoordinatorToParent =
+  | { type: 'input.request'; request: InputRequestView }
+  | { type: 'input.closed'; requestId: string; why: InputOutcome | 'answeredElsewhere' }
   /** The user picked "Siempre permitir": main persists it in settings and pushes them back. */
   | { type: 'alwaysAllow'; toolName: string }
   | { type: 'host.request'; reqId: number; request: HostRequest }

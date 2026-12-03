@@ -17,6 +17,7 @@ import { CHANNEL_GUIDES, companyBlock, DELEGATE_BLOCK, environmentBlock, fragmen
 import type { KnowledgeBase } from './knowledge/base'
 import { knowledgeTools } from './knowledge/tools'
 import type { McpToolPort } from './mcp-oauth'
+import { type InputOrigin, inputOriginOf } from '../shared/input/request'
 import { getProvider } from './providers'
 import type { ToolSpec } from './providers/types'
 import { builtinToolsByName } from './tools'
@@ -54,6 +55,10 @@ export interface RunContext {
   mcp: McpToolPort
   /** Only for `connect_mcp` (spec 052); absent in tests that do not need the state of a saved server. */
   mcpConnect?: McpConnectPort
+  /** Requests for input (spec 054). */
+  inputs?: ToolContext['inputs']
+  /** Where the run started: `telegram` for a Telegram run, absent for the desktop. */
+  inputChannel?: InputOrigin
   host: Host
   /** The active vault: its memories and relevant notes go into the prompt, and its tools are offered. */
   knowledge: KnowledgeBase | null
@@ -380,6 +385,8 @@ async function executeTool(
     attachments: ctx.attachments,
     search: ctx.search,
     mcp: ctx.mcpConnect,
+    inputs: ctx.inputs,
+    inputOrigin: inputOriginOf({ unattended: ctx.unattended, inCompany: Boolean(ctx.company), depth: ctx.depth, channel: ctx.inputChannel }),
     followups: ctx.followups ?? undefined,
     sendTelegramPhoto: ctx.sendTelegramPhoto
   }

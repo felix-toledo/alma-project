@@ -10,6 +10,7 @@ import type { HomeService } from '../home'
 import type { FollowupHost } from '../../shared/followup/tool'
 import type { SearchHost } from './search/types'
 import type { MailGateway } from './email'
+import type { InputOrigin, InputOutcome, InputRequestSpec } from '../../shared/input/request'
 
 /**
  * read: never needs approval. write/exec: go through the approval policy.
@@ -47,6 +48,12 @@ export interface McpConnectPort {
   waitFor(name: string, signal: AbortSignal, ms: number): Promise<McpServerStatus>
   /** Starts the browser login of a server that answered 401 (spec 051 AC-3.12: the allowed card is the person's action). */
   startLogin?(name: string): Promise<'started' | 'unavailable'>
+}
+
+/** What a consumer's tool uses to ask the person for input (spec 054). The value never comes back through it. */
+export interface InputPromptPort {
+  /** Resolves when the request is answered, cancelled or expired. Never carries the value. */
+  raise(spec: InputRequestSpec, origin: InputOrigin, signal: AbortSignal): Promise<InputOutcome>
 }
 
 export interface ToolContext {
@@ -89,6 +96,10 @@ export interface ToolContext {
   mcp?: McpConnectPort
   /** The mail network seam (spec 049); absent means the real one. Tests pass a fake. */
   mail?: MailGateway
+  /** Requests for input (spec 054); absent in tests and unattended runs: a tool that needs it fails with a plain error. */
+  inputs?: InputPromptPort
+  /** Where the run started, for `inputs.raise`. */
+  inputOrigin?: InputOrigin
   /** The user's linked WhatsApp, when it's turned on. */
   whatsapp?: {
     resolve(to: string): Promise<{ jid: string; label: string }>
