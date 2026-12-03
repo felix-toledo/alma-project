@@ -518,6 +518,30 @@ _Avoid_: watch, reminder (that is the person's own), routine (that runs a full a
 The day's pool of things Alma starts on its own: notable messages and follow-ups it creates unasked. It is 5 until the person has 5 days of use and then follows their average prompts per day. A follow-up the person asked for does not use it.
 _Avoid_: quota, limit
 
+## Language: Alma's browser
+
+Specs [036](../.specify/specs/036-alma-browser-read-only/spec.md) and [037](../.specify/specs/037-alma-browser-session-and-actions/spec.md), both `draft` (not built; their open questions are in the specs). Terms below come from the owner's answers of 2026-11-08 and 2026-12-03; every other detail is still an open question.
+
+**Alma's browser**:
+A browser built into the app, driven by agents with the `browser_*` tools and watched by the person in a window of Alma's, with a Stop button. Not the Chrome DevTools preset (an MCP connector that drives the person's own Chrome), which stays as an optional extra and is not covered by these rules. Read-only in spec 036; acts in spec 037.
+_Avoid_: embedded browser, agent browser, built-in Chrome
+
+**Blocked site**:
+A site Alma's browser never opens: banking, health and mail sites (owner decision, 2026-11-08) and the person's own local network, plus any host on the person's own blocked list. How a site is recognized is spec 036 Q7.
+_Avoid_: banned site, blacklist
+
+**Browser run**:
+The time between the first browser tool call of a run and the browser's close; it has its own clean, in-memory session that is thrown away at the end. Nothing is kept, unless the person turned on saved logins (037).
+_Avoid_: browser session (a session is the logins and cookies, not the run)
+
+**Submission** (browser):
+An action that sends what was filled in or commits something on a site (a form submitted, a purchase, a message, a post, a deletion). It always asks on a card (`publish`, owner decision, 2026-11-08), where clicking and typing never ask. What the code recognizes as one is spec 037 Q2.
+_Avoid_: click, form send
+
+**Take control** / **hand-over**:
+The person taking the browser from Alma to type a password or a code, then giving it back. While the person has it, Alma sees nothing of the page. Alma never types a password, a card number or a code (spec 037 Q3, proposed).
+_Avoid_: remote control, co-browsing
+
 ## Language: images and interface
 
 **Composition**:

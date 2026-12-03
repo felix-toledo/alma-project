@@ -36,5 +36,6 @@ Rules for reading them:
 | [0023](0023-nightly-dream-unreviewed-memory-consolidation.md) | The nightly dream rewrites the always-injected memory without review, as a fixed pipeline with no tools, caught up instead of woken (spec 033) | accepted (built; the economy-model table awaits confirmed prices, 033 T5) |
 | [0025](0025-remote-unlock-with-the-passkey.md) | Remote access: the phone app unlocks with the passkey on every open, enforced by the PC, session token in memory only; amends 0020 (spec 039) | proposed (decided and planned, not built) |
 | [0024](0024-oauth-login-in-main-sealed-credential-store.md) | OAuth logins run through `main` (loopback listener, browser) with a separate sealed credential store; the coordinator holds the protocol (specs 051, 050, 053) | proposed (planned, not built) |
+| [0026](0026-alma-browser-in-process-in-main.md) | Alma's agent browser is a view inside `main` with its own session, driven in process with the Chrome DevTools protocol; the Chrome MCP preset stays an optional extra (specs 036, 037) | proposed (not built; waits for the owner's answer to 036 Q1) |
 
 Candidates not written because no evidence supports them as separate decisions: the choice of Electron itself, and the choice of React/CodeMirror (the design note covers CodeMirror only as part of the vault editor, in [0006](0006-vault-as-plain-markdown.md)).

@@ -71,7 +71,7 @@ Orden propuesto: F6 → 041 tramo MCP → 051 → 049 → 050. 👤 Decidir en q
 - [ ] **046 Controles multimedia y Spotify** (13 preguntas; Q1: ¿tenés Premium?). Si sobra un día, el paso 1 (controles de Windows) es chico.
 - [ ] **047 Voz por Home Assistant** (14 preguntas).
 - [ ] **048 Alma en un servidor / VPS** (14 preguntas, baja prioridad).
-- [ ] **036/037 Navegador propio de Alma** (reservadas, sin escribir).
+- [ ] **036/037 Navegador propio de Alma** — specs escritas el 03/12 (draft, sin plan ni tareas hasta que las preguntas estén contestadas). **036** (lee: abrir, leer, captura, scroll; ventana que mirás con Stop; navegador limpio por tarea; bancos, salud y mail bloqueados; las rutinas pueden leer sin sesión): 13 preguntas. **037** (clic, tipear, formularios, login guardado; enviar siempre pregunta; Alma nunca tipea contraseñas): 11 preguntas, depende de la 036. Todas traen recomendación: «dale con lo recomendado» sirve. Recomendación de arquitectura: navegador propio dentro de Alma (ADR 0026, propuesta), el preset de Chrome sigue como extra. 👤 Contestar la Q1 de la 036 (qué motor) y la Q1 de la 037 (clase de aprobación `browse`). Después de eso vienen el plan y las tareas; sigue en esta sección («Para después del 28/12»).
 - [ ] **029**: `edit_company` (bloqueado por G-1) y el encabezado del brief (G-2).
 - [ ] **001 Empaquetado y release** (draft) — 👤 **decidir:** ¿el 28/12 tiene que haber un instalador? Si sí, sube a la semana 4 y algo de arriba baja. R-01 (dependencias) sigue bloqueando el release.
 
