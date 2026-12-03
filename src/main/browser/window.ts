@@ -31,6 +31,7 @@ export function createWatchWindow(options: { session: Session; show: boolean; in
   window.contentView.addChildView(bar)
   let last = options.initial
   const layout = (): void => {
+    if (window.isDestroyed()) return
     const { width, height } = window.getContentBounds()
     const top = last.entry || last.keep ? CARD_HEIGHT : BAR_HEIGHT
     bar.setBounds({ x: 0, y: 0, width, height: top })
@@ -94,6 +95,7 @@ export function createWatchWindow(options: { session: Session; show: boolean; in
     page,
     setBar(state) {
       last = state
+      if (window.isDestroyed()) return
       layout()
       if (!bar.webContents.isDestroyed()) bar.webContents.send('browserbar:state', state)
     },

@@ -91,14 +91,20 @@ export function configureSession(session: SessionLike, deps: SessionDeps): void 
     decideRequest(facts, deps.rules(), deps.resolve).then(
       (verdict) => {
         if (verdict.allow) return callback({})
-        deps.refused(verdict.reason, hostOf(details.url))
-        callback({ cancel: true })
+        // A report that fails (the window is gone) must never leave the request hanging.
+        try {
+          deps.refused(verdict.reason, hostOf(details.url))
+        } finally {
+          callback({ cancel: true })
+        }
       },
       () => callback({ cancel: true })
     )
   })
-  session.webRequest.onHeadersReceived((details: { resourceType: string; responseHeaders?: Record<string, string[] | string> }, callback: (response: { cancel?: boolean }) => void) => {
-    if (details.resourceType === 'mainFrame' && classifyResponse(header(details.responseHeaders, 'content-type'), header(details.responseHeaders, 'content-disposition')) === 'file') {
+  session.webRequest.onHeadersReceived((details: { resourceType: string; statusCode?: number; responseHeaders?: Record<string, string[] | string> }, callback: (response: { cancel?: boolean }) => void) => {
+    // A redirect has no document: its body type means nothing (Google sends application/binary), and the next hop is judged on its own.
+    const redirect = details.statusCode !== undefined && details.statusCode >= 300 && details.statusCode < 400
+    if (!redirect && details.resourceType === 'mainFrame' && classifyResponse(header(details.responseHeaders, 'content-type'), header(details.responseHeaders, 'content-disposition')) === 'file') {
       deps.file()
       return callback({ cancel: true })
     }

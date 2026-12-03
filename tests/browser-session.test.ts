@@ -181,6 +181,18 @@ describe('browser session rules', () => {
   })
 })
 
+describe('browser session redirects', () => {
+  it('AC-1.11 a redirect is never taken for a file, whatever type its body claims (Google answers with application/binary)', () => {
+    const { session, files } = build()
+    let result: unknown
+    session.headersReceived({ resourceType: 'mainFrame', statusCode: 302, responseHeaders: { 'Content-Type': ['application/binary'], Location: ['https://accounts.example/login'] } }, (r: unknown) => (result = r))
+    expect(result).toEqual({})
+    expect(files()).toBe(0)
+    session.headersReceived({ resourceType: 'mainFrame', statusCode: 200, responseHeaders: { 'Content-Type': ['application/binary'] } }, (r: unknown) => (result = r))
+    expect(result).toEqual({ cancel: true })
+  })
+})
+
 describe('browser session rules for acting (spec 037)', () => {
   it('AC-2.5 a top-level data navigation passes only while browser_submit is clicking; every other rule still applies', async () => {
     let submitting = false

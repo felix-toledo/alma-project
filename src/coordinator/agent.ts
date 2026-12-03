@@ -330,10 +330,12 @@ export async function runAgent(profile: AgentProfile, messages: ChatMessage[], c
   }
 }
 
-/** The browser of a run ends with it (spec 036 AC-3.10); an unattended run leaves the list of hosts it opened in its conversation (AC-6.2). */
+/** An unattended run's browser ends with it (spec 036 AC-3.10); an unattended run leaves the list of hosts it opened in its conversation (AC-6.2). */
 async function finishBrowser(ctx: RunContext, messages: ChatMessage[]): Promise<void> {
   const log = browserLogs.get(ctx)
   if (!log || (!log.read && !log.addresses.length)) return
+  // The person's browser stays open between answers (owner decision, 2026-12-03): they may sign in or step in, and 5 idle minutes close it.
+  if (!ctx.unattended) return
   await ctx.host.request({ action: 'browser.close', run: { threadId: ctx.thread.id, kind: ctx.unattended ? 'unattended' : 'attended', origin: 'desktop' } }).catch(() => {})
   const note = ctx.unattended ? hostsNote(log.addresses, translate(ctx.language, 'browser.hosts.note')) : ''
   if (!note) return

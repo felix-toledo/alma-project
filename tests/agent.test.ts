@@ -692,13 +692,13 @@ describe('browser end of run (spec 036)', () => {
     expect(requests).toEqual(['browser.open', 'browser.close'])
   })
 
-  it('AC-3.10 an attended run closes the browser at its end and adds no note', async () => {
+  it('AC-3.10 an attended run leaves the browser open at its end (the idle limit closes it) and adds no note', async () => {
     const page = JSON.stringify({ ok: true, url: 'https://news.example/', title: 'T', outline: 'hello', notes: [] })
     const requests: string[] = []
     script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('o1', 'browser_open', { url: 'https://news.example/' })]) : turn([text('done')]))
     thread.messages.push({ role: 'user', content: [text('check')], ts: Date.now() })
     await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, { ...context(), host: { request: async (r: { action: string }) => (requests.push(r.action), { ok: true, message: page }) } })
-    expect(requests).toEqual(['browser.open', 'browser.close'])
+    expect(requests).toEqual(['browser.open'])
     expect(thread.messages.at(-1)!.content[0]).toMatchObject({ text: 'done' })
   })
 })
