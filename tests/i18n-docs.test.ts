@@ -128,20 +128,12 @@ describe('AC-7.6 skills', () => {
         else for (const line of spanishLines(readFileSync(join(root, path), 'utf8'))) found.push(`${path}:${line}`)
       }
     }
-    for (const skill of ['umbra-ui', 'console-ui']) for (const base of ['.claude/skills', '.agents/skills']) walk(`${base}/${skill}`)
+    for (const skill of ['umbra-ui', 'console-ui']) for (const base of ['.claude/skills']) walk(`${base}/${skill}`)
     return found
   }
 
   it('AC-7.6 skills have no Spanish text in the console-ui and umbra-ui skill files', () => {
     expect(spanishInSkills()).toEqual([])
-  })
-
-  it('AC-7.6 skills keep both copies of umbra-ui the same', () => {
-    const files = (base: string): string[] => readdirSync(join(root, base, 'umbra-ui'), { recursive: true }).map(String).sort()
-    expect(files('.agents/skills')).toEqual(files('.claude/skills'))
-    for (const file of files('.claude/skills').filter((f) => /\.\w+$/.test(f))) {
-      expect(readFileSync(join(root, '.agents/skills/umbra-ui', file), 'utf8'), file).toBe(readFileSync(join(root, '.claude/skills/umbra-ui', file), 'utf8'))
-    }
   })
 })
 

@@ -167,7 +167,7 @@ Vitest. They cover agent, tools, providers, MCP, Telegram, routines and schedule
 
 - `agents/`: `router` (decides the size and the stage), `planner` (specs), `implementer` (code, one task at a time), `tester` (verifies against the spec) and `quality-checker` (technical quality).
 - `commands/`: `/feature <idea>`, `/fix <bug>` and `/check`.
-- `skills/`: domain modeling, interviews to clarify specs and the `umbra-ui` design system (a copy in `.agents/skills/`).
+- `skills/`: domain modeling, interviews to clarify specs and the `umbra-ui` design system.
 - `settings.json`: hooks that run the scripts above. Rules for agents: [CLAUDE.md](CLAUDE.md).
 
 ### Other
