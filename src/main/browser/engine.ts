@@ -115,6 +115,8 @@ export function electronEngine(deps: EngineDeps): Engine {
       }
       const navigate = (url: string): void => void contents.loadURL(url).catch(() => {})
       configureContents(contents as unknown as ContentsLike, { note: rules.note, openHere: navigate })
+      // The debugger's commands wait for a first document, so a contents that never loaded would hang here for good: give it a blank one (it never reaches the request filter).
+      await contents.loadURL('about:blank')
       contents.on('did-navigate', (_event, url) => push({ address: url }))
       contents.on('did-navigate-in-page', (_event, url) => push({ address: url }))
 
