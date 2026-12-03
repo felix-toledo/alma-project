@@ -140,3 +140,21 @@ Los `headers` (servidores remotos) y el `env` (programas locales) de los conecto
 - **Calendario (050, 30/11):** Alma no tiene nada de calendario. Hay un MCP que ya hace varias cuentas (parche inmediato) y dos caminos propios: iCal secreto (solo lectura, sin login; los eventos repetidos piden una librería) o la API de Google con login (lee y escribe).
 - **Varios mails (049, 30/11):** hoy hay una sola cuenta personal; las empresas ya tienen una casilla cada una con su contraseña cifrada por id, así que el patrón existe.
 - **VPS (048):** factible en 1–2 semanas; el núcleo ya casi no depende de Electron; la duda grande es qué reemplaza la confirmación nativa en un servidor.
+
+---
+
+## Estado al 2026-12-03 (auditoria de specs)
+
+**Construido y commiteado hoy:** 051 (S3-S5), 049 (citas y docs), 052, 041, 042, 054 (pedir valores y secretos por Telegram y escritorio), 036 (navegador de solo lectura), 037 (acciones del navegador).
+
+**Solo te faltan a vos (manual):**
+- 036: pruebas de viabilidad T1-T5, caminatas T59 y T62-T67 («BROWSER» en 3 sitios reales).
+- 037: pruebas T1-T4, caminatas T74-T77 y T85; T80 (cifrado de cookies, «Mantener sesiones» apagado hasta entonces).
+- 054: T0 (deleteMessage en Telegram), T27 (tarjeta de escritorio); T40 (celular) diferida, toca la capa protegida.
+- 051: T41, T42 (monday real), T47, T48. 052: T18. 049: T36 (textos de ayuda y cuentas reales). 041: T18, T24, T37. 042: recorrido completo. 038: T20, T34. 040, 044, 045: caminatas.
+- 027: H2 (Cloudflare), H3 (Android e iPhone), H4. Desplegar el relay y abrir la app del celular dos veces (alma-shell-v15).
+- Cambiar a implemented: 028, 032, 040, 044, 045.
+
+**Te bloquean decisiones:** 029 G-1 y G-2; 033 B-1; 035 O-2 y O-3 (T58, T59); 053 preguntas 19-21; 050 (OK a la libreria iCal y al ADR 0025); 039 y 043 (revisar el diff de la capa protegida antes de recalcular hashes); 025 E9.
+
+**Pendientes mios de las specs nuevas:** aviso de proveedor de vision antes de una captura (036 AC-7.5, falta cablear el flujo de 030); aviso cuando no hay almacenamiento seguro (051); 049 «Alma siempre aclara la cuenta»; T74 de la 036 y T86 de la 037 (check completo y estado); 001 y 046-048 siguen en borrador.
