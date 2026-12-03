@@ -36,7 +36,14 @@ export default defineConfig({
       }
     }
   },
-  preload: {},
+  // The browser window's bar has a bridge of its own (spec 036).
+  preload: {
+    build: {
+      rolldownOptions: {
+        input: { index: resolve(__dirname, 'src/preload/index.ts'), 'browser-bar': resolve(__dirname, 'src/preload/browser-bar.ts') }
+      }
+    }
+  },
   renderer: {
     plugins: [react(), excalidrawFonts()],
     // Excalidraw loads lazily; without this, dev mode discovered it on the first drawing, re-optimized mid-import and

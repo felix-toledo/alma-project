@@ -22,6 +22,7 @@ document.addEventListener('click', (e) => {
 
 // The browser window's bar is this same bundle at its own route (spec 036 AC-2.1); it has its own bridge and none of the app's providers.
 const isBrowserBar = window.location.hash === '#browser-bar'
+if (isBrowserBar) document.documentElement.classList.add('browser-bar-root')
 
 createRoot(document.getElementById('root')!).render(
   isBrowserBar ? (

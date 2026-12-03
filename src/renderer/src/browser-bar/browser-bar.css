@@ -5,6 +5,10 @@ body,
   height: 100%;
   margin: 0;
 }
+.browser-bar-root,
+.browser-bar-root body {
+  background: var(--bg-base, #05070d);
+}
 .browser-bar {
   display: flex;
   align-items: center;
