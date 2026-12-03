@@ -15,6 +15,7 @@ import { addAccount, type MailAccountError, type MailAccountInput, type MailAcco
 import { migrateMailbox, sanitizeMailList } from '../shared/mail/migrate'
 import { mapMcpSecrets, maskMcp, unmaskMcp } from '../shared/mcp-secrets'
 import { migrateDefaults } from '../shared/migrate'
+import { acceptOnboardingPatch, sanitizeOnboardingSettings } from '../shared/onboarding/settings'
 import { sanitizeRemote } from '../shared/remote/settings'
 import { mainError } from './messages'
 import type { PublicSettings, SecretProviderId, Settings } from '../shared/types'
@@ -157,6 +158,8 @@ export class SettingsStore {
         dream: sanitizeDreamSettings(stored.dream),
         search: sanitizeSearchSettings(stored.search),
         initiatives: sanitizeInitiativeSettings(stored.initiatives),
+        // A file with no section is from before the onboarding: those people are not interrupted (spec 042 AC-1.2).
+        onboarding: sanitizeOnboardingSettings(stored.onboarding, false),
         routines: stored.routines ?? []
       }
       // Spec 049: the single mailbox of older versions becomes the first account once; afterwards the old keys are never read.
@@ -210,7 +213,8 @@ export class SettingsStore {
       )
       return merged
     } catch {
-      return base
+      // A file that exists but cannot be read is not a first run.
+      return { ...base, onboarding: sanitizeOnboardingSettings(undefined, false) }
     }
   }
 
@@ -280,7 +284,7 @@ export class SettingsStore {
   /** Applies a partial update from the renderer. Provider secrets are changed only through setApiKey. */
   update(patch: Partial<PublicSettings>): Settings {
     // The account list and its passwords change only through the mail channels (spec 049 AC-7.2).
-    const { providers, companyPasswords: _derived, mailAccounts: _accounts, mailDefaultId: _default, mailMigrated: _migrated, language, chat, dream, search, initiatives, images, home, mcpServers, ...rest } = patch
+    const { providers, companyPasswords: _derived, mailAccounts: _accounts, mailDefaultId: _default, mailMigrated: _migrated, language, chat, dream, search, initiatives, onboarding, images, home, mcpServers, ...rest } = patch
     // Validated before anything changes, so a bad value leaves the settings untouched.
     const parsed = language === undefined ? undefined : languageSchema.safeParse(language)
     if (parsed && !parsed.success) throw new Error(mainError(this.settings.language, 'invalid-language'))
@@ -289,6 +293,7 @@ export class SettingsStore {
     // Values the window sent back masked keep what is stored (F6); done first because it throws when nothing is stored.
     const unmasked = mcpServers === undefined ? undefined : unmaskMcp(mcpServers, this.settings.mcpServers)
     delete (rest as Record<string, unknown>).mailSecrets
+    const previousOnboarding = this.settings.onboarding
     this.settings = { ...this.settings, ...rest }
     if (unmasked) this.settings.mcpServers = unmasked
     // A malformed switch keeps the previous value (spec 040 AC-1.3).
@@ -299,6 +304,8 @@ export class SettingsStore {
     if (search !== undefined) this.settings.search = acceptSearchPatch(this.settings.search, search)
     // Same for the initiatives (spec 035 AC-1.3).
     if (initiatives !== undefined) this.settings.initiatives = acceptInitiativePatch(this.settings.initiatives, initiatives)
+    // Only known, valid fields get in; a secret or an unknown key in the patch is dropped (spec 042 AC-5.4).
+    if (onboarding !== undefined) this.settings.onboarding = acceptOnboardingPatch(previousOnboarding, onboarding)
     // `images` is replaced whole, so a patch that leaves the see choice out or malforms it keeps the current one (spec 038 AC-1.8).
     if (images !== undefined) this.settings.images = acceptImagesPatch(this.settings.images, images)
     // The old House vision keys never come back (AC-3.4).

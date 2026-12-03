@@ -13,6 +13,7 @@ import { initiative } from './es/initiative'
 import { languages } from './es/languages'
 import { mail } from './es/mail'
 import { main } from './es/main'
+import { onboarding } from './es/onboarding'
 import { settings } from './es/settings'
 import { settingsTool } from './es/settingsTool'
 import { shell } from './es/shell'
@@ -25,4 +26,4 @@ import { remote } from './es/remote'
 import type { Message } from './messages'
 
 // es.ts is the source of the keys: `en` must define exactly the same ones.
-export const es = { ...ambience, ...attach, ...channels, ...chat, ...companies, ...common, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...languages, ...mail, ...main, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<string, Message>
+export const es = { ...ambience, ...attach, ...channels, ...chat, ...companies, ...common, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...languages, ...mail, ...main, ...onboarding, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<string, Message>

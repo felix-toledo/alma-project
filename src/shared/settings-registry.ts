@@ -27,6 +27,8 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   dream: 'registry',
   search: 'registry',
   initiatives: 'registry',
+  // Progress of the first-run welcome (spec 042): screen ids and answers, nothing for a chat to edit.
+  onboarding: 'excluded',
   vaults: 'excluded',
   activeVault: 'excluded',
   telegram: 'registry',

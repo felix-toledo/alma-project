@@ -59,6 +59,8 @@ interface Props {
   onClose(): void
   /** Tab to open on (e.g. Equipos from the Empresas view). */
   initialTab?: Tab
+  /** Reopens the first-run welcome with the current values (spec 042 AC-1.5). */
+  onReopenOnboarding?(): void
 }
 
 export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience'
@@ -916,10 +918,18 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
 
 // ---------------------------------------------------------------------------
 
-function GeneralTab({ settings, onChange }: Props): React.JSX.Element {
+function GeneralTab({ settings, onChange, onReopenOnboarding }: Props): React.JSX.Element {
   const t = useT()
   return (
     <>
+      {onReopenOnboarding && (
+        <div className="card">
+          <p className="muted small">{t('settings.general.reopenOnboarding.hint')}</p>
+          <button className="ghost" onClick={onReopenOnboarding}>
+            {t('settings.general.reopenOnboarding')}
+          </button>
+        </div>
+      )}
       <div className="card">
         <label className="field">
           <span>{t('settings.language.title')}</span>

@@ -250,6 +250,16 @@ describe('the memory writer (spec 033)', { timeout: 30_000 }, () => {
   })
 })
 
+describe('memory lines written by the onboarding (spec 042)', { timeout: 30_000 }, () => {
+  it('AC-2.9 (042) a memory line is written with only the 4000 total', async () => {
+    const { kb } = await openVault({ [MEMORY_FILE]: '# Recuerdos\n\n- x\n' })
+    // The 300 characters of the `remember` tool live in its schema, not in the knowledge base.
+    await kb.remember('Quiere usar Alma para ' + 'y'.repeat(400))
+    expect((await kb.memories())[1]).toHaveLength(422)
+    await expect(kb.remember('z'.repeat(4000))).rejects.toMatchObject({ text: { key: 'tool.kb.memoryFull' } })
+  })
+})
+
 const dreamSrc = [{ thread: 't1', ts: 1 }]
 const dreamAdd = (text: string): Change => ({ kind: 'add', text, why: 'w', sources: dreamSrc })
 const dreamReplace = (old: string, text: string): Change => ({ kind: 'replace', old, text, why: 'w', sources: dreamSrc })

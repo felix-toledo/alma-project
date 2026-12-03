@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { loginNotices } from '../../shared/oauth'
+import { firstChatNotice, reopen } from '../../shared/onboarding/flow'
+import type { LinkTarget } from '../../shared/onboarding/screens'
 import type { KnowledgeStatus, McpServerStatus, PendingApproval, PublicSettings, RoutineState, TelegramStatus, WhatsAppStatus, Thread, ThreadSummary, VoiceStatus } from '../../shared/types'
 import { VoiceLayer } from './voice/VoiceLayer'
 import { useLanguageSync } from './i18n/I18nProvider'
@@ -11,6 +13,7 @@ import { playUISound } from './umbra/useUISound'
 import { ChatView } from './components/ChatView'
 import { RoutinesDialog } from './components/RoutinesDialog'
 import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDialog'
+import { OnboardingView } from './onboarding/OnboardingView'
 import { CompaniesView } from './companies/CompaniesView'
 import { HomeSidebar, HomeView } from './home/HomeView'
 import { useHome } from './home/useHome'
@@ -44,6 +47,15 @@ export function App(): React.JSX.Element {
   useLanguageSync(settings?.language)
   const t = useT()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /** Set when the onboarding ends: the empty chat shows its greeting or hint once (spec 042 AC-4.2). */
+  const [justOnboarded, setJustOnboarded] = useState(false)
+  /** A hidden start (launch at login) waits for the window to be shown before the first screen (AC-1.6). */
+  const [windowShown, setWindowShown] = useState(() => document.visibilityState === 'visible')
+  useEffect(() => {
+    const onVisible = (): void => setWindowShown(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>()
   const [companyId, setCompanyIdState] = useState<string | null>(() => {
     try {
@@ -253,6 +265,7 @@ export function App(): React.JSX.Element {
       onAttach={attach}
       onRemoveAttachment={(id) => setAttachments((list) => list.filter((a) => a.id !== id))}
       onClearAttachments={() => setAttachments([])}
+      notice={noticeText}
     />
   )
 
@@ -266,6 +279,47 @@ export function App(): React.JSX.Element {
   const openSettings = (tab?: SettingsTab): void => {
     setSettingsTab(tab)
     setSettingsOpen(true)
+  }
+
+  const defaultProvider = settings?.agents.find((a) => a.id === settings.defaultAgentId)?.provider
+  const providerState = defaultProvider ? settings?.providers[defaultProvider] : undefined
+  const notice = justOnboarded && settings ? firstChatNotice({ name: settings.onboarding.profile.name, defaultAgentProviderHasKey: !!(providerState?.hasKey || providerState?.fromEnv) }) : 'none'
+  const noticeText = notice === 'greeting' ? t('onboarding.greeting', { name: settings?.onboarding.profile.name ?? '' }) : notice === 'no-key' ? t('onboarding.noKeyHint') : undefined
+
+  const finishOnboarding = (to?: LinkTarget): void => {
+    setJustOnboarded(true)
+    if (to === 'vault') setMode('vault')
+  }
+
+  const settingsDialog =
+    settingsOpen && settings ? (
+      <SettingsDialog
+        initialTab={settingsTab}
+        settings={settings}
+        mcp={state.mcp}
+        telegram={state.telegram}
+        whatsapp={state.whatsapp}
+        onChange={updateSettings}
+        onSettingsReplaced={setSettings}
+        onClose={() => setSettingsOpen(false)}
+        onReopenOnboarding={() => {
+          setSettingsOpen(false)
+          void updateSettings({ onboarding: reopen(settings.onboarding) })
+        }}
+      />
+    ) : null
+
+  // The first run (or a reopening): the fixed screens instead of the chat, on the same backdrop.
+  if (settings?.onboarding.status === 'pending') {
+    return (
+      <div className="app">
+        <Backdrop />
+        {windowShown && (
+          <OnboardingView settings={settings} voice={state.voice} onUpdate={updateSettings} onSettings={setSettings} onExit={finishOnboarding} onOpenTab={(tab) => openSettings(tab)} />
+        )}
+        {settingsDialog}
+      </div>
+    )
   }
 
   return (
@@ -423,6 +477,7 @@ export function App(): React.JSX.Element {
         renderChat(chatThread)
       ) : (
         <main className="empty-state">
+          {noticeText && <p className="onboarding-notice" role="status">{noticeText}</p>}
           <h1>{t('common.appName')}</h1>
           <p>{t('app.empty.tagline')}</p>
           <button className="primary" onClick={() => void newThread()}>
@@ -465,18 +520,7 @@ export function App(): React.JSX.Element {
           onClose={() => setRoutinesOpen(false)}
         />
       )}
-      {settingsOpen && settings && (
-        <SettingsDialog
-          initialTab={settingsTab}
-          settings={settings}
-          mcp={state.mcp}
-          telegram={state.telegram}
-          whatsapp={state.whatsapp}
-          onChange={updateSettings}
-          onSettingsReplaced={setSettings}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
+      {settingsDialog}
     </div>
   )
 }

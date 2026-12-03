@@ -1,5 +1,6 @@
 // Types shared by the main process, the coordinator utility process and the renderer.
 import type { Language } from './i18n/language'
+import type { OnboardingSettings } from './onboarding/settings'
 import type { MailAccount, PublicMailAccount } from './mail/accounts'
 export type { Language }
 import type { MessageKey } from './i18n/messages'
@@ -355,6 +356,8 @@ export interface Settings {
   search: SearchSettings
   /** Alma's initiatives (spec 035): off by default, with sources, channels, quiet hours and caps. */
   initiatives: InitiativeSettings
+  /** First-run onboarding progress (spec 042): screen ids and non-secret answers only. */
+  onboarding: OnboardingSettings
   /** Vault folders the user opened (absolute paths). */
   vaults: string[]
   /** The vault every conversation draws knowledge from; empty = none. */
@@ -821,6 +824,8 @@ export type CoordinatorRequest =
   | { method: 'knowledge.status' }
   | { method: 'knowledge.overview' }
   | { method: 'knowledge.forget'; text: string }
+  /** Writes the name and purpose of the onboarding as memory lines; answers { written, failed } (spec 042). */
+  | { method: 'onboarding.writeProfile' }
   | { method: 'telegram.status' }
   | { method: 'whatsapp.status' }
   /** Unlinks this device from WhatsApp (a new QR appears). */

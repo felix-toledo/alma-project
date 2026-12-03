@@ -33,11 +33,15 @@ The class a tool declares — `read`, `write`, `exec`, `memory`, `publish`, `hom
 _Avoid_: danger level, scope
 
 **Sensitive settings change**:
-A change to settings, proposed by a model, that gives agents more power: a new, changed or re-enabled stdio MCP server, a remote MCP server, moving to "Permitir todo", leaving read-only, adding to `alwaysAllowTools` or an agent's `autoApproveTools`, giving an agent `run_command` or MCP access, editing the auto-review instructions or reviewer (spec 041 Q5). It always asks on a card with no "Always allow", in every mode but read-only, and then needs the native Windows dialog. Every other change through the settings tool is ordinary and may be always allowed. The list is a pure function in `shared`, decided again in `main`.
+A change to settings, proposed by a model, that gives agents more power: a new, changed or re-enabled stdio MCP server, a remote MCP server, moving to "Permitir todo", leaving read-only, adding to `alwaysAllowTools` or an agent's `autoApproveTools`, giving an agent `run_command` or MCP access, editing the auto-review instructions or reviewer (spec 041 Q5), changing an **Address setting**, changing the address, servers or ports of a mail account (spec 041 Q14 and Q15, 2026-12-03). It always asks on a card with no "Always allow", in every mode but read-only, and then needs the native Windows dialog. Every other change through the settings tool is ordinary and may be always allowed. The list is a pure function in `shared`, decided again in `main`.
 _Avoid_: dangerous setting, protected setting
 
+**Address setting** (spec 041 Q14):
+A setting whose value decides where a stored secret is sent or which engine holds it: the xAI base URL, the Home Assistant address, its engine mode (managed or external) and the WSL mirrored-networking switch. A model never changes one as an ordinary change: it is a **Sensitive settings change**, and the secret that goes with it (the Home Assistant token) is typed by the person on the approval card, never by Alma.
+_Avoid_: endpoint, server setting
+
 **Interface preferences**:
-The sound, music, volume and moving-background choices of the sound and ambience tab of Settings. They live in the window's `localStorage` (`umbra.prefs`), not in `settings.json`, so only the window can read them; the settings tool reaches them through an event from main. The running app has no theme control.
+The sound, music, volume, moving-background and (from spec 041 Q17, 2026-12-03) theme (dark or light) choices of the sound and ambience tab of Settings. They live in the window's `localStorage` (`umbra.prefs`), not in `settings.json`, so only the window can read them; the settings tool reaches them through an event from main. Until the theme control is built the running app has none.
 _Avoid_: ambience settings, sound settings
 
 **Reminder** / **Routine**:

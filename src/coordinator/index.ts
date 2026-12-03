@@ -81,6 +81,7 @@ import { HomeService } from './home'
 import { look } from './vision'
 import { mailHeadersSince, testAccount } from './tools/email'
 import { companyMail, personalView } from '../shared/mail/view'
+import { applyProfile, type ProfileResult } from './onboarding'
 import { folderHasFiles, initVault } from './vault-fs'
 import { VoiceAssistant } from './voice/assistant'
 import { conversationEnded } from './voice/speech'
@@ -171,8 +172,31 @@ let vaultSync = Promise.resolve()
 
 /** Opens the active vault (closing the previous one) whenever settings change. Serialized: settings can arrive back to back. */
 function syncVault(): Promise<void> {
-  vaultSync = vaultSync.then(openActiveVault, openActiveVault)
+  vaultSync = vaultSync.then(openActiveVault, openActiveVault).then(syncProfile)
   return vaultSync
+}
+
+let profileSync: Promise<ProfileResult> = Promise.resolve({ written: { name: '', purpose: '' }, failed: [] })
+
+/** The onboarding's name and purpose go into the active vault's memory, in turn; a vault opened later receives them too (spec 042 AC-2.8). */
+function writeProfile(): Promise<ProfileResult> {
+  const run = (): Promise<ProfileResult> =>
+    applyProfile({
+      onboarding: () => settings.onboarding,
+      language: () => settings.language,
+      knowledge: () => knowledge,
+      patch: (written) => {
+        settings = { ...settings, onboarding: { ...settings.onboarding, written } }
+        toParent({ type: 'settings.patch', patch: { onboarding: { written } } as never })
+      },
+      audit
+    })
+  profileSync = profileSync.then(run, run)
+  return profileSync
+}
+
+async function syncProfile(): Promise<void> {
+  await writeProfile().catch((error: Error) => console.error('[coordinator] onboarding profile:', error.message))
 }
 
 async function openActiveVault(): Promise<void> {
@@ -1343,6 +1367,8 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       return knowledge ? knowledge.overview() : { memories: [], notes: [] }
     case 'knowledge.forget':
       return activeVault().forget(request.text)
+    case 'onboarding.writeProfile':
+      return writeProfile()
     case 'telegram.status':
       return telegram.currentStatus()
     case 'whatsapp.status':

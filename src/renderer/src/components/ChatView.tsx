@@ -36,9 +36,11 @@ interface Props {
   onClearAttachments?(): void
   /** Narrow layout for the panel next to the vault. */
   compact?: boolean
+  /** The greeting or the no-key hint of the first chat after the onboarding; display only, not a message (spec 042 AC-4.2). */
+  notice?: string
 }
 
-export function ChatView({ thread, settings, drafts, running, approvals, error, attachments = [], compact = false, ...props }: Props): React.JSX.Element {
+export function ChatView({ thread, settings, drafts, running, approvals, error, attachments = [], compact = false, notice, ...props }: Props): React.JSX.Element {
   const t = useT()
   const [text, setText] = useState('')
   /** Files stored for the next message (spec 030); they leave with it as ids. */
@@ -196,6 +198,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
       >
         {thread.messages.length === 0 && !running && (
           <div className="welcome">
+            {notice && <p className="onboarding-notice" role="status">{notice}</p>}
             <h3>{agent ? t('chat.talkingTo', { name: agent.name }) : t('common.newConversation')}</h3>
             <p className="muted">{agent?.description}</p>
             {!thread.workspace && (

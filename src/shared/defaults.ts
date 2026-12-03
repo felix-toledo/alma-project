@@ -2,6 +2,7 @@ import { DREAM_CAP } from './dream/settings'
 import { defaultSearchSettings } from './search/settings'
 import { defaultTexts } from './i18n/defaultTexts'
 import { defaultInitiativeSettings } from './initiative/settings'
+import { defaultOnboardingSettings } from './onboarding/settings'
 import { defaultRemote } from './remote/settings'
 import type { Language } from './i18n/language'
 import type { AgentProfile, EmailSettings, ProviderId, Settings, Thread } from './types'
@@ -133,6 +134,7 @@ export function defaultSettings(language: Language = 'es'): Settings {
     dream: { enabled: false, capUsd: DREAM_CAP.default },
     search: defaultSearchSettings(),
     initiatives: defaultInitiativeSettings(),
+    onboarding: defaultOnboardingSettings(),
     vaults: [],
     activeVault: '',
     telegram: { enabled: true, allowedUsers: [], agentId: 'general', chatId: null, threadId: null },

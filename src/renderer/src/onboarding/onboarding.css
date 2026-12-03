@@ -1,0 +1,168 @@
+/* First-run onboarding (spec 042). Token variables only; glass on the existing Backdrop. */
+.ob-root {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-6);
+  overflow-y: auto;
+}
+.ob-card {
+  width: min(720px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding: var(--sp-8);
+  background: var(--surface-glass);
+  border: var(--bw, 1px) solid var(--border-glass);
+  border-radius: var(--r-card);
+  backdrop-filter: blur(var(--blur-glass));
+  -webkit-backdrop-filter: blur(var(--blur-glass));
+  overflow-y: auto;
+}
+.ob-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  animation: ob-in var(--dur-slow) var(--ease-out) both;
+}
+.ob-screen h1 {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-light, 300);
+  color: var(--text-primary);
+}
+.ob-screen p {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.ob-screen .ob-small {
+  font-size: var(--fs-caption);
+}
+.ob-screen .ob-steps {
+  white-space: pre-line;
+  color: var(--text-primary);
+}
+.ob-screen input[type='text'],
+.ob-screen input[type='password'],
+.ob-screen input:not([type]) {
+  min-height: 44px;
+  width: 100%;
+}
+.ob-error {
+  color: var(--danger) !important;
+}
+.ob-ok {
+  color: var(--success) !important;
+}
+@keyframes ob-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-screen {
+    animation-name: ob-fade;
+    animation-duration: var(--dur-base);
+  }
+}
+html[data-motion='reduced'] .ob-screen {
+  animation-name: ob-fade;
+  animation-duration: var(--dur-base);
+}
+@keyframes ob-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ob-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.ob-footer .ob-grow {
+  flex: 1;
+}
+.ob-footer button {
+  min-height: 44px;
+}
+.ob-footer button.primary,
+.ob-screen button.primary {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--text-on-accent);
+}
+.ob-screen button {
+  min-height: 44px;
+}
+
+.ob-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--sp-3);
+}
+.ob-tile {
+  min-height: 44px;
+  justify-content: flex-start;
+  text-align: left;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-sm);
+}
+.ob-tile[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--surface-glass-active);
+}
+
+.ob-dots {
+  display: flex;
+  gap: var(--sp-2);
+}
+.ob-dot {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-glass-hover);
+}
+.ob-dot[data-done='true'] {
+  background: var(--accent);
+}
+.ob-dots-label {
+  font-size: var(--fs-caption);
+  color: var(--text-secondary);
+}
+
+.ob-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.ob-summary li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--text-primary);
+}
+.ob-summary .ob-grow {
+  flex: 1;
+}
+
+.onboarding-notice {
+  color: var(--text-primary);
+  font-size: var(--fs-heading);
+}
