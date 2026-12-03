@@ -295,6 +295,9 @@ describe('secret slots (AC-6.1, AC-6.2)', () => {
     expect(stage.take('t1|monday')).toBeUndefined()
     // what the window may send main: plain slot names and bounded values, nothing else
     expect(StagedSecrets.safeParse({ threadId: 't1', server: 'monday', values: { Authorization: 'Bearer x' } }).success).toBe(true)
+    // the settings card stages a mail password by account id and the Home Assistant token by its slot name (spec 041)
+    expect(StagedSecrets.safeParse({ threadId: 't1', server: 'settings', values: { 'email:a1b2-c3': 'x', homeToken: 'y' } }).success).toBe(true)
+    for (const name of ['email:', 'email:a b', 'other:a1', ':a1']) expect(StagedSecrets.safeParse({ threadId: 't1', server: 'settings', values: { [name]: 'x' } }).success, name).toBe(false)
     for (const bad of [{ threadId: '', server: 'm', values: {} }, { threadId: 't', server: 'm', values: { 'bad name': 'v' } }, { threadId: 't', server: 'm', values: { __proto__x: 1 } }, { threadId: 't', server: 'm', values: { A: 'x'.repeat(9_000) } }, { threadId: 't', server: 'm', values: {}, extra: 1 }]) {
       expect(StagedSecrets.safeParse(bad).success).toBe(false)
     }

@@ -1,7 +1,8 @@
 import * as z from 'zod/v4'
+import { chatMayChange, MAIL_FIELDS } from './mail/accounts'
 import { unmaskMcp } from './mcp-secrets'
-import { applyChanges, changeIssues, secretSlotsOf, SettingsChangeInput } from './settings-change'
-import { McpEntry, ServerName } from './settings-registry'
+import { applyChanges, changeIssues, mailEditsOf, secretSlotsOf, SettingsChangeInput } from './settings-change'
+import { HOME_TOKEN_SLOT, maskAddress, McpEntry, ServerName } from './settings-registry'
 import type { AgentProfile, McpServerConfig, Settings } from './types'
 
 type Servers = Record<string, McpServerConfig>
@@ -34,7 +35,7 @@ function newRemotes(before: Servers, after: Servers): string[] {
     .map(([name]) => name)
 }
 
-export type SensitiveReason = 'stdio' | 'mcpRemote' | 'alwaysAllowMode' | 'alwaysAllowTools' | 'autoApprove' | 'runCommand' | 'allowMcp' | 'autoReview' | 'leaveReadOnly'
+export type SensitiveReason = 'stdio' | 'mcpRemote' | 'alwaysAllowMode' | 'alwaysAllowTools' | 'autoApprove' | 'runCommand' | 'allowMcp' | 'autoReview' | 'leaveReadOnly' | 'providerAddress' | 'homeAddress' | 'homeEngine' | 'mailConnection'
 type Detailed = { reason: SensitiveReason; names: string[] }
 
 const added = (before: readonly string[] = [], after: readonly string[] = []): string[] => after.filter((item) => !before.includes(item))
@@ -63,6 +64,29 @@ function sensitiveDetails(before: Pick<Settings, 'mcpServers'> & Partial<Setting
   if (mcp.length) out.push({ reason: 'allowMcp', names: mcp })
   if (before.autoReview && after.autoReview && JSON.stringify(before.autoReview) !== JSON.stringify(after.autoReview)) out.push({ reason: 'autoReview', names: [] })
   if (before.approvalMode === 'blocked' && after.approvalMode && after.approvalMode !== 'blocked') out.push({ reason: 'leaveReadOnly', names: [] })
+  // Where a stored secret goes, or which engine holds it (spec 041 AC-3.6): the line shows both values with any credentials inside an address masked.
+  const moved = (old: string, next: string): string => `${maskAddress(old)} -> ${maskAddress(next)}`
+  const xai = [before.providers?.xai.baseUrl, after.providers?.xai.baseUrl]
+  if (xai[0] !== undefined && xai[1] !== undefined && xai[0] !== xai[1]) out.push({ reason: 'providerAddress', names: [`xAI: ${moved(xai[0], xai[1])}`] })
+  if (before.home && after.home) {
+    if (before.home.externalUrl !== after.home.externalUrl) out.push({ reason: 'homeAddress', names: [moved(before.home.externalUrl, after.home.externalUrl)] })
+    const engine = [
+      ...(before.home.mode !== after.home.mode ? [`mode: ${before.home.mode} -> ${after.home.mode}`] : []),
+      ...(before.home.mirrored !== after.home.mirrored ? [`mirrored: ${before.home.mirrored} -> ${after.home.mirrored}`] : [])
+    ]
+    if (engine.length) out.push({ reason: 'homeEngine', names: engine })
+  }
+  // A mail account's address, servers and ports decide where its saved password is sent (spec 041 AC-3.7); the label and the default do not. Which fields count is `chatMayChange`'s answer.
+  const accounts = new Map((before.mailAccounts ?? []).map((account) => [account.id, account]))
+  const connection = (after.mailAccounts ?? []).flatMap((account) => {
+    const old = accounts.get(account.id)
+    if (!old) return []
+    return MAIL_FIELDS.filter((field) => {
+      const may = chatMayChange({ kind: 'field', id: account.id, field })
+      return may.ok && may.sensitive && account[field] !== old[field]
+    }).map((field) => `${account.label}: ${field}: ${old[field]} -> ${account[field]}`)
+  })
+  if (connection.length) out.push({ reason: 'mailConnection', names: connection })
   return out
 }
 
@@ -111,7 +135,7 @@ export function decideAgentChange(current: Pick<Settings, 'mcpServers'>, patch: 
   }
 }
 
-export type SettingsDecision = { ok: true; patch: Partial<Settings>; owed: ConfirmationOwed[]; /** The secret slots the person typed on the card: main takes the values from the stage. */ secrets: string[] } | { ok: false; reason: 'invalid' }
+export type SettingsDecision = { ok: true; patch: Partial<Settings>; /** The mail edits by account id, applied through the store functions the Mail tab calls so its own rules run again. */ mail?: ReturnType<typeof mailEditsOf>; /** The new xAI base URL: main applies it through the public-shaped providers patch, so no key travels here. */ providerAddress?: { xai: string }; owed: ConfirmationOwed[]; /** The secret slots the person typed on the card: main takes the values from the stage. */ secrets: string[]; /** A token slot for the Home Assistant was listed: its name only, the value is in the stage. */ homeToken: boolean } | { ok: false; reason: 'invalid' }
 
 /**
  * Main's decision about an `update_settings` call the person allowed on a card (spec 041 AC-3.3, BR-1): validated again
@@ -121,6 +145,21 @@ export type SettingsDecision = { ok: true; patch: Partial<Settings>; owed: Confi
 export function decideSettingsChange(current: Settings, input: unknown): SettingsDecision {
   const parsed = SettingsChangeInput.safeParse(input)
   if (!parsed.success || changeIssues(current, parsed.data).length || parsed.data.changes.some((change) => change.setting.startsWith('ui.'))) return { ok: false, reason: 'invalid' }
-  const patch = applyChanges(current, parsed.data)
-  return { ok: true, patch, owed: confirmationsOwed(current, { ...current, ...patch }, 'agent'), secrets: secretSlotsOf(parsed.data) }
+  const applied = applyChanges(current, parsed.data)
+  const slots = secretSlotsOf(parsed.data)
+  // `providers` holds the keys: only the address leaves the decision, never the section.
+  const { providers, mailAccounts: _accounts, mailDefaultId: _default, ...patch } = applied
+  const providerAddress = providers && providers.xai.baseUrl !== current.providers.xai.baseUrl ? { xai: providers.xai.baseUrl } : undefined
+  const mail = mailEditsOf(current, parsed.data)
+  return { ok: true, patch, ...(providerAddress ? { providerAddress } : {}), ...(mail.edits.length || mail.defaultId ? { mail } : {}), owed: confirmationsOwed(current, { ...current, ...applied }, 'agent'), secrets: slots.filter((slot) => slot !== HOME_TOKEN_SLOT), homeToken: slots.includes(HOME_TOKEN_SLOT) }
+}
+
+/** The words main answers the tool with when it applied a change; the vocabulary lives here so the shell that sends it and the tool that reads it cannot drift (spec 041 AC-4.3). */
+export const settingsReply = (emptySlots: string[], home?: 'connected' | 'failed'): string => `applied${emptySlots.length ? `:${emptySlots.join(',')}` : ''}${home ? `;home:${home}` : ''}`
+
+/** Reads a reply back; anything that is not exactly those words is not a reply the model is told about. */
+export function parseSettingsReply(message: string): { emptied: string[]; home?: 'connected' | 'failed' } | undefined {
+  const match = /^applied(?::([\w:.,-]+))?(?:;home:(connected|failed))?$/.exec(message)
+  if (!match) return undefined
+  return { emptied: match[1] ? match[1].split(',') : [], ...(match[2] ? { home: match[2] as 'connected' | 'failed' } : {}) }
 }

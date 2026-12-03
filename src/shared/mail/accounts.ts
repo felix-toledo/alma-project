@@ -1,7 +1,14 @@
+import * as z from 'zod/v4'
+
 // Spec 049: the person's mail accounts. Pure rules; storage (main) and the tools (coordinator) only connect them.
 
 export const MAIL_ACCOUNT_LIMIT = 5
 export const MAIL_LABEL_MAX = 40
+/** A port as the Mail tab's channel and the chat both accept it. */
+export const mailPort = z.number().int().min(1).max(65_535)
+/** The fields of an account a change may name. */
+export const MAIL_FIELDS = ['label', 'address', 'imapHost', 'imapPort', 'smtpHost', 'smtpPort'] as const
+export type MailField = (typeof MAIL_FIELDS)[number]
 
 /** One mailbox over IMAP (read) and SMTP (send). The password is stored apart, by `id` (BR-1). */
 export interface MailAccount {
@@ -66,9 +73,14 @@ export function setDefault(list: MailAccountList, id: string): Result<MailAccoun
   return list.accounts.some((a) => a.id === id) ? { ok: true, value: { ...list, defaultId: id } } : { ok: false, error: 'unknown' }
 }
 
-export type ChatAccountChange = { kind: 'rename'; id: string; label: string } | { kind: 'default'; id: string } | { kind: 'other'; setting: string }
+export type ChatAccountChange = { kind: 'field'; id: string; field: MailField } | { kind: 'default'; id: string } | { kind: 'add' | 'remove' | 'other'; setting: string }
 
-/** Q11: from the chat only a rename or moving the default; an address, server, port or password could send the saved password elsewhere. */
-export function chatMayChange(change: ChatAccountChange): Result<ChatAccountChange> {
-  return change.kind === 'other' ? { ok: false, error: 'forbidden', setting: change.setting } : { ok: true, value: change }
+/**
+ * What the chat may do to an account (spec 041 Q15, widening 049 Q11): edit a field or move the default. Only the label and
+ * the default are ordinary; the others change where the saved password is sent, so they are `sensitive`. Adding and removing
+ * an account stay in Settings, and the password is never a field: it is typed on the card.
+ */
+export function chatMayChange(change: ChatAccountChange): { ok: true; sensitive: boolean } | { ok: false; error: 'forbidden'; setting: string } {
+  if (change.kind === 'add' || change.kind === 'remove' || change.kind === 'other') return { ok: false, error: 'forbidden', setting: change.setting }
+  return { ok: true, sensitive: change.kind === 'field' && change.field !== 'label' }
 }

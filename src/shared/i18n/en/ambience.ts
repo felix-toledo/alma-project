@@ -9,6 +9,8 @@ export const ambience = {
   'ambience.volume.aria': 'Music and sounds volume',
   'ambience.appearance.title': 'Appearance',
   'ambience.motion.label': 'Moving background',
+  'ambience.theme.label': 'Light theme',
+  'ambience.theme.hint': 'Switches the whole app between the dark and the light look. Dark is the default.',
   'ambience.theme.dark': 'Dark theme (switch to light)',
   'ambience.theme.light': 'Light theme (switch to dark)',
   'ambience.group': 'Ambience',

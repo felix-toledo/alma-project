@@ -40,6 +40,7 @@ export const normalizeServerName = (name: string): string => name.trim().replace
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const NAME_CHARS = /^[\p{L}\p{N}_.-]+$/u
 const KEY_NAME = /^[A-Za-z0-9_-]+$/
+const STAGED_NAME = /^(email:)?[A-Za-z0-9_-]+$/
 const NPX_ISSUE = { notNpx: 'npx.notNpx', unpinned: 'npx.unpinned', range: 'npx.range', option: 'npx.option' } as const
 
 /** Spec 052 AC-2.3, AC-5.x: every problem with a proposal, so the model can fix them all in one call. */
@@ -162,5 +163,6 @@ export function createSecretStage(now: () => number, ttlMs: number): { put(key: 
 export const StagedSecrets = z.strictObject({
   threadId: z.string().min(1).max(200),
   server: z.string().min(1).max(200),
-  values: z.record(z.string().regex(KEY_NAME).max(200), z.string().max(8_192)).refine((values) => Object.keys(values).length <= 32)
+  // A secret slot of a settings card may also be a mail password by account id (spec 041 AC-4.4).
+  values: z.record(z.string().regex(STAGED_NAME).max(200), z.string().max(8_192)).refine((values) => Object.keys(values).length <= 32)
 })

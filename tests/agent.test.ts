@@ -550,6 +550,50 @@ describe('update_settings in the loop (spec 041)', () => {
     expect(hostRequests.map((request) => request.action)).toEqual(['settings.apply'])
   })
 
+  it('AC-2.10 an address change asks with no Siempre permitir in always-allow, with a stored rule and with an agent auto-approve', async () => {
+    const ways: [string, () => void][] = [
+      ['always-allow', () => (settings.approvalMode = 'always-allow')],
+      ['a stored rule', () => (settings.alwaysAllowTools = ['update_settings'])],
+      ['agent auto-approve', () => (settings.agents.find((a) => a.id === 'general')!.autoApproveTools = ['update_settings'])]
+    ]
+    for (const [way, arrange] of ways) {
+      events.length = 0
+      hostRequests.length = 0
+      arrange()
+      autoRespond('always')
+      script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('s1', 'update_settings', change('providers.xai.baseUrl', 'https://other.example/v1'))]) : turn([text('fin')]))
+      await start('cambiá la dirección de xAI')
+      expect(events.find((e) => e.type === 'approval.request'), way).toMatchObject({ approval: { toolName: 'update_settings', allowAlways: false, preview: { settings: { sensitive: true } } } })
+      expect(remembered, way).toEqual([])
+    }
+  })
+
+  it('AC-2.10 a mail server change asks with no Siempre permitir, a label change may be always allowed', async () => {
+    const account = { id: 'a1', label: 'Work', address: 'w@example.com', imapHost: 'imap.example.com', imapPort: 993, smtpHost: 'smtp.example.com', smtpPort: 465 }
+    settings.mailAccounts = [account]
+    settings.mailDefaultId = 'a1'
+    settings.alwaysAllowTools = ['update_settings']
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('s1', 'update_settings', change('mailAccounts.a1.imapHost', 'imap.other.com'))]) : turn([text('fin')]))
+    autoRespond('always')
+    await start('cambiá el servidor')
+    expect(events.find((e) => e.type === 'approval.request')).toMatchObject({ approval: { toolName: 'update_settings', allowAlways: false, preview: { settings: { sensitive: true } } } })
+    expect(remembered).toEqual([])
+    events.length = 0
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('s2', 'update_settings', change('mailAccounts.a1.label', 'Office'))]) : turn([text('fin')]))
+    await start('renombrá la cuenta')
+    expect(events.some((e) => e.type === 'approval.request')).toBe(false)
+  })
+
+  it('AC-4.4 a mail password asks even with a stored Siempre permitir', async () => {
+    settings.mailAccounts = [{ id: 'a1', label: 'Work', address: 'w@example.com', imapHost: 'imap.example.com', imapPort: 993, smtpHost: 'smtp.example.com', smtpPort: 465 }]
+    settings.alwaysAllowTools = ['update_settings']
+    autoRespond('always')
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('s1', 'update_settings', { changes: [{ setting: 'secret.email:a1' }] })]) : turn([text('fin')]))
+    await start('arreglá la contraseña del correo')
+    expect(events.find((e) => e.type === 'approval.request')).toMatchObject({ approval: { toolName: 'update_settings', allowAlways: false } })
+    expect(remembered).toEqual([])
+  })
+
   it('AC-2.9 an ordinary change from an allowed tool runs with no card', async () => {
     settings.alwaysAllowTools = ['update_settings']
     script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('s1', 'update_settings', change('voice.enabled', true))]) : turn([text(lastToolResults(request)[0].content)]))

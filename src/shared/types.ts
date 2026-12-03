@@ -991,6 +991,8 @@ export type ParentToCoordinator =
   | { type: 'settings'; settings: Settings }
   | { type: 'client' }
   | { type: 'host.result'; reqId: number; ok: boolean; message: string }
+  /** Connects an external Home Assistant with a token the person typed on a settings card (spec 041 AC-4.3): the same route as the Home settings button. */
+  | { type: 'home.connect'; reqId: number; url: string; token: string }
   /** The global voice hotkey was pressed. */
   | { type: 'voice.trigger' }
   /** A presence event seen by main (spec 034); validated with PresenceEventSchema where the coordinator receives it. */
@@ -1027,7 +1029,7 @@ export type HostRequest =
   | { action: 'credential.deleteWhere'; prefix: string }
   /** A settings change an agent proposed and the person allowed on a card (spec 052). Main validates it again and asks its own native confirmations; the reply `message` is `applied`, `cancelled`, `invalid` or `noWindow`. */
   | { action: 'settings.apply'; patch: { mcpServers: Record<string, McpServerConfig> }; origin: { tool: string; threadId: string } }
-  /** The same request for `update_settings` (spec 041): the list of changes, which main validates again against the settings of that moment. The reply `message` is `applied`, `applied:<slots left empty>`, `cancelled`, `invalid` or `noWindow`. */
+  /** The same request for `update_settings` (spec 041): the list of changes, which main validates again against the settings of that moment. The reply `message` is `applied`, `applied:<slots left empty>` (with `;home:connected` or `;home:failed` after a typed Home Assistant token), `cancelled`, `invalid` or `noWindow`. */
   | { action: 'settings.apply'; changes: SettingsChangeInput; origin: { tool: string; threadId: string } }
   /** Interface preferences live in the window (spec 041 AC-5.4); the reply `message` is the previous values as JSON, or `noWindow`. */
   | { action: 'ui.prefs'; patch: UiPrefsPatch }
@@ -1042,6 +1044,8 @@ export type CoordinatorToParent =
   /** The user picked "Siempre permitir": main persists it in settings and pushes them back. */
   | { type: 'alwaysAllow'; toolName: string }
   | { type: 'host.request'; reqId: number; request: HostRequest }
+  /** The answer to `home.connect`: whether the engine connected; never its error text, which can hold the address. */
+  | { type: 'home.connected'; reqId: number; ok: boolean }
   /** Shown as a system notification when the window isn't focused (always, with `always`); clicking opens the thread. */
   | { type: 'notify'; title: string; body: string; threadId?: string; always?: boolean }
   /** The coordinator changed settings (routines from an agent, the bound Telegram chat): main persists and pushes them back. */

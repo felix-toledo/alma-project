@@ -3,7 +3,7 @@ import { MCP_MASK } from '../src/shared/mcp-secrets'
 import { defaultSettings } from '../src/shared/defaults'
 import { isMessageKey } from '../src/shared/i18n/messages'
 import { SECTION_STATUS, SETTINGS_REGISTRY } from '../src/shared/settings-registry'
-import { agentMayTouch, confirmationsOwed, decideAgentChange, decideSettingsChange, sensitiveReasons } from '../src/shared/settings-policy'
+import { agentMayTouch, confirmationsOwed, decideAgentChange, decideSettingsChange, parseSettingsReply, sensitiveReasons, settingsReply } from '../src/shared/settings-policy'
 import type { McpServerConfig, Settings } from '../src/shared/types'
 
 type Servers = Record<string, McpServerConfig>
@@ -73,7 +73,9 @@ describe('registry', () => {
     for (const key of Object.keys(defaultSettings())) expect(SECTION_STATUS, key).toHaveProperty(key)
     for (const def of SETTINGS_REGISTRY) {
       const top = def.section
-      if (top !== 'ui') expect(SECTION_STATUS[top], def.id).toBe('registry')
+      // `providers` is a secret section whose only plain value is the xAI address (spec 041 Q14)
+      if (top !== 'ui') expect(['registry', 'secret'], def.id).toContain(SECTION_STATUS[top])
+      if (top === 'providers') expect(def.id).toBe('providers.xai.baseUrl')
       expect(isMessageKey(def.labelKey), def.labelKey).toBe(true)
     }
     for (const key of ['remote', 'companies', 'companySecrets', 'routines', 'vaults', 'activeVault', 'attachments'] as const) expect(SECTION_STATUS[key]).toBe('excluded')
@@ -123,11 +125,129 @@ describe('sensitiveReasons', () => {
   })
 })
 
+describe('address settings', () => {
+  const addresses = (): Settings => ({ ...base(), home: { enabled: true, mode: 'external', externalUrl: 'http://old:8123', mirrored: false, agentId: '' } })
+  const xaiAt = (s: Settings, baseUrl: string): Settings => ({ ...s, providers: { ...s.providers, xai: { ...s.providers.xai, baseUrl } } })
+
+  it('AC-3.6 an address setting owes a native dialog', () => {
+    const before = addresses()
+    const cases: [string, Settings, string[]][] = [
+      ['providerAddress', xaiAt(before, 'https://other.example/v1'), [`xAI: ${before.providers.xai.baseUrl} -> https://other.example/v1`]],
+      ['homeAddress', { ...before, home: { ...before.home, externalUrl: 'http://new:8123' } }, ['http://old:8123 -> http://new:8123']],
+      ['homeEngine', { ...before, home: { ...before.home, mode: 'managed' } }, ['mode: external -> managed']],
+      ['homeEngine', { ...before, home: { ...before.home, mirrored: true } }, ['mirrored: false -> true']]
+    ]
+    for (const [reason, after, names] of cases) {
+      expect(sensitiveReasons(before, after), reason).toEqual([reason])
+      expect(confirmationsOwed(before, after, 'agent'), reason).toEqual([{ kind: reason, names }])
+      // the window keeps today's two dialogs only (BR-10)
+      expect(confirmationsOwed(before, after, 'window'), reason).toEqual([])
+    }
+    // the same value written again is no change
+    expect(sensitiveReasons(before, xaiAt(before, before.providers.xai.baseUrl))).toEqual([])
+    expect(sensitiveReasons(before, { ...before, home: { ...before.home, externalUrl: 'http://old:8123' } })).toEqual([])
+    // credentials inside an address are masked in the line the dialog shows
+    const secretive = { ...before, home: { ...before.home, externalUrl: 'http://admin:hunter2@old:8123' } }
+    const owed = confirmationsOwed(secretive, { ...secretive, home: { ...secretive.home, externalUrl: 'http://bob:pw9@new:8123' } }, 'agent')
+    expect(JSON.stringify(owed)).not.toMatch(/hunter2|pw9|admin|bob/)
+    // a mixed call is sensitive as a whole (AC-2.11)
+    expect(sensitiveReasons(before, { ...xaiAt(before, 'https://other.example/v1'), voice: { ...before.voice, enabled: true } })).toEqual(['providerAddress'])
+  })
+
+  it('AC-3.3 main decides again from the stored addresses, and no provider key travels in the patch', () => {
+    const now = addresses()
+    const change = { changes: [{ setting: 'providers.xai.baseUrl', value: 'https://other.example/v1' }, { setting: 'home.mode', value: 'managed' }] }
+    const decided = decideSettingsChange({ ...now, providers: { ...now.providers, xai: { apiKey: 'planted-key-value', baseUrl: now.providers.xai.baseUrl } } }, change)
+    expect(decided).toMatchObject({ ok: true, providerAddress: { xai: 'https://other.example/v1' }, owed: [{ kind: 'providerAddress' }, { kind: 'homeEngine' }] })
+    if (decided.ok) {
+      expect(decided.patch).not.toHaveProperty('providers')
+      expect(JSON.stringify(decided)).not.toContain('planted-key-value')
+      expect(decided.patch.home).toEqual({ ...now.home, mode: 'managed' })
+    }
+    // the address the card showed was already stored meanwhile: it owes nothing now
+    const same = decideSettingsChange(xaiAt(now, 'https://other.example/v1'), { changes: [{ setting: 'providers.xai.baseUrl', value: 'https://other.example/v1' }] })
+    expect(same).toMatchObject({ ok: true, owed: [] })
+  })
+})
+
+describe('mail connection fields', () => {
+  const account = (id: string, label: string) => ({ id, label, address: `${id}@example.com`, imapHost: 'imap.example.com', imapPort: 993, smtpHost: 'smtp.example.com', smtpPort: 465 })
+  const mail = (): Settings => ({ ...base(), mailAccounts: [account('a1', 'Work'), account('a2', 'Home')], mailDefaultId: 'a1' })
+  const edit = (setting: string, value: unknown) => ({ changes: [{ setting, value }] })
+
+  it('AC-3.7 mail connection fields owe a native dialog, label and default do not', () => {
+    const before = mail()
+    const fields: [string, unknown, string][] = [
+      ['address', 'new@example.com', 'a1@example.com -> new@example.com'],
+      ['imapHost', 'imap.other.com', 'imap.example.com -> imap.other.com'],
+      ['imapPort', 143, '993 -> 143'],
+      ['smtpHost', 'smtp.other.com', 'smtp.example.com -> smtp.other.com'],
+      ['smtpPort', 587, '465 -> 587']
+    ]
+    for (const [field, value, moved] of fields) {
+      const decided = decideSettingsChange(before, edit(`mailAccounts.a1.${field}`, value))
+      expect(decided, field).toMatchObject({ ok: true, owed: [{ kind: 'mailConnection', names: [`Work: ${field}: ${moved}`] }] })
+      const after = { ...before, ...(decided.ok ? decided.patch : {}), mailAccounts: before.mailAccounts.map((a) => (a.id === 'a1' ? { ...a, [field]: value } : a)) }
+      expect(sensitiveReasons(before, after), field).toEqual(['mailConnection'])
+      // the window keeps today's two dialogs only (BR-10)
+      expect(confirmationsOwed(before, after, 'window'), field).toEqual([])
+    }
+    // the label and the default are ordinary, and so is writing the stored value again
+    expect(decideSettingsChange(before, edit('mailAccounts.a1.label', 'Office'))).toMatchObject({ ok: true, owed: [] })
+    expect(decideSettingsChange(before, edit('mailDefaultId', 'a2'))).toMatchObject({ ok: true, owed: [] })
+    expect(decideSettingsChange(before, edit('mailAccounts.a1.imapHost', 'imap.example.com'))).toMatchObject({ ok: true, owed: [] })
+    // a mixed call is sensitive as a whole (AC-2.11)
+    expect(decideSettingsChange(before, { changes: [{ setting: 'mailAccounts.a1.label', value: 'Office' }, { setting: 'mailAccounts.a2.smtpPort', value: 25 }, { setting: 'voice.enabled', value: true }] })).toMatchObject({ ok: true, owed: [{ kind: 'mailConnection', names: ['Home: smtpPort: 465 -> 25'] }] })
+  })
+
+  it('AC-4.4 the decision routes a mail password slot by account id and carries no value', () => {
+    const now = mail()
+    const decided = decideSettingsChange(now, { changes: [{ setting: 'secret.email:a2' }, { setting: 'secret.openai' }] })
+    expect(decided).toEqual({ ok: true, patch: {}, owed: [], secrets: ['email:a2', 'openai'], homeToken: false })
+    expect(decideSettingsChange(now, { changes: [{ setting: 'secret.email:a2', value: 'hunter2' }] })).toEqual({ ok: false, reason: 'invalid' })
+    expect(decideSettingsChange(now, { changes: [{ setting: 'secret.email:ghost' }] })).toEqual({ ok: false, reason: 'invalid' })
+    // fixed words name the account id of an empty field
+    expect(parseSettingsReply(settingsReply(['email:a2']))).toEqual({ emptied: ['email:a2'] })
+  })
+
+  it('AC-3.3 main decides the mail edit again from the stored accounts and no mail section travels in the patch', () => {
+    const now = mail()
+    const change = { changes: [{ setting: 'mailAccounts.a1.imapHost', value: 'imap.other.com' }, { setting: 'mailAccounts.a1.label', value: ' Office ' }, { setting: 'mailDefaultId', value: 'a2' }] }
+    const decided = decideSettingsChange(now, change)
+    expect(decided).toMatchObject({ ok: true, mail: { edits: [{ id: 'a1', fields: { imapHost: 'imap.other.com', label: 'Office' } }], defaultId: 'a2' } })
+    if (decided.ok) for (const key of ['mailAccounts', 'mailDefaultId', 'mailSecrets']) expect(decided.patch, key).not.toHaveProperty(key)
+    // the host the card showed was already stored meanwhile; another one changed while the card waited
+    const meanwhile = { ...now, mailAccounts: now.mailAccounts.map((a) => (a.id === 'a1' ? { ...a, imapHost: 'imap.other.com', smtpHost: 'smtp.moved.com' } : a)) }
+    expect(decideSettingsChange(meanwhile, { changes: [{ setting: 'mailAccounts.a1.imapHost', value: 'imap.other.com' }] })).toMatchObject({ ok: true, owed: [] })
+    expect(decideSettingsChange(meanwhile, { changes: [{ setting: 'mailAccounts.a1.smtpHost', value: 'smtp.example.com' }] })).toMatchObject({ ok: true, owed: [{ kind: 'mailConnection' }] })
+    // an account that is gone now makes the change invalid
+    expect(decideSettingsChange({ ...now, mailAccounts: [] }, edit('mailAccounts.a1.label', 'x'))).toEqual({ ok: false, reason: 'invalid' })
+  })
+})
+
+describe('the Home Assistant token', () => {
+  it('AC-4.3 the decision names the token slot and the reply is fixed words', () => {
+    const now = base()
+    const decided = decideSettingsChange(now, { changes: [{ setting: 'home.externalUrl', value: 'http://ha:8123' }, { setting: 'secret.homeToken' }] })
+    expect(decided).toMatchObject({ ok: true, homeToken: true, secrets: [], owed: [{ kind: 'homeAddress' }] })
+    expect(decideSettingsChange(now, { changes: [{ setting: 'secret.openai' }] })).toMatchObject({ ok: true, homeToken: false, secrets: ['openai'] })
+    expect(decideSettingsChange(now, { changes: [{ setting: 'secret.homeToken', value: 'x' }] })).toEqual({ ok: false, reason: 'invalid' })
+    expect(settingsReply([])).toBe('applied')
+    expect(settingsReply(['openai', 'homeToken'])).toBe('applied:openai,homeToken')
+    expect(settingsReply([], 'connected')).toBe('applied;home:connected')
+    expect(settingsReply(['openai'], 'failed')).toBe('applied:openai;home:failed')
+    for (const [empty, home] of [[[], undefined], [['a', 'b'], undefined], [[], 'connected'], [['homeToken'], 'failed']] as const) expect(parseSettingsReply(settingsReply([...empty], home))).toEqual({ emptied: [...empty], ...(home ? { home } : {}) })
+    // anything else main might say is not a reply the model reads
+    expect(parseSettingsReply('applied;home:Cannot reach http://x with token abc')).toBeUndefined()
+    expect(parseSettingsReply('boom')).toBeUndefined()
+  })
+})
+
 describe('decideSettingsChange', () => {
   it('AC-3.3 main decides again from the settings of that moment', () => {
     const now = base()
     const ordinary = { changes: [{ setting: 'voice.enabled', value: true }] }
-    expect(decideSettingsChange(now, ordinary)).toEqual({ ok: true, patch: { voice: { ...now.voice, enabled: true } }, owed: [], secrets: [] })
+    expect(decideSettingsChange(now, ordinary)).toEqual({ ok: true, patch: { voice: { ...now.voice, enabled: true } }, owed: [], secrets: [], homeToken: false })
     // the card was shown for an ordinary change; meanwhile the mode became read-only, so leaving it is now sensitive and owes the dialog
     const blocked = { ...now, approvalMode: 'blocked' as const }
     const leave = decideSettingsChange(blocked, { changes: [{ setting: 'approvalMode', value: 'needs-approval' }] })
@@ -148,7 +268,7 @@ describe('decideSettingsChange', () => {
 describe('secrets in a settings change', () => {
   it('AC-4.1 main takes the slots from the request and owes no dialog for them', () => {
     const now = base()
-    expect(decideSettingsChange(now, { changes: [{ setting: 'secret.openai' }, { setting: 'secret.telegram' }] })).toEqual({ ok: true, patch: {}, owed: [], secrets: ['openai', 'telegram'] })
+    expect(decideSettingsChange(now, { changes: [{ setting: 'secret.openai' }, { setting: 'secret.telegram' }] })).toEqual({ ok: true, patch: {}, owed: [], secrets: ['openai', 'telegram'], homeToken: false })
     expect(decideSettingsChange(now, { changes: [{ setting: 'secret.openai', value: 'x' }] })).toEqual({ ok: false, reason: 'invalid' })
     expect(decideSettingsChange(now, { changes: [{ setting: 'voice.enabled', value: true }] })).toMatchObject({ secrets: [] })
   })

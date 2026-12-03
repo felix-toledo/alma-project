@@ -259,3 +259,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 *::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* ---------- Light theme: what is not a token in the dark rules above ---------- */
+:root[data-theme='light'] {
+  /* The lit button keeps its rule: the text color fills it and the page color is its text. */
+  --btn-lit-bg: #121a2e;
+  --btn-lit-fg: #e9eef8;
+  --accent-strong: #0057c2;
+  color-scheme: light;
+}
+:root[data-theme='light'] select { color-scheme: light; }
+:root[data-theme='light'] button.primary { color: var(--text-primary); }

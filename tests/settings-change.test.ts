@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { defaultSettings } from '../src/shared/defaults'
 import { decideSettingsChange } from '../src/shared/settings-policy'
-import { applyChanges, changeIssues, changeView, inverseOf, uiPatchOf, type SettingsChangeInput } from '../src/shared/settings-change'
-import { SETTINGS_REGISTRY } from '../src/shared/settings-registry'
+import { applyChanges, changeIssues, changeView, inverseOf, secretSlotsOf, uiPatchOf, type SettingsChangeInput } from '../src/shared/settings-change'
+import type { MailAccount } from '../src/shared/mail/accounts'
+import { maskAddress, SECTION_STATUS, SETTINGS_REGISTRY } from '../src/shared/settings-registry'
 import { MCP_MASK } from '../src/shared/mcp-secrets'
 import type { McpServerConfig, Settings } from '../src/shared/types'
 
@@ -16,7 +17,7 @@ const setPath = (root: Record<string, unknown>, path: string[], value: unknown):
   if (rest.length) setPath(root[head] as Record<string, unknown>, rest, value)
   else root[head] = value
 }
-const CANDIDATES: unknown[] = [true, false, 'x', 'es', 'en', 'meta', 'xai', '', '07:30', 0.5, 0.9, 1, 2, 3, 30, 1000, 1500, ['a'], 'local', 'off', 'needs-approval', 'blocked', 'whisper-small', 'windows', 'eleven_flash_v2_5', 'openai', 'high']
+const CANDIDATES: unknown[] = ['https://example.org', 'external', true, false, 'x', 'es', 'en', 'meta', 'xai', '', '07:30', 0.5, 0.9, 1, 2, 3, 30, 1000, 1500, ['a'], 'local', 'off', 'needs-approval', 'blocked', 'whisper-small', 'windows', 'eleven_flash_v2_5', 'openai', 'high']
 
 describe('applyChanges', () => {
   it('AC-2.4 one field keeps the rest of its section', () => {
@@ -36,7 +37,7 @@ describe('applyChanges', () => {
       sections.add(top)
     }
     // every section that has a setting was covered
-    for (const top of ['voice', 'telegram', 'whatsapp', 'background', 'privacy', 'dream', 'search', 'initiatives', 'images', 'autoReview', 'instagram', 'home']) expect(sections.has(top), top).toBe(true)
+    for (const top of ['providers', 'voice', 'telegram', 'whatsapp', 'background', 'privacy', 'dream', 'search', 'initiatives', 'images', 'autoReview', 'instagram', 'home']) expect(sections.has(top), top).toBe(true)
   })
 })
 
@@ -51,7 +52,6 @@ describe('changeIssues', () => {
     expect(codes(settings, one('ui.volume', 33))).toEqual(['bounds:ui.volume'])
     expect(codes(settings, one('telegram.agentId', 'nobody'))).toEqual(['bounds:telegram.agentId'])
     expect(codes(settings, one('home.agentId', ''))).toEqual([])
-    expect(codes(settings, one('home.externalUrl', 'http://x'))).toEqual(['excluded:home.externalUrl'])
     expect(codes(settings, one('routines', []))).toEqual(['excluded:routines'])
     // all or nothing: the good change is not the problem, the bad one is named
     expect(codes(settings, { changes: [{ setting: 'voice.enabled', value: true }, { setting: 'dream.capUsd', value: -1 }] })).toEqual(['bounds:dream.capUsd'])
@@ -84,6 +84,134 @@ describe('changeIssues', () => {
     // only a launch that changes is checked: a stored unpinned server may change its tool list
     const loose = { ...settings, mcpServers: { files: npx(['-y', 'files']) } }
     expect(codes(loose, one('mcpServers.files', { ...npx(['-y', 'files']), tools: ['read'] }))).toEqual([])
+  })
+})
+
+describe('closed settings', () => {
+  it('AC-2.16 the tool-activity switch is refused', () => {
+    const settings = base()
+    expect(codes(settings, one('chat.showToolActivity', true))).toEqual(['excluded:chat.showToolActivity'])
+    expect(codes(settings, one('chat', { showToolActivity: true }))).toEqual(['excluded:chat'])
+    // the registry never names the field (spec 040 AC-2.10 and BR-13)
+    expect(SETTINGS_REGISTRY.some((def) => def.id.includes('showToolActivity'))).toBe(false)
+  })
+})
+
+describe('address settings', () => {
+  it('AC-2.14 a malformed address, label, port or account id applies nothing', () => {
+    const settings = base()
+    for (const id of ['providers.xai.baseUrl', 'home.externalUrl', 'home.mode', 'home.mirrored']) expect(codes(settings, one(id, id.endsWith('mode') ? 'external' : id.endsWith('mirrored') ? true : 'https://a.example:8123')), id).toEqual([])
+    for (const bad of ['ftp://x', 'not a url', '']) expect(codes(settings, one('providers.xai.baseUrl', bad)), bad).toEqual(['bounds:providers.xai.baseUrl'])
+    for (const bad of ['ftp://x', 'not a url']) expect(codes(settings, one('home.externalUrl', bad)), bad).toEqual(['bounds:home.externalUrl'])
+    // the Home Assistant address may be empty: none
+    expect(codes(settings, one('home.externalUrl', ''))).toEqual([])
+    expect(codes(settings, one('home.mode', 'both'))).toEqual(['bounds:home.mode'])
+    expect(codes(settings, one('home.mirrored', 'yes'))).toEqual(['type:home.mirrored'])
+    expect(codes(settings, one('providers.xai.apiKey', 'x'))).toEqual(['unknown:providers.xai.apiKey'])
+    // all or nothing
+    expect(codes(settings, { changes: [{ setting: 'home.mode', value: 'external' }, { setting: 'home.externalUrl', value: 'ftp://x' }] })).toEqual(['bounds:home.externalUrl'])
+  })
+
+  it('AC-2.4 an address change keeps the rest of home and of the provider', () => {
+    const settings = { ...base(), home: { enabled: true, mode: 'managed' as const, externalUrl: 'http://old', mirrored: false, agentId: 'general' } }
+    expect(applyChanges(settings, one('home.mode', 'external'))).toEqual({ home: { ...settings.home, mode: 'external' } })
+    const { providers } = applyChanges(settings, one('providers.xai.baseUrl', 'https://b.example/v1'))
+    expect(providers).toEqual({ ...settings.providers, xai: { ...settings.providers.xai, baseUrl: 'https://b.example/v1' } })
+  })
+
+  it('AC-2.1 the card masks credentials in an address and AC-5.1 an inverse never carries them', () => {
+    expect(maskAddress(`http://${MCP_MASK}@host:8123/x`)).toBe(`http://${MCP_MASK}@host:8123/x`)
+    expect(maskAddress('https://host/x')).toBe('https://host/x')
+    expect(maskAddress('not a url')).toBe('not a url')
+    const settings = { ...base(), home: { ...base().home, externalUrl: 'http://user:pass@old:8123' } }
+    const [view] = changeView(settings, one('home.externalUrl', 'http://new:8123'))
+    expect(view).toMatchObject({ labelKey: 'setting.home.externalUrl', before: `http://${MCP_MASK}@old:8123`, after: 'http://new:8123' })
+    expect(JSON.stringify(changeView(settings, one('home.externalUrl', 'http://u2:p2@new')))).not.toMatch(/pass|p2/)
+    expect(inverseOf(settings, one('home.externalUrl', 'http://new:8123'))).toEqual({ changes: [] })
+    expect(inverseOf(base(), one('home.mode', 'external'))).toEqual({ changes: [{ setting: 'home.mode', value: 'managed' }] })
+  })
+})
+
+describe('mail accounts', () => {
+  const account = (id: string, label: string): MailAccount => ({ id, label, address: `${id}@example.com`, imapHost: 'imap.example.com', imapPort: 993, smtpHost: 'smtp.example.com', smtpPort: 465 })
+  const mail = (n = 2): Settings => ({ ...base(), mailAccounts: Array.from({ length: n }, (_, i) => account(`a${i + 1}`, ['Work', 'Home', 'Third', 'Fourth', 'Fifth'][i])), mailDefaultId: 'a1' })
+
+  it('AC-2.14 a malformed address, label, port or account id applies nothing', () => {
+    const settings = mail()
+    expect(codes(settings, one('mailAccounts.a1.label', 'Office'))).toEqual([])
+    // the account's own label and a trimmed one are accepted; a duplicate with other case and spaces is not
+    expect(codes(settings, one('mailAccounts.a1.label', '  work '))).toEqual([])
+    expect(codes(settings, one('mailAccounts.a1.label', ' HOME '))).toEqual(['bounds:mailAccounts.a1.label'])
+    for (const bad of ['', '   ', 'x'.repeat(41)]) expect(codes(settings, one('mailAccounts.a1.label', bad)), bad).toEqual(['bounds:mailAccounts.a1.label'])
+    expect(codes(settings, one('mailAccounts.a1.label', 'x'.repeat(40)))).toEqual([])
+    expect(codes(settings, one('mailAccounts.a1.label', 7))).toEqual(['type:mailAccounts.a1.label'])
+    for (const field of ['address', 'imapHost', 'smtpHost']) expect(codes(settings, one(`mailAccounts.a1.${field}`, 'x.example.com')), field).toEqual([])
+    for (const field of ['imapPort', 'smtpPort']) {
+      expect(codes(settings, one(`mailAccounts.a1.${field}`, 143))).toEqual([])
+      for (const bad of [0, 65_536, 993.5, -1]) expect(codes(settings, one(`mailAccounts.a1.${field}`, bad)), `${field} ${bad}`).toHaveLength(1)
+      expect(codes(settings, one(`mailAccounts.a1.${field}`, '993'))).toEqual([`type:mailAccounts.a1.${field}`])
+    }
+    // an id that is not an account and a field that is not editable
+    expect(codes(settings, one('mailAccounts.a1.password', 'x'))).toEqual(['unknown:mailAccounts.a1.password'])
+    expect(codes(settings, one('mailAccounts.a1.id', 'x'))).toEqual(['unknown:mailAccounts.a1.id'])
+    expect(codes(settings, one('mailAccounts', []))).toEqual(['unknown:mailAccounts'])
+    // the default must name an account
+    expect(codes(settings, one('mailDefaultId', 'a2'))).toEqual([])
+    expect(codes(settings, one('mailDefaultId', 'ghost'))).toEqual(['bounds:mailDefaultId'])
+    expect(codes(settings, one('mailDefaultId', 2))).toEqual(['type:mailDefaultId'])
+    // two renames to the same new label collide even though each is free on its own
+    expect(codes(settings, { changes: [{ setting: 'mailAccounts.a1.label', value: 'Same' }, { setting: 'mailAccounts.a2.label', value: ' same' }] })).toEqual(['bounds:mailAccounts.a2.label'])
+    // all or nothing
+    expect(codes(settings, { changes: [{ setting: 'mailAccounts.a1.label', value: 'Office' }, { setting: 'mailAccounts.a2.imapPort', value: 0 }] })).toHaveLength(1)
+  })
+
+  it('AC-2.4 one mail field keeps the rest of the account and of the other accounts', () => {
+    const settings = mail()
+    const patch = applyChanges(settings, { changes: [{ setting: 'mailAccounts.a1.imapPort', value: 143 }, { setting: 'mailAccounts.a1.label', value: '  Office ' }, { setting: 'mailDefaultId', value: 'a2' }] })
+    expect(Object.keys(patch).sort()).toEqual(['mailAccounts', 'mailDefaultId'])
+    expect(patch.mailAccounts).toEqual([{ ...settings.mailAccounts[0], imapPort: 143, label: 'Office' }, settings.mailAccounts[1]])
+    expect(patch.mailDefaultId).toBe('a2')
+    expect(applyChanges(settings, one('mailAccounts.a1.address', 'new@example.com')).mailDefaultId).toBeUndefined()
+  })
+
+  it('AC-2.15 adding or removing a mail account is refused', () => {
+    const settings = mail()
+    expect(codes(settings, one('mailAccounts.fresh.address', 'x@example.com'))).toEqual(['addAccount:mailAccounts.fresh.address'])
+    expect(codes(settings, { changes: [{ setting: 'mailAccounts.a1', remove: true }] })).toEqual(['removeAccount:mailAccounts.a1'])
+    expect(codes(settings, one('mailAccounts.a1', account('a1', 'Work')))).toEqual(['type:mailAccounts.a1'])
+    expect(codes(settings, { changes: [{ setting: 'mailAccounts.ghost', remove: true }] })).toEqual(['unknown:mailAccounts.ghost'])
+    // a sixth account is an add as well
+    expect(codes(mail(5), one('mailAccounts.a6.label', 'Sixth'))).toEqual(['addAccount:mailAccounts.a6.label'])
+  })
+
+  it('AC-5.5 the mail accounts and the default are addressed, the stored passwords stay closed', () => {
+    expect(SECTION_STATUS.mailAccounts).toBe('registry')
+    expect(SECTION_STATUS.mailDefaultId).toBe('registry')
+    expect(SECTION_STATUS.mailSecrets).toBe('excluded')
+    expect(codes(mail(), one('mailSecrets', { a1: 'x' }))).toEqual(['excluded:mailSecrets'])
+    expect(codes(mail(), one('mailSecrets.a1', 'x'))).toEqual(['excluded:mailSecrets.a1'])
+  })
+
+  it('AC-4.4 a mail password is a slot with no value', () => {
+    const settings = mail()
+    expect(codes(settings, { changes: [{ setting: 'secret.email:a1' }] })).toEqual([])
+    expect(codes(settings, one('secret.email:a1', 'hunter2'))).toEqual(['secretValue:secret.email:a1'])
+    expect(codes(settings, { changes: [{ setting: 'secret.email:a1', remove: true }] })).toEqual(['type:secret.email:a1'])
+    // an account that does not exist stores nothing (049 AC-7.5); the bare slot name is not one
+    expect(codes(settings, { changes: [{ setting: 'secret.email:ghost' }] })).toEqual(['unknown:secret.email:ghost'])
+    expect(codes(settings, { changes: [{ setting: 'secret.email:' }] })).toEqual(['unknown:secret.email:'])
+    expect(applyChanges(settings, { changes: [{ setting: 'secret.email:a1' }] })).toEqual({})
+    expect(inverseOf(settings, { changes: [{ setting: 'secret.email:a1' }] })).toEqual({ changes: [] })
+    expect(secretSlotsOf({ changes: [{ setting: 'secret.email:a1' }, { setting: 'secret.homeToken' }, { setting: 'language', value: 'es' }] })).toEqual(['email:a1', 'homeToken'])
+    // the card names the account by its label
+    expect(changeView(settings, { changes: [{ setting: 'secret.email:a1' }] })).toEqual([{ setting: 'secret.email:a1', labelKey: 'setting.secret', subject: 'Work', secret: true }])
+  })
+
+  it('AC-2.1 the card names the account and AC-5.1 the inverse restores the field', () => {
+    const settings = mail()
+    expect(changeView(settings, one('mailAccounts.a1.imapPort', 143))).toEqual([{ setting: 'mailAccounts.a1.imapPort', labelKey: 'setting.mailAccounts.imapPort', subject: 'Work', before: '993', after: '143', secret: false }])
+    expect(changeView(settings, one('mailDefaultId', 'a2'))).toEqual([{ setting: 'mailDefaultId', labelKey: 'setting.mailDefaultId', before: 'Work', after: 'Home', secret: false }])
+    expect(inverseOf(settings, { changes: [{ setting: 'mailAccounts.a1.label', value: 'Office' }, { setting: 'mailDefaultId', value: 'a2' }] })).toEqual({ changes: [{ setting: 'mailAccounts.a1.label', value: 'Work' }, { setting: 'mailDefaultId', value: 'a1' }] })
   })
 })
 
@@ -133,9 +261,15 @@ describe('interface preferences', () => {
     expect(codes(settings, one('ui.music', 'on'))).toEqual(['type:ui.music'])
   })
 
-  it('AC-5.7 there is no theme setting', () => {
-    expect(codes(base(), one('ui.theme', 'light'))).toEqual(['unknown:ui.theme'])
-    expect(codes(base(), one('theme', 'light'))).toEqual(['unknown:theme'])
+  it('AC-5.7 ui.theme is a setting with the values dark and light', () => {
+    const settings = base()
+    for (const theme of ['dark', 'light']) expect(codes(settings, one('ui.theme', theme)), theme).toEqual([])
+    expect(codes(settings, one('ui.theme', 'blue'))).toEqual(['bounds:ui.theme'])
+    expect(codes(settings, one('ui.theme', ''))).toEqual(['bounds:ui.theme'])
+    expect(codes(settings, one('ui.theme', 1))).toEqual(['bounds:ui.theme'])
+    expect(codes(settings, one('theme', 'light'))).toEqual(['unknown:theme'])
+    expect(uiPatchOf(one('ui.theme', 'light'))).toEqual({ theme: 'light' })
+    expect(changeView(settings, one('ui.theme', 'light'))[0]).toMatchObject({ labelKey: 'setting.ui.theme', after: 'light' })
   })
 })
 

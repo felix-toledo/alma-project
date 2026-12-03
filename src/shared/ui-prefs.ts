@@ -6,7 +6,11 @@ export interface WindowPrefs {
   volume: number
   music: boolean
   motion: boolean
+  theme: 'dark' | 'light'
 }
+
+/** Anything stored that is not `light` reads as the app's default (spec 041 AC-5.9). */
+export const readTheme = (value: unknown): WindowPrefs['theme'] => (value === 'light' ? 'light' : 'dark')
 
 /** What a change from the chat sets in the window's own shape. */
 export function prefsFromPatch(patch: UiPrefsPatch): Partial<WindowPrefs> {
@@ -14,7 +18,8 @@ export function prefsFromPatch(patch: UiPrefsPatch): Partial<WindowPrefs> {
     ...(patch.sounds === undefined ? {} : { muted: !patch.sounds }),
     ...(patch.music === undefined ? {} : { music: patch.music }),
     ...(patch.volume === undefined ? {} : { volume: patch.volume / 100 }),
-    ...(patch.motion === undefined ? {} : { motion: patch.motion })
+    ...(patch.motion === undefined ? {} : { motion: patch.motion }),
+    ...(patch.theme === undefined ? {} : { theme: patch.theme })
   }
 }
 
@@ -24,6 +29,7 @@ export function patchFromPrefs(prefs: WindowPrefs, keys: UiPrefsPatch): UiPrefsP
     ...(keys.sounds === undefined ? {} : { sounds: !prefs.muted }),
     ...(keys.music === undefined ? {} : { music: prefs.music }),
     ...(keys.volume === undefined ? {} : { volume: Math.min(100, Math.max(0, Math.round(prefs.volume * 20) * 5)) }),
-    ...(keys.motion === undefined ? {} : { motion: prefs.motion })
+    ...(keys.motion === undefined ? {} : { motion: prefs.motion }),
+    ...(keys.theme === undefined ? {} : { theme: readTheme(prefs.theme) })
   }
 }

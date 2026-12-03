@@ -1,6 +1,7 @@
 import * as z from 'zod/v4'
 import { DREAM_CAP } from './dream/settings'
 import type { MessageKey } from './i18n/messages'
+import { MCP_MASK } from './mcp-secrets'
 import { INITIATIVE_BOUNDS, INITIATIVE_CHANNELS, INITIATIVE_SOURCES } from './initiative/settings'
 import type { Settings } from './types'
 
@@ -22,7 +23,7 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   background: 'registry',
   privacy: 'registry',
   attachments: 'excluded',
-  // Spec 040 AC-2.10: nothing outside the display code may read the tool-activity switch, so no tool reaches it until the owner decides.
+  // Spec 040 AC-2.10: nothing outside the display code may read the tool-activity switch (the owner confirmed it stays closed, 041 Q16).
   chat: 'excluded',
   dream: 'registry',
   search: 'registry',
@@ -37,9 +38,9 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   remote: 'excluded',
   companies: 'excluded',
   companySecrets: 'excluded',
-  // The person's mail accounts have their own channels and sealed passwords (049); the spec predates them, so they stay out until the owner decides.
-  mailAccounts: 'excluded',
-  mailDefaultId: 'excluded',
+  // The person's mail accounts are edited field by field through `mailAccounts.<id>.<field>` and `mailDefaultId` (041 Q15); the sealed passwords never are.
+  mailAccounts: 'registry',
+  mailDefaultId: 'registry',
   mailSecrets: 'excluded',
   mailMigrated: 'excluded',
   officeToolsAdded: 'excluded',
@@ -48,12 +49,11 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   visionMigrated: 'excluded'
 }
 
-/** Single settings left out although their section is open: an address that receives a secret is not a plain value (an owner question). */
-export const EXCLUDED_IDS: readonly string[] = ['home.externalUrl', 'home.mode', 'home.mirrored']
-
 /** The slots a secret may be typed for (`providers`); the card holds the field and main stores the value. */
 export const SECRET_SLOTS = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta', 'openai', 'telegram', 'elevenlabs', 'tavily', 'exa', 'brave'] as const
 export type SecretSlotId = (typeof SECRET_SLOTS)[number]
+/** The Home Assistant token is typed on the card like a key, but main hands it to the home engine instead of storing it (spec 041 Q14). */
+export const HOME_TOKEN_SLOT = 'homeToken'
 
 export interface SettingDef {
   id: string
@@ -72,6 +72,19 @@ const provider = z.enum(['anthropic', 'xai', 'deepseek', 'vercel', 'meta'])
 const range = (b: { min: number; max: number }): z.ZodNumber => z.number().min(b.min).max(b.max)
 const whole = (b: { min: number; max: number }): z.ZodNumber => z.number().int().min(b.min).max(b.max)
 const oneOf = (...values: number[]): z.ZodType => z.number().refine((v) => values.includes(v))
+const isHttpUrl = (value: string): boolean => {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol)
+  } catch {
+    return false
+  }
+}
+const httpUrl = z.string().max(500).refine(isHttpUrl)
+
+/** An address as a model, a card or a dialog may show it: the user name and password inside it are never shown (spec 041 AC-1.3). */
+export const maskAddress = (address: string): string => address.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@]*@/i, `$1${MCP_MASK}@`)
+/** The settings whose value is an address a secret is sent to. */
+export const ADDRESS_IDS: readonly string[] = ['providers.xai.baseUrl', 'home.externalUrl']
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 
 const bounds = INITIATIVE_BOUNDS
@@ -134,6 +147,10 @@ const VALUES: [string, z.ZodType, ('required' | 'optional')?][] = [
   ['voice.sendDelayMs', oneOf(0, 1000, 1500, 2500, 4000)],
   ['voice.agentId', short, 'required'],
   ['home.enabled', bool],
+  ['home.mode', z.enum(['managed', 'external'])],
+  ['home.mirrored', bool],
+  ['home.externalUrl', z.string().max(500).refine((value) => value === '' || isHttpUrl(value))],
+  ['providers.xai.baseUrl', httpUrl],
   ['home.agentId', short, 'optional']
 ]
 
@@ -142,7 +159,8 @@ export const UiPrefsPatchSchema = z.strictObject({
   sounds: bool.optional(),
   music: bool.optional(),
   volume: z.number().int().min(0).max(100).refine((v) => v % 5 === 0).optional(),
-  motion: bool.optional()
+  motion: bool.optional(),
+  theme: z.enum(['dark', 'light']).optional()
 })
 export type UiPrefsPatch = z.infer<typeof UiPrefsPatchSchema>
 
@@ -150,12 +168,13 @@ const UI: [keyof UiPrefsPatch, z.ZodType][] = [
   ['sounds', bool],
   ['music', bool],
   ['volume', UiPrefsPatchSchema.shape.volume.unwrap()],
-  ['motion', bool]
+  ['motion', bool],
+  ['theme', UiPrefsPatchSchema.shape.theme.unwrap()]
 ]
 
 const label = (id: string): MessageKey => `setting.${id}` as MessageKey
 
-/** One entry per setting the dialog changes, minus Q2, Q3 and `EXCLUDED_IDS`. Agents, MCP servers and secret slots are addressed by pattern (`settings-change.ts`). */
+/** One entry per setting the dialog changes, minus Q2, Q3 and Q16. Agents, MCP servers and secret slots are addressed by pattern (`settings-change.ts`). */
 export const SETTINGS_REGISTRY: readonly SettingDef[] = [
   ...VALUES.map(([id, schema, agentRef]): SettingDef => ({ id, labelKey: label(id), schema, section: id.split('.')[0] as keyof Settings, kind: 'value', ...(agentRef ? { agentRef } : {}) })),
   ...UI.map(([key, schema]): SettingDef => ({ id: `ui.${key}`, labelKey: label(`ui.${key}`), schema, section: 'ui', kind: 'ui' }))

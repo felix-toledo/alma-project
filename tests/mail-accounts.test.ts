@@ -92,11 +92,11 @@ describe('mail accounts: the list', () => {
 })
 
 describe('mail accounts: what the chat may change', () => {
-  it('AC-7.6 the chat may rename or move the default and nothing else', () => {
-    expect(chatMayChange({ kind: 'rename', id: 'a', label: 'Work' })).toMatchObject({ ok: true })
-    expect(chatMayChange({ kind: 'default', id: 'a' })).toMatchObject({ ok: true })
-    for (const setting of ['add', 'remove', 'imapHost', 'smtpHost', 'imapPort', 'smtpPort', 'password', 'address']) {
-      expect(chatMayChange({ kind: 'other', setting })).toEqual({ ok: false, error: 'forbidden', setting })
-    }
+  it('AC-7.6 the chat may edit an account by field and move the default, never add or remove one', () => {
+    // the label and the default move no secret; the connection fields would send the saved password elsewhere (spec 041 AC-3.7)
+    expect(chatMayChange({ kind: 'field', id: 'a', field: 'label' })).toEqual({ ok: true, sensitive: false })
+    expect(chatMayChange({ kind: 'default', id: 'a' })).toEqual({ ok: true, sensitive: false })
+    for (const field of ['address', 'imapHost', 'imapPort', 'smtpHost', 'smtpPort'] as const) expect(chatMayChange({ kind: 'field', id: 'a', field }), field).toEqual({ ok: true, sensitive: true })
+    for (const kind of ['add', 'remove', 'other'] as const) expect(chatMayChange({ kind, setting: 'x' }), kind).toEqual({ ok: false, error: 'forbidden', setting: 'x' })
   })
 })

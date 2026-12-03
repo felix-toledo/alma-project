@@ -1623,6 +1623,12 @@ process.parentPort.on('message', (event) => {
     case 'landing.used':
       dream?.landingUsed(message.threadId)
       break
+    case 'home.connect':
+      void home
+        .handle({ method: 'home.connectExternal', url: message.url, token: message.token })
+        .then(() => true, () => false)
+        .then((ok) => toParent({ type: 'home.connected', reqId: message.reqId, ok }))
+      break
     case 'client':
       attachClient(event.ports[0])
       break

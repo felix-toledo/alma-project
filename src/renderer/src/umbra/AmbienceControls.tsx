@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Music, Volume1, Volume2, VolumeX, Waves } from 'lucide-react'
+import { Moon, Music, Sun, Volume1, Volume2, VolumeX, Waves } from 'lucide-react'
 import { useT } from '../i18n/useT'
 import { Icon } from './Icon'
 import { useUISound } from './useUISound'
@@ -54,6 +54,7 @@ export function AmbienceSettings(): React.JSX.Element {
       </div>
       <div className="card">
         <h3>{t('ambience.appearance.title')}</h3>
+        <Switch icon={s.theme === 'light' ? Sun : Moon} label={t('ambience.theme.label')} hint={t('ambience.theme.hint')} on={s.theme === 'light'} onToggle={() => s.setTheme(s.theme === 'light' ? 'dark' : 'light')} />
         <Switch icon={Waves} label={t('ambience.motion.label')} hint={t('ambience.motion.hint')} on={s.motion} onToggle={() => s.setMotion(!s.motion)} />
       </div>
     </>

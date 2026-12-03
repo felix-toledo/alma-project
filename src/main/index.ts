@@ -41,7 +41,7 @@ import { IDLE_POLL_MS } from '../shared/presence'
 import { planRemoteChange, stripRemotePatch } from '../shared/remote/confirmations'
 import { Grants, inspectGranted, openableAttachment, pickPaths, readGranted, touchesAttachmentStore } from './attach'
 import { newCommands } from './guard'
-import { confirmationsOwed, decideAgentChange, decideSettingsChange } from '../shared/settings-policy'
+import { confirmationsOwed, decideAgentChange, decideSettingsChange, settingsReply } from '../shared/settings-policy'
 import { UiPrefsPatchSchema } from '../shared/settings-registry'
 import { connectInstagram, disconnectInstagram, instagramStatus, publishToInstagram } from './instagram'
 import { mailChannels } from './mail-channels'
@@ -322,8 +322,26 @@ function applyUiPrefs(patch: unknown): Promise<{ ok: boolean; message: string }>
   })
 }
 
+/** The home engine lives in the coordinator: a token typed on a card goes there from here and only whether it connected comes back (spec 041 AC-4.3). */
+let homeConnectId = 0
+const homeConnecting = new Map<number, (ok: boolean) => void>()
+function connectHome(url: string, token: string): Promise<boolean> {
+  const reqId = ++homeConnectId
+  return new Promise((done) => {
+    const timer = setTimeout(() => {
+      homeConnecting.delete(reqId)
+      done(false)
+    }, 30_000)
+    homeConnecting.set(reqId, (ok) => {
+      clearTimeout(timer)
+      done(ok)
+    })
+    postToCoordinator({ type: 'home.connect', reqId, url, token })
+  })
+}
+
 /** An `update_settings` call the person allowed (spec 041): decided again here from the settings of this moment, with a native dialog for each change that widens what agents may do. */
-function applySettingsChanges(request: Extract<HostRequest, { action: 'settings.apply'; changes: unknown }>): { ok: boolean; message: string } {
+async function applySettingsChanges(request: Extract<HostRequest, { action: 'settings.apply'; changes: unknown }>): Promise<{ ok: boolean; message: string }> {
   if (!mainWindow) return { ok: false, message: 'noWindow' }
   // What the person typed in the card's password fields: taken first, so any refusal below drops it (spec 041 AC-4.1).
   const typed = stagedSecrets.take(stagedKey(request.origin.threadId, 'settings')) ?? {}
@@ -340,21 +358,49 @@ function applySettingsChanges(request: Extract<HostRequest, { action: 'settings.
     }
   }
   try {
-    // The patch holds registry sections only: no providers, no mail accounts (settings-registry.ts).
-    if (Object.keys(decided.patch).length) updateSettings(decided.patch as Partial<PublicSettings>, 'agent')
+    // The patch holds registry sections only; the xAI address goes the way the dialog sends it, from the public view, so no key is read here (spec 041 AC-3.6).
+    const patch: Partial<PublicSettings> = { ...(decided.patch as Partial<PublicSettings>) }
+    if (decided.providerAddress) {
+      const { providers } = settings.getPublic()
+      patch.providers = { ...providers, xai: { ...providers.xai, baseUrl: decided.providerAddress.xai } }
+    }
+    if (Object.keys(patch).length) updateSettings(patch, 'agent')
+    // The mail accounts change through the store functions the Mail tab calls, so the label, limit and unknown-id rules run again (spec 041 AC-2.14, plan 3.8).
+    if (decided.mail) {
+      for (const { id, fields } of decided.mail.edits) {
+        const stored = settings.get().mailAccounts.find((account) => account.id === id)
+        if (!stored) return { ok: false, message: 'invalid' }
+        const { id: _id, ...input } = stored
+        if (!settings.saveMailAccount(id, { ...input, ...fields }).ok) return { ok: false, message: 'invalid' }
+      }
+      if (decided.mail.defaultId !== undefined && !settings.setMailDefault(decided.mail.defaultId).ok) return { ok: false, message: 'invalid' }
+      pushSettings(settings.get())
+      audit({ action: 'settings.update', actor: 'agent', target: decided.mail.edits.length ? 'mailAccounts' : 'mailDefaultId', outcome: 'ok' })
+    }
     // The typed values go straight into the sealed store; the slot is all the trail and the reply say (006 AC-2.9).
     const empty: string[] = []
     for (const slot of decided.secrets) {
       const value = Object.hasOwn(typed, slot) ? typed[slot].trim() : ''
-      if (!value || !SECRET_PROVIDERS.includes(slot as SecretProviderId)) {
+      const mailAccount = slot.startsWith('email:') ? slot.slice('email:'.length) : undefined
+      if (!value || (mailAccount === undefined && !SECRET_PROVIDERS.includes(slot as SecretProviderId))) {
         empty.push(slot)
         continue
       }
-      pushSettings(settings.setApiKey(slot as SecretProviderId, value))
+      // A mail password is stored and audited as the Mail tab's own channel does: the target is `email:<id>`, never the value.
+      if (mailAccount !== undefined) pushSettings(settings.setMailPassword(mailAccount, value))
+      else pushSettings(settings.setApiKey(slot as SecretProviderId, value))
       audit({ action: 'secret.set', actor: 'user', target: slot, outcome: 'ok' })
     }
-    mainWindow.webContents.send('settings:changed')
-    return { ok: true, message: empty.length ? `applied:${empty.join(',')}` : 'applied' }
+    // The Home Assistant token is not stored here: the engine verifies and seals it, with the address stored a moment ago.
+    let home: 'connected' | 'failed' | undefined
+    if (decided.homeToken) {
+      const token = Object.hasOwn(typed, 'homeToken') ? typed.homeToken.trim() : ''
+      const url = settings.get().home.externalUrl
+      if (!token) empty.push('homeToken')
+      else home = url && (await connectHome(url, token)) ? 'connected' : 'failed'
+    }
+    mainWindow?.webContents.send('settings:changed')
+    return { ok: true, message: settingsReply(empty, home) }
   } catch (error) {
     return { ok: false, message: error instanceof CancelledError ? 'cancelled' : 'invalid' }
   }
@@ -492,6 +538,10 @@ function startCoordinator(): void {
         }
         break
       }
+      case 'home.connected':
+        homeConnecting.get(message.reqId)?.(message.ok)
+        homeConnecting.delete(message.reqId)
+        break
       case 'host.request':
         void handleHostRequest(message.request)
           .catch((error: Error) => ({ ok: false, message: error.message }))

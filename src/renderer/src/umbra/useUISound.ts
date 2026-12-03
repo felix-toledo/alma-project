@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { patchFromPrefs, prefsFromPatch } from '../../../shared/ui-prefs'
+import { patchFromPrefs, prefsFromPatch, readTheme, type WindowPrefs } from '../../../shared/ui-prefs'
 import { SOUNDS, type UISoundEvent } from './sounds.config'
 
 // Sonido de interfaz de Umbra.
@@ -9,17 +9,19 @@ import { SOUNDS, type UISoundEvent } from './sounds.config'
 // Nothing plays until the first user interaction.
 
 const KEY = 'umbra.prefs'
-type Prefs = { muted: boolean; volume: number; music: boolean; motion: boolean }
+type Prefs = WindowPrefs
 const DEFAULTS: Prefs = {
   muted: false,
   volume: 0.7,
   music: true,
-  motion: !matchMedia('(prefers-reduced-motion: reduce)').matches
+  motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  theme: 'dark'
 }
 
 let prefs: Prefs = (() => {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+    const stored = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+    return { ...stored, theme: readTheme(stored.theme) }
   } catch {
     return DEFAULTS
   }
@@ -31,6 +33,7 @@ const files = new Map<string, HTMLAudioElement>()
 
 function apply(): void {
   document.documentElement.dataset.motion = prefs.motion ? '' : 'reduced'
+  document.documentElement.dataset.theme = prefs.theme
   syncMusic()
 }
 
@@ -342,6 +345,7 @@ export function useUISound() {
     setMuted: (muted: boolean) => setPrefs({ muted }),
     setVolume: (volume: number) => setPrefs({ volume }),
     setMusic: (music: boolean) => setPrefs({ music }),
-    setMotion: (motion: boolean) => setPrefs({ motion })
+    setMotion: (motion: boolean) => setPrefs({ motion }),
+    setTheme: (theme: Prefs['theme']) => setPrefs({ theme })
   }
 }

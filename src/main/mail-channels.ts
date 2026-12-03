@@ -1,14 +1,14 @@
 import * as z from 'zod/v4'
 import type { AuditEvent } from '../shared/audit'
 import type { SaveAccountAnswer } from '../shared/desktop-api'
+import { mailPort } from '../shared/mail/accounts'
 import type { PublicSettings, Settings } from '../shared/types'
 import { mainError } from './messages'
 import type { SettingsStore } from './settings'
 
 // The four channels that change the mail accounts (spec 049). A password travels only through `setPassword`, never through `settings:update` (AC-7.2).
 
-const port = z.number().int().min(1).max(65_535)
-const accountInput = z.object({ label: z.string(), address: z.string(), imapHost: z.string(), imapPort: port, smtpHost: z.string(), smtpPort: port })
+const accountInput = z.object({ label: z.string(), address: z.string(), imapHost: z.string(), imapPort: mailPort, smtpHost: z.string(), smtpPort: mailPort })
 
 export interface MailChannelDeps {
   settings: Pick<SettingsStore, 'get' | 'getPublic' | 'saveMailAccount' | 'removeMailAccount' | 'setMailDefault' | 'setMailPassword'>

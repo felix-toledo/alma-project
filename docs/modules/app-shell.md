@@ -25,7 +25,7 @@ Agents do not touch the shell. They reach it only through coordinator messages: 
 - **Reminders**: a toast stack with «Cerrar» (close); it stays until you close it. Sound «notification» plays.
 - **Keyboard**: arrow keys move focus to the nearest visible control; Esc closes the «Configuración» and «Rutinas» dialogs. Arrows are left alone in text fields and selects; Left/Right are also left alone on the volume slider. Vault view: Ctrl/Cmd+Shift+F search, +N new note, +W close note, +E toggle reading, +L ask Alma about the selection (see [vault-and-knowledge](vault-and-knowledge.md)).
 - **Gamepad**: D-pad or left stick moves focus, A clicks, B goes back (but see "Known limits"). Holding repeats after 380 ms, then every 120 ms.
-- **Sound and motion**: «Configuración» → «Sonido y ambiente»: «Sonidos de interfaz», «Música de fondo», «Volumen», «Fondo en movimiento» (moving background). Turning motion off freezes animations everywhere.
+- **Sound and motion**: «Configuración» → «Sonido y ambiente»: «Sonidos de interfaz», «Música de fondo», «Volumen», «Fondo en movimiento» (moving background) and «Tema claro» (the light theme, spec 041; the app is dark by default). Turning motion off freezes animations everywhere.
 
 ## How it works
 
@@ -79,7 +79,7 @@ Design system:
 | `background.runInTray` | `settings.json` | on |
 | `background.launchAtLogin` | `settings.json` | off |
 | `voice.enabled`, `voice.hotkey` | `settings.json` | off, `Control+Alt+Space` |
-| Sound prefs (muted, volume, music, motion) | `localStorage` key `umbra.prefs` | not muted, volume 0.7, music on, motion on unless the OS asks for reduced motion |
+| Sound and look prefs (muted, volume, music, motion, theme) | `localStorage` key `umbra.prefs`; `useUISound.ts` sets `data-theme` on `<html>` when it is imported, before the first render (a value other than `light` reads as `dark`) | not muted, volume 0.7, music on, motion on unless the OS asks for reduced motion, theme `dark` |
 | Section, company, vault chat panel | `localStorage` keys `alma.mode`, `alma.company`, `alma.vault.chat` | Chat |
 
 Without `localStorage` the preferences last for the session only. Details of `settings.json`: [settings](settings.md).
@@ -118,7 +118,7 @@ By hand: launch the exe twice; start with `--hidden` and look for the tray icon;
 
 ## Known limits
 
-1. The light theme exists in CSS but nothing sets `data-theme`, so the app is always dark. `lib/ambience.ts` and `components/Ambience.tsx` implement a theme toggle and are imported by nothing.
+1. The theme is a field of `umbra.prefs` (spec 041); the light values of the Umbra tokens are in `umbra/tokens.css` under `:root[data-theme='light']` and were taken from the light palette of `styles.css`; legibility on every screen is checked by eye (spec 041 AC-5.11). The Electron window background stays dark, so a light start may show a dark frame for an instant. `lib/ambience.ts` and `components/Ambience.tsx` are still imported by nothing.
 2. Two overlapping ambience implementations (`lib/ambience.ts`, key `ambience`; `umbra/useUISound.ts`, key `umbra.prefs`); only the second is wired. Also unused: the `.backdrop` rules in `styles.css`, `FocusScope`/`useBack`, `SETTINGS_ICONS`, the sound file hook.
 3. Esc is handled by each dialog; `umbra:back` is dispatched but nobody listens, so gamepad B does nothing in dialogs.
 4. A coordinator exit with code 0 is not restarted and the window shows nothing; you must reopen the app.

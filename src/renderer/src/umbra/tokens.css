@@ -80,3 +80,34 @@
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1); /* spring leve */
   --focus-scale: 1.06;
 }
+
+/* Light theme. Every value is taken from the light palette of styles.css (page --bg, --text, --text-muted, --accent,
+   --accent-strong, --bg-glass, --bg-elev, --bg-elev-2, --bg-panel, --border, --glow-1) or from its base palette where the
+   light one does not override it (--ok, --warn, --danger). None is invented; the owner's eye decides legibility (spec 041 AC-5.11). */
+:root[data-theme='light'] {
+  --bg-base: #e9eef8;
+  --bg-elevated: rgb(246 248 253 / 0.92);
+  --bg-glow: #8fb4ff;
+  --surface-glass: rgb(255 255 255 / 0.4);
+  --surface-glass-hover: rgb(255 255 255 / 0.66);
+  --surface-glass-active: rgb(255 255 255 / 0.7);
+  --border-glass: rgb(20 40 90 / 0.12);
+  --border-strong: #5b6680;
+
+  --text-primary: #121a2e;
+  --text-secondary: #5b6680;
+  --text-disabled: #5b6680;
+  --text-on-accent: #ffffff;
+
+  --accent: #0068e0;
+  --accent-solid: #0057c2;
+  --accent-warm: #e5b54a;
+  --focus-ring: #0068e0;
+
+  --success: #4cc38a;
+  --warning: #e5b54a;
+  --danger: #ef6b6b;
+
+  --glow-soft: 0 0 24px rgb(0 104 224 / 0.35);
+  --glow-focus: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--focus-ring), 0 0 36px rgb(0 104 224 / 0.35);
+}
