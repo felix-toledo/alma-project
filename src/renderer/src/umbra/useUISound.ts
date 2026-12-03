@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { patchFromPrefs, prefsFromPatch } from '../../../shared/ui-prefs'
 import { SOUNDS, type UISoundEvent } from './sounds.config'
 
 // Sonido de interfaz de Umbra.
@@ -43,6 +44,13 @@ function setPrefs(p: Partial<Prefs>): void {
   apply()
   listeners.forEach((l) => l())
 }
+
+// Alma changes these from the chat (spec 041 AC-5.4): main asks, the window applies the same way the tab does and answers with the values it replaced.
+window.desktop?.ui.onPrefs((patch) => {
+  const previous = patchFromPrefs(prefs, patch)
+  setPrefs(prefsFromPatch(patch))
+  return previous
+})
 
 // ---------- synthesized tones per event: [MIDI notes, duration s, volume] ----------
 const SYNTH: Record<UISoundEvent, [number[], number, number]> = {

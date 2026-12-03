@@ -39,6 +39,7 @@ let thread: Thread
 let events: LiveEvent[]
 let broker: InstanceType<typeof ApprovalBroker>
 let remembered: string[]
+let hostRequests: { action: string }[] = []
 
 function context(signal = new AbortController().signal) {
   return {
@@ -50,7 +51,7 @@ function context(signal = new AbortController().signal) {
     depth: 0,
     approvals: broker,
     mcp: new McpManager(() => {}),
-    host: { request: async () => ({ ok: true, message: 'Publicado en Instagram.' }) },
+    host: { request: async (request: { action: string }) => (hostRequests.push(request), { ok: true, message: request.action === 'settings.apply' ? 'applied' : 'Publicado en Instagram.' }) },
     emit: (event: LiveEvent) => events.push(event),
     persist: () => {},
     rememberAlwaysAllow: (name: string) => remembered.push(name),
@@ -84,6 +85,7 @@ beforeEach(() => {
   thread = { id: 't1', title: 'x', agentId: 'general', workspace, createdAt: 0, updatedAt: 0, messages: [], subagents: {}, toolStates: {} }
   events = []
   remembered = []
+  hostRequests = []
   broker = new ApprovalBroker((event) => events.push(event))
   reviewVerdict = { verdict: 'allow', reason: 'ok' }
 })
@@ -511,5 +513,48 @@ describe('a company head agent in a chat the user opened', () => {
     expect(thread.toolStates.m1.status).toBe('done')
     const [meeting] = engine.snapshot(company.id).meetings
     expect(meeting).toMatchObject({ topic: 'Plan de X', chair: 'general', participants: ['general', 'ana'], at: new Date('2030-05-14T15:00').getTime() })
+  })
+})
+
+describe('update_settings in the loop (spec 041)', () => {
+  const change = (setting: string, value: unknown) => ({ changes: [{ setting, value }] })
+
+  it('AC-2.3 a refused change applies nothing', async () => {
+    autoRespond('deny')
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('s1', 'update_settings', change('voice.enabled', true))]) : turn([text(lastToolResults(request)[0].content)]))
+    const final = await start('activá la voz')
+    expect(final).toMatch(/Rejected by the user/)
+    expect(hostRequests).toEqual([])
+    expect(thread.toolStates.s1.status).toBe('denied')
+  })
+
+  it('AC-2.6 update_settings is denied in read-only mode; get_settings works', async () => {
+    settings.approvalMode = 'blocked'
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('g1', 'get_settings', {}), toolUse('s1', 'update_settings', change('voice.enabled', true))]) : turn([text('fin')]))
+    await start('mirá y cambiá')
+    expect(events.some((e) => e.type === 'approval.request')).toBe(false)
+    expect(thread.toolStates.g1.status).toBe('done')
+    expect(thread.toolStates.s1.status).toBe('denied')
+    expect(hostRequests).toEqual([])
+  })
+
+  it('AC-2.10 a sensitive change asks with no Siempre permitir even in always-allow mode and an allowed tool', async () => {
+    settings.approvalMode = 'always-allow'
+    settings.alwaysAllowTools = ['update_settings']
+    autoRespond('always')
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('s1', 'update_settings', change('alwaysAllowTools', ['update_settings', 'run_command']))]) : turn([text('fin')]))
+    await start('permití run_command')
+    const asked = events.find((e) => e.type === 'approval.request')
+    expect(asked).toMatchObject({ approval: { toolName: 'update_settings', allowAlways: false, preview: { settings: { sensitive: true } } } })
+    expect(remembered).toEqual([])
+    expect(hostRequests.map((request) => request.action)).toEqual(['settings.apply'])
+  })
+
+  it('AC-2.9 an ordinary change from an allowed tool runs with no card', async () => {
+    settings.alwaysAllowTools = ['update_settings']
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('s1', 'update_settings', change('voice.enabled', true))]) : turn([text(lastToolResults(request)[0].content)]))
+    const final = await start('activá la voz')
+    expect(events.some((e) => e.type === 'approval.request')).toBe(false)
+    expect(final).toMatch(/voice\.enabled\): off -> on/)
   })
 })

@@ -35,7 +35,7 @@ Steps for the two most common jobs:
 1. Save a key: **Proveedores**, type the key, **Guardar**. The field empties and the badge changes to «Key guardada». The value is never shown again (the placeholder says «•••••••• (escribí una nueva para reemplazarla)», "type a new one to replace it").
 2. Stop Alma running in the background: **General**, uncheck «Al cerrar la ventana, seguir en la bandeja del sistema» (keep running in the tray when the window closes). The tray icon disappears at once.
 
-Asking Alma in chat does not change settings. The only chat-side effects are the ones above (a routine, a Telegram binding, "always allow").
+Alma can read and change settings from the chat (spec 041): `get_settings` (read) and `update_settings` (write, desktop chat of a top-level, non-company agent). A change is shown on a card with the old and new value of each setting, validated first (all or nothing) and applied through the `settings.apply` host request, where main decides again from the settings of that moment. The card offers «Siempre permitir» for ordinary changes; a change that gives agents more power (see [approvals](approvals.md)) always asks and also opens a native Windows dialog. Remote access, companies, routines, vaults, mail accounts, migration markers, the tool-activity switch (spec 040) and addresses that receive a secret (`home.externalUrl`, `home.mode`, `home.mirrored`) cannot be changed from the chat. API keys are typed in a password field on the card and never pass through the conversation. The interface preferences (sounds, music, volume, moving background) are applied in the window and kept in `umbra.prefs` as before. There is no theme control in the app yet, so Alma says so instead of changing it.
 
 ## How it works
 

@@ -266,7 +266,7 @@ Owner: [docs/modules/companies.md](../modules/companies.md).
 
 | Setting | Where | Notes |
 |---|---|---|
-| «Sonidos de interfaz», «Música de fondo», «Volumen», «Fondo en movimiento» (tab «Sonido y ambiente») | Browser `localStorage`, key `umbra.prefs` | Per window; the coordinator never sees them. Another key `ambience` belongs to unused code |
+| «Sonidos de interfaz», «Música de fondo», «Volumen», «Fondo en movimiento» (tab «Sonido y ambiente») | Browser `localStorage`, key `umbra.prefs` | Per window; the coordinator never sees them. Alma can change the four from the chat (`update_settings`, spec 041): main asks the window, which applies them as the tab does and answers with the values it replaced. Another key `ambience` belongs to unused code |
 | View state: `alma.mode`, `alma.company`, `alma.vault.chat`, `alma.vault.tabs:<vault>`, `alma.vault.expanded:<vault>`, `alma.vault.reading`, `alma.home.tab` | Browser `localStorage` | Last selected mode/company/tabs; safe to lose |
 | Dream state (spec 033): schedule, read cursors, last outcome and failure, the greeting's conversation id, pending landings | `<userData>/dream-state.json` | Not a setting: written by the coordinator only; see [data](data.md) |
 | Initiative state (spec 035): sent log (90 days), answers per category, unanswered counts, prompts per day, today's allowance use, folded items | `<userData>/initiative-state.json` | Not a setting: written by the coordinator only; see [data](data.md) |

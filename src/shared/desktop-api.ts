@@ -1,5 +1,6 @@
 import type { ReadFailure } from './attach/rules'
 import type { MailAccountError, MailAccountInput } from './mail/accounts'
+import type { UiPrefsPatch } from './settings-registry'
 import type { CoordinatorMessage, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from './types'
 
 /** What `mail.saveAccount` answers: the account's id and the new settings, or why it was refused (spec 049 AC-1.3, AC-1.4). */
@@ -42,6 +43,10 @@ export interface DesktopApi {
     setApiKey(provider: SecretProviderId, apiKey: string): Promise<PublicSettings>
     setCompanySecret(companyId: string, secret: string): Promise<PublicSettings>
     onChanged(listener: () => void): () => void
+  }
+  /** The interface preferences live in the window (spec 041 AC-5.4): main asks it to apply a change from the chat; the listener returns the values it replaced. */
+  ui: {
+    onPrefs(listener: (patch: UiPrefsPatch) => UiPrefsPatch): () => void
   }
   instagram: {
     status(): Promise<InstagramStatus>

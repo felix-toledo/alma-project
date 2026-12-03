@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { DesktopApi, PathInfo, PathRead, SaveAccountAnswer } from '../shared/desktop-api'
 import type { MailAccountInput } from '../shared/mail/accounts'
+import type { UiPrefsPatch } from '../shared/settings-registry'
 import type { AudioEnvelope, CoordinatorMessage, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from '../shared/types'
 
 // MessagePorts can't cross the context bridge, so the preload keeps the port and relays messages.
@@ -74,6 +75,13 @@ const api: DesktopApi = {
       const handler = (): void => listener()
       ipcRenderer.on('settings:changed', handler)
       return () => ipcRenderer.removeListener('settings:changed', handler)
+    }
+  },
+  ui: {
+    onPrefs(listener: (patch: UiPrefsPatch) => UiPrefsPatch): () => void {
+      const handler = (_event: unknown, request: { id: string; patch: UiPrefsPatch }): void => ipcRenderer.send('ui:prefs.applied', { id: request.id, previous: listener(request.patch) })
+      ipcRenderer.on('ui:prefs.apply', handler)
+      return () => ipcRenderer.removeListener('ui:prefs.apply', handler)
     }
   },
   instagram: {

@@ -23,6 +23,7 @@ import { builtinToolsByName } from './tools'
 import { companyTools } from './tools/company'
 import { companyAuthoringTools, offersCompanyAuthoring } from './tools/company-authoring'
 import { connectMcpTool, offersMcpConnect } from './tools/mcp-connect'
+import { getSettingsTool, offersSettingsTools, updateSettingsTool } from './tools/settings'
 import { homeTools, lookAtImageTool } from './tools/home'
 import type { HomeService } from './home'
 import { followUpTool, offersFollowups } from './tools/followup'
@@ -95,6 +96,7 @@ export function appTools(ctx: RunContext): ToolDefinition[] {
     ...routineTools,
     ...webTools,
     sendTelegramTool,
+    getSettingsTool,
     lookAtImageTool,
     readAttachmentTool,
     ...(ctx.home && !ctx.company && ctx.getSettings().home.enabled ? homeTools : []),
@@ -103,6 +105,7 @@ export function appTools(ctx: RunContext): ToolDefinition[] {
     ...(ctx.company ? companyTools : []),
     ...(ctx.authoring && offersCompanyAuthoring({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? companyAuthoringTools : []),
     ...(offersMcpConnect({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? [connectMcpTool] : []),
+    ...(offersSettingsTools({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? [updateSettingsTool] : []),
     ...(offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups }) ? [followUpTool] : []),
     ...(ctx.depth === 0 && ctx.thread.channel === 'voice' ? [endVoiceConversationTool] : [])
   ]
@@ -415,6 +418,7 @@ async function executeTool(
     // and anything that goes out goes through its boss and the user (publish).
     autoApprove: [...(ctx.company ? [...(profile.autoApproveTools ?? []), ...COMPANY_AUTO_APPROVE] : (profile.autoApproveTools ?? [])), ...(ctx.autoApprove ?? [])],
     preview,
+    alwaysAsk: builtin?.alwaysAsk?.(input, toolContext) ?? false,
     signal: ctx.signal,
     broker: ctx.approvals,
     setState: (status, note) => setToolState(ctx, use.id, { status, note }),

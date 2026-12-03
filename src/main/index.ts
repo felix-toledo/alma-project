@@ -18,6 +18,7 @@ import {
   type IpcMainInvokeEvent,
   type UtilityProcess
 } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -40,13 +41,14 @@ import { IDLE_POLL_MS } from '../shared/presence'
 import { planRemoteChange, stripRemotePatch } from '../shared/remote/confirmations'
 import { Grants, inspectGranted, openableAttachment, pickPaths, readGranted, touchesAttachmentStore } from './attach'
 import { newCommands } from './guard'
-import { confirmationsOwed, decideAgentChange } from '../shared/settings-policy'
+import { confirmationsOwed, decideAgentChange, decideSettingsChange } from '../shared/settings-policy'
+import { UiPrefsPatchSchema } from '../shared/settings-registry'
 import { connectInstagram, disconnectInstagram, instagramStatus, publishToInstagram } from './instagram'
 import { mailChannels } from './mail-channels'
 import { createCredentialStore } from './oauth/credentials'
 import { createOAuthHostHandler, isOAuthRequest } from './oauth/host'
 import { createLoopback } from './oauth/loopback'
-import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, mcpRemoteLines, REMOTE_OPEN_URLS, remoteDialog, securityDialog, trayMenu, trayState } from './messages'
+import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, mcpRemoteLines, REMOTE_OPEN_URLS, remoteDialog, securityDialog, settingsOwedLines, trayMenu, trayState } from './messages'
 import { movedExclusions } from './remote-exclusions'
 import { type TrackerInput, type TrackerState, trackPresence } from './presence'
 import { renderSvgToPng } from './render'
@@ -273,7 +275,7 @@ const stagedSecrets = createSecretStage(Date.now, 15 * 60_000)
 const stagedKey = (threadId: string, server: string): string => `${threadId}|${server}`
 
 /** A settings change an agent proposed and the person allowed on a card (spec 052): decided again here, from the settings of this moment. */
-function applyAgentSettings(request: Extract<HostRequest, { action: 'settings.apply' }>): { ok: boolean; message: string } {
+function applyAgentSettings(request: Extract<HostRequest, { action: 'settings.apply'; patch: unknown }>): { ok: boolean; message: string } {
   if (!mainWindow) return { ok: false, message: 'noWindow' }
   const empty: string[] = []
   let decided: ReturnType<typeof decideAgentChange>
@@ -300,11 +302,71 @@ function applyAgentSettings(request: Extract<HostRequest, { action: 'settings.ap
   }
 }
 
+/** The interface preferences live in the window: it applies them and answers with the values it replaced; no answer in time means nothing changed (spec 041 AC-5.4). */
+const UI_PREFS_WAIT_MS = 3000
+const uiPrefsWaiting = new Map<string, (previous: unknown) => void>()
+function applyUiPrefs(patch: unknown): Promise<{ ok: boolean; message: string }> {
+  const parsed = UiPrefsPatchSchema.safeParse(patch)
+  if (!mainWindow || !parsed.success || !Object.keys(parsed.data).length) return Promise.resolve({ ok: false, message: mainWindow ? 'invalid' : 'noWindow' })
+  const id = randomUUID()
+  return new Promise((done) => {
+    const timer = setTimeout(() => {
+      uiPrefsWaiting.delete(id)
+      done({ ok: false, message: 'noWindow' })
+    }, UI_PREFS_WAIT_MS)
+    uiPrefsWaiting.set(id, (previous) => {
+      clearTimeout(timer)
+      done({ ok: true, message: JSON.stringify(UiPrefsPatchSchema.safeParse(previous).data ?? {}) })
+    })
+    mainWindow!.webContents.send('ui:prefs.apply', { id, patch: parsed.data })
+  })
+}
+
+/** An `update_settings` call the person allowed (spec 041): decided again here from the settings of this moment, with a native dialog for each change that widens what agents may do. */
+function applySettingsChanges(request: Extract<HostRequest, { action: 'settings.apply'; changes: unknown }>): { ok: boolean; message: string } {
+  if (!mainWindow) return { ok: false, message: 'noWindow' }
+  // What the person typed in the card's password fields: taken first, so any refusal below drops it (spec 041 AC-4.1).
+  const typed = stagedSecrets.take(stagedKey(request.origin.threadId, 'settings')) ?? {}
+  const decided = decideSettingsChange(settings.get(), request.changes)
+  if (!decided.ok) return { ok: false, message: 'invalid' }
+  // The program, remote-address and always-allow dialogs are asked by `updateSettings` itself; the rest are asked here.
+  const lines = settingsOwedLines(settings.get().language, decided.owed)
+  if (lines.length) {
+    const text = securityDialog(settings.get().language, 'settings', lines)
+    const answer = dialog.showMessageBoxSync(mainWindow, { type: 'warning', buttons: [text.allow, text.cancel], defaultId: 1, cancelId: 1, title: text.title, message: text.message, detail: text.detail })
+    if (answer !== 0) {
+      audit({ action: 'settings.update', actor: 'agent', target: decided.owed.map((item) => item.kind).join(','), outcome: 'denied' })
+      return { ok: false, message: 'cancelled' }
+    }
+  }
+  try {
+    // The patch holds registry sections only: no providers, no mail accounts (settings-registry.ts).
+    if (Object.keys(decided.patch).length) updateSettings(decided.patch as Partial<PublicSettings>, 'agent')
+    // The typed values go straight into the sealed store; the slot is all the trail and the reply say (006 AC-2.9).
+    const empty: string[] = []
+    for (const slot of decided.secrets) {
+      const value = Object.hasOwn(typed, slot) ? typed[slot].trim() : ''
+      if (!value || !SECRET_PROVIDERS.includes(slot as SecretProviderId)) {
+        empty.push(slot)
+        continue
+      }
+      pushSettings(settings.setApiKey(slot as SecretProviderId, value))
+      audit({ action: 'secret.set', actor: 'user', target: slot, outcome: 'ok' })
+    }
+    mainWindow.webContents.send('settings:changed')
+    return { ok: true, message: empty.length ? `applied:${empty.join(',')}` : 'applied' }
+  } catch (error) {
+    return { ok: false, message: error instanceof CancelledError ? 'cancelled' : 'invalid' }
+  }
+}
+
 async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; message: string }> {
   if (isOAuthRequest(request)) return oauthHandler()(request)
   switch (request.action) {
     case 'settings.apply':
-      return applyAgentSettings(request)
+      return 'changes' in request ? applySettingsChanges(request) : applyAgentSettings(request)
+    case 'ui.prefs':
+      return applyUiPrefs(request.patch)
     case 'instagram.publish':
       return publishToInstagram(request, settings.get().language).then((result) => {
         audit({ action: 'instagram.publish', actor: 'agent', outcome: result.ok ? 'ok' : 'error' })
@@ -617,6 +679,12 @@ function registerIpc(): void {
   })
   handle('mcp:dropSecrets', (_event, threadId: unknown, server: unknown) => {
     if (typeof threadId === 'string' && typeof server === 'string') stagedSecrets.drop(stagedKey(threadId, server))
+  })
+  ipcMain.on('ui:prefs.applied', (event, answer: { id?: unknown; previous?: unknown }) => {
+    if (!isTrusted(event) || typeof answer?.id !== 'string') return
+    const resolveWaiting = uiPrefsWaiting.get(answer.id)
+    uiPrefsWaiting.delete(answer.id)
+    resolveWaiting?.(answer.previous)
   })
   handle('settings:get', (): PublicSettings => settings.getPublic())
 

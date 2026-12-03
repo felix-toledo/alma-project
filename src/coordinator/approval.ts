@@ -103,6 +103,8 @@ export interface AuthorizationRequest {
   /** Tools the running agent may use without asking (per-agent setting). */
   autoApprove: string[]
   preview?: PendingApproval['preview']
+  /** The tool says this call must ask the person, whatever the mode, the reviewer or any stored allowance (spec 041 BR-8). */
+  alwaysAsk?: boolean
   signal: AbortSignal
   broker: ApprovalBroker
   /** The language the run started in: the notes and denials of this call keep it even if the setting changes meanwhile (spec 025 AC-1.8). Without it, the setting of the moment. */
@@ -183,6 +185,8 @@ export async function authorize(request: AuthorizationRequest): Promise<Authoriz
   const language = request.language ?? settings.language
   if (request.risk === 'read') return { allowed: true, note: translate(language, 'approval.note.readOnly') }
   if (settings.approvalMode === 'blocked') return deny(language, 'blocked')
+  // Before every allowance: a call that widens what agents may do is never covered by "Always allow", the mode or the reviewer.
+  if (request.alwaysAsk) return askUser(request, false, translate(language, 'settingsTool.sensitiveNote'), false)
   if (request.risk === 'memory') return { allowed: true, note: translate(language, 'approval.note.memory') }
   if (request.risk === 'home') return { allowed: true, note: translate(language, 'approval.note.home') }
   if (request.risk === 'publish') {

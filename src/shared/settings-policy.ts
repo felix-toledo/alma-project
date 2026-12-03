@@ -1,6 +1,8 @@
 import * as z from 'zod/v4'
 import { unmaskMcp } from './mcp-secrets'
-import type { McpServerConfig, Settings } from './types'
+import { applyChanges, changeIssues, secretSlotsOf, SettingsChangeInput } from './settings-change'
+import { McpEntry, ServerName } from './settings-registry'
+import type { AgentProfile, McpServerConfig, Settings } from './types'
 
 type Servers = Record<string, McpServerConfig>
 
@@ -32,16 +34,55 @@ function newRemotes(before: Servers, after: Servers): string[] {
     .map(([name]) => name)
 }
 
-export type ConfirmationOwed = { kind: 'mcpStdio'; names: string[] } | { kind: 'mcpRemote'; names: string[] }
+export type SensitiveReason = 'stdio' | 'mcpRemote' | 'alwaysAllowMode' | 'alwaysAllowTools' | 'autoApprove' | 'runCommand' | 'allowMcp' | 'autoReview' | 'leaveReadOnly'
+type Detailed = { reason: SensitiveReason; names: string[] }
+
+const added = (before: readonly string[] = [], after: readonly string[] = []): string[] => after.filter((item) => !before.includes(item))
 
 /**
- * The native confirmations a change owes. A change from the window owes today's program dialog only (spec 052 AC-3.4);
- * a change an agent proposes also owes one for each remote address it would add or change (AC-3.2).
+ * Every change that gives agents more power, with what it names (spec 041 AC-3.1, AC-3.2, BR-8). A pure function of the
+ * stored settings and the proposed ones, so it is the same in the coordinator (to force the card) and in main (to force
+ * the native dialog); nothing the model says decides it.
  */
-export function confirmationsOwed(before: Pick<Settings, 'mcpServers'>, after: Pick<Settings, 'mcpServers'>, origin: 'agent' | 'window'): ConfirmationOwed[] {
+function sensitiveDetails(before: Pick<Settings, 'mcpServers'> & Partial<Settings>, after: Pick<Settings, 'mcpServers'> & Partial<Settings>): Detailed[] {
+  const out: Detailed[] = []
   const stdio = newCommands(before.mcpServers, after.mcpServers)
-  const remote = origin === 'agent' ? newRemotes(before.mcpServers, after.mcpServers) : []
-  return [...(stdio.length ? [{ kind: 'mcpStdio' as const, names: stdio }] : []), ...(remote.length ? [{ kind: 'mcpRemote' as const, names: remote }] : [])]
+  if (stdio.length) out.push({ reason: 'stdio', names: stdio })
+  const remote = newRemotes(before.mcpServers, after.mcpServers)
+  if (remote.length) out.push({ reason: 'mcpRemote', names: remote })
+  if (after.approvalMode === 'always-allow' && before.approvalMode !== 'always-allow') out.push({ reason: 'alwaysAllowMode', names: [] })
+  const tools = added(before.alwaysAllowTools, after.alwaysAllowTools)
+  if (tools.length) out.push({ reason: 'alwaysAllowTools', names: tools })
+  const known = new Map((before.agents ?? []).map((agent) => [agent.id, agent]))
+  const perAgent = (pick: (agent: AgentProfile, old: AgentProfile | undefined) => string[]): string[] => (after.agents ?? []).flatMap((agent) => pick(agent, known.get(agent.id)))
+  const auto = perAgent((agent, old) => added(old?.autoApproveTools, agent.autoApproveTools).map((tool) => `${agent.name}: ${tool}`))
+  if (auto.length) out.push({ reason: 'autoApprove', names: auto })
+  const run = perAgent((agent, old) => (agent.tools.includes('run_command') && !old?.tools.includes('run_command') ? [agent.name] : []))
+  if (run.length) out.push({ reason: 'runCommand', names: run })
+  const mcp = perAgent((agent, old) => (agent.allowMcp && !old?.allowMcp ? [agent.name] : []))
+  if (mcp.length) out.push({ reason: 'allowMcp', names: mcp })
+  if (before.autoReview && after.autoReview && JSON.stringify(before.autoReview) !== JSON.stringify(after.autoReview)) out.push({ reason: 'autoReview', names: [] })
+  if (before.approvalMode === 'blocked' && after.approvalMode && after.approvalMode !== 'blocked') out.push({ reason: 'leaveReadOnly', names: [] })
+  return out
+}
+
+/** Empty = an ordinary change; the one decision "Always allow" may cover (spec 041 BR-5, BR-8). */
+export function sensitiveReasons(before: Settings, after: Settings): SensitiveReason[] {
+  return sensitiveDetails(before, after).map((detail) => detail.reason)
+}
+
+export type ConfirmationOwed = { kind: Exclude<SensitiveReason, 'stdio'> | 'mcpStdio'; names: string[] }
+
+/**
+ * The native confirmations a change owes. A change from the window owes today's two (a new program, `always-allow`; spec
+ * 052 AC-3.4, 041 BR-10); a change an agent proposes also owes one for each remote address it would add or change
+ * (052 AC-3.2) and for each other change that widens what agents may do (041 AC-3.2).
+ */
+export function confirmationsOwed(before: Pick<Settings, 'mcpServers'> & Partial<Settings>, after: Pick<Settings, 'mcpServers'> & Partial<Settings>, origin: 'agent' | 'window'): ConfirmationOwed[] {
+  const window: SensitiveReason[] = ['stdio', 'alwaysAllowMode']
+  return sensitiveDetails(before, after)
+    .filter((detail) => origin === 'agent' || window.includes(detail.reason))
+    .map(({ reason, names }) => ({ kind: reason === 'stdio' ? ('mcpStdio' as const) : reason, names }))
 }
 
 /** What an agent may never change through a settings request: remote access widens who can reach Alma (spec 026 BR-11). */
@@ -49,12 +90,6 @@ export function agentMayTouch(patch: Partial<Settings>): { ok: true } | { ok: fa
   return 'remote' in patch ? { ok: false, setting: 'remote' } : { ok: true }
 }
 
-const ServerName = z.string().min(1).refine((name) => name !== '__proto__' && name !== 'constructor' && name !== 'prototype')
-const Tools = z.array(z.string()).optional()
-const McpEntry = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('stdio'), command: z.string(), args: z.array(z.string()).optional(), env: z.record(z.string(), z.string()).optional(), cwd: z.string().optional(), enabled: z.boolean(), tools: Tools }),
-  z.strictObject({ type: z.literal('http'), url: z.string(), headers: z.record(z.string(), z.string()).optional(), clientId: z.string().optional(), clientSecret: z.string().optional(), enabled: z.boolean(), tools: Tools })
-])
 /** The only change an agent request may carry for now: servers to add or replace (spec 052). 041 widens it. */
 const AgentPatch = z.strictObject({ mcpServers: z.record(ServerName, McpEntry) })
 
@@ -74,4 +109,18 @@ export function decideAgentChange(current: Pick<Settings, 'mcpServers'>, patch: 
   } catch {
     return { ok: false, reason: 'invalid' }
   }
+}
+
+export type SettingsDecision = { ok: true; patch: Partial<Settings>; owed: ConfirmationOwed[]; /** The secret slots the person typed on the card: main takes the values from the stage. */ secrets: string[] } | { ok: false; reason: 'invalid' }
+
+/**
+ * Main's decision about an `update_settings` call the person allowed on a card (spec 041 AC-3.3, BR-1): validated again
+ * against the settings of this moment, never against what the card showed, with the confirmations owed computed from the
+ * real before and after. Interface preferences are not settings: they never come this way.
+ */
+export function decideSettingsChange(current: Settings, input: unknown): SettingsDecision {
+  const parsed = SettingsChangeInput.safeParse(input)
+  if (!parsed.success || changeIssues(current, parsed.data).length || parsed.data.changes.some((change) => change.setting.startsWith('ui.'))) return { ok: false, reason: 'invalid' }
+  const patch = applyChanges(current, parsed.data)
+  return { ok: true, patch, owed: confirmationsOwed(current, { ...current, ...patch }, 'agent'), secrets: secretSlotsOf(parsed.data) }
 }

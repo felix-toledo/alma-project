@@ -9,6 +9,7 @@
 - Each pending question shows the real input (command, file path and content, a diff for `edit_file`, the Instagram post preview) and offers **Permitir** (allow), **Siempre permitir** (always allow) and **Rechazar** (reject).
 - **Auto-review**: a reviewer model judges each action and only interrupts the person when it flags one.
 - Anything that acts outward in the person's name (`publish` risk) always asks, whatever the mode, and never offers "always allow".
+- A tool can also declare a single call as `alwaysAsk` (`ToolDefinition.alwaysAsk`, spec 041). `authorize` checks it right after the read-only mode and before the per-agent, stored and mode allowances and before the reviewer: the call asks with no «Siempre permitir». `update_settings` uses it for changes that give agents more power (always-allow mode, a tool added to `alwaysAllowTools` or an agent's `autoApproveTools`, `run_command` or MCP access for an agent, the auto-review, leaving read-only mode, a program or remote MCP server) and for any call that sets a secret. Any other `update_settings` change follows the mode and offers «Siempre permitir».
 - In a company, the boss agent reviews what a report sends out before it reaches the person.
 - The person can answer from the app, from Telegram buttons, by saying yes or no, or (WhatsApp, see [whatsapp](whatsapp.md)) by text. The first answer wins.
 - Cancelling a run denies its pending approvals, so nothing runs later by accident.

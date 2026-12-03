@@ -111,6 +111,8 @@ export interface ToolDefinition<I = unknown> {
   validate?(input: I, ctx: ToolContext): Promise<void>
   /** Fail closed: with no preview (missing or failed) the call errors instead of asking. */
   previewRequired?: boolean
+  /** The call must ask whatever the mode and the stored allowances say (spec 041 BR-8); decided from the input and the live settings, never from the model's words. */
+  alwaysAsk?(input: I, ctx: ToolContext): boolean
   /** Every outcome (including a call refused by `validate` or a missing required preview, before any card) is audited under this action, with the detail the tool reports, instead of the generic `tool.authorize` / `tool.run`. */
   auditAction?: string
   /** The run cuts a result to the middle at this many characters instead of the default; only for a tool whose own limit is higher (`read_attachment`). */
@@ -158,6 +160,7 @@ export function defineTool<S extends z.ZodType>(tool: {
   preview?(input: z.infer<S>, ctx: ToolContext): Promise<PendingApproval['preview']>
   validate?(input: z.infer<S>, ctx: ToolContext): Promise<void>
   previewRequired?: boolean
+  alwaysAsk?(input: z.infer<S>, ctx: ToolContext): boolean
   auditAction?: string
   maxResultChars?: number
 }): ToolDefinition {

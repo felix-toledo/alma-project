@@ -9,6 +9,7 @@ import { openNote } from '../vault/vaultLib'
 import type { Draft } from '../lib/state'
 import { CompanyProposalCard } from './CompanyProposalCard'
 import { McpServerCard } from './McpServerCard'
+import { SettingsChangeCard } from './SettingsChangeCard'
 // biome-ignore lint/suspicious/noImportCycles: tool cards render nested message lists (sub-agent runs)
 import { MessageList } from './MessageList'
 import { WorkspaceImage } from './WorkspaceImage'
@@ -117,7 +118,8 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const respond = (decision: 'allow' | 'deny' | 'always'): void => {
     if (!approval) return
-    const server = approval.preview?.mcpServer?.name
+    // The password fields of a settings change are staged under one fixed name (spec 041 AC-4.1).
+    const server = approval.preview?.mcpServer?.name ?? (approval.preview?.settings?.secretSlots.length ? 'settings' : undefined)
     const answer = (): void => void request({ method: 'approval.respond', approvalId: approval.approvalId, decision })
     if (!server) return answer()
     const typed = Object.fromEntries(Object.entries(secrets).filter(([, value]) => value))
@@ -164,6 +166,8 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
             <CompanyProposalCard proposal={approval.preview.company} />
           ) : approval.preview?.mcpServer ? (
             <McpServerCard view={approval.preview.mcpServer} values={secrets} onValues={setSecrets} />
+          ) : approval.preview?.settings ? (
+            <SettingsChangeCard preview={approval.preview.settings} values={secrets} onValues={setSecrets} />
           ) : approval.preview ? (
             <PostPreview
               image={approval.preview.imageDataUrl ? <img className="post-image" src={approval.preview.imageDataUrl} alt={t('toolcard.postImage')} /> : undefined}

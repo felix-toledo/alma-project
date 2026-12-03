@@ -3,6 +3,8 @@ import type { Language } from './i18n/language'
 import type { MailAccount, PublicMailAccount } from './mail/accounts'
 export type { Language }
 import type { MessageKey } from './i18n/messages'
+import type { ChangeView, SettingsChangeInput } from './settings-change'
+import type { UiPrefsPatch } from './settings-registry'
 import type { CompanyProposalView } from './companyAuthoring'
 import type { MessageAttachment } from './attach/compose'
 import type { RefusalReason } from './attach/rules'
@@ -742,7 +744,19 @@ export interface PendingApproval {
     company?: CompanyProposalView
     /** The MCP server `connect_mcp` would save, and the entry it replaces (spec 052). */
     mcpServer?: McpServerView
+    /** What `update_settings` would change, old to new, and whether it is a change that always asks (spec 041). */
+    settings?: SettingsPreview
   }
+}
+
+/** The card of a settings change (spec 041 AC-2.1): never a secret; `secretSlots` are the password fields to show. */
+export interface SettingsPreview {
+  changes: ChangeView[]
+  /** The change gives agents more power: it always asks and "Always allow" is not offered. */
+  sensitive: boolean
+  /** The card says "Always allow" covers ordinary changes only. */
+  alwaysNote: boolean
+  secretSlots: string[]
 }
 
 // ---------------------------------------------------------------------------
@@ -1008,6 +1022,10 @@ export type HostRequest =
   | { action: 'credential.deleteWhere'; prefix: string }
   /** A settings change an agent proposed and the person allowed on a card (spec 052). Main validates it again and asks its own native confirmations; the reply `message` is `applied`, `cancelled`, `invalid` or `noWindow`. */
   | { action: 'settings.apply'; patch: { mcpServers: Record<string, McpServerConfig> }; origin: { tool: string; threadId: string } }
+  /** The same request for `update_settings` (spec 041): the list of changes, which main validates again against the settings of that moment. The reply `message` is `applied`, `applied:<slots left empty>`, `cancelled`, `invalid` or `noWindow`. */
+  | { action: 'settings.apply'; changes: SettingsChangeInput; origin: { tool: string; threadId: string } }
+  /** Interface preferences live in the window (spec 041 AC-5.4); the reply `message` is the previous values as JSON, or `noWindow`. */
+  | { action: 'ui.prefs'; patch: UiPrefsPatch }
 
 /** The JSON inside the host reply `message` of `oauth.listen` and `oauth.authorize`. */
 export type OAuthHostReply =

@@ -3,6 +3,7 @@ import { PROVIDER_NAMES } from '../shared/defaults'
 import type { Language } from '../shared/i18n/language'
 import { type MessageKey, translate } from '../shared/i18n/messages'
 import type { RemoteConfirmation } from '../shared/remote/confirmations'
+import type { ConfirmationOwed } from '../shared/settings-policy'
 import type { McpServerConfig, ProviderId, Settings } from '../shared/types'
 
 export function trayMenu(language: Language): { open: string; quit: string; tooltip: string; remoteOff: string } {
@@ -25,16 +26,21 @@ export function trayState(settings: Settings): { icon: boolean; remoteOff: boole
 /** The native confirmation for the two changes that give an agent more power than the person gave it. */
 export function securityDialog(
   language: Language,
-  kind: 'mcp' | 'mcp-remote' | 'always-allow',
+  kind: 'mcp' | 'mcp-remote' | 'always-allow' | 'settings',
   programs: string[]
 ): { title: string; message: string; detail: string; allow: string; cancel: string } {
   return {
     title: translate(language, 'main.security.title'),
-    message: translate(language, kind === 'mcp' ? 'main.security.mcp' : kind === 'mcp-remote' ? 'main.security.mcpRemote' : 'main.security.alwaysAllow'),
+    message: translate(language, kind === 'mcp' ? 'main.security.mcp' : kind === 'mcp-remote' ? 'main.security.mcpRemote' : kind === 'settings' ? 'main.security.settings' : 'main.security.alwaysAllow'),
     detail: kind === 'always-allow' ? translate(language, 'main.security.alwaysAllowDetail') : programs.join('\n'),
     allow: translate(language, 'main.security.allow'),
     cancel: translate(language, 'main.security.cancel')
   }
+}
+
+/** The lines of the dialog for the settings changes that widen what agents may do (spec 041 AC-3.2): what each one would allow, by name. The program and remote-address dialogs and the always-allow one keep their own. */
+export function settingsOwedLines(language: Language, owed: ConfirmationOwed[]): string[] {
+  return owed.flatMap((item) => (item.kind === 'mcpStdio' || item.kind === 'mcpRemote' || item.kind === 'alwaysAllowMode' ? [] : [translate(language, `main.security.reason.${item.kind}`, { names: item.names.join(', ') })]))
 }
 
 /** What the remote-server dialog lists for each name: the exact address and the header names (never their values, spec 052 AC-3.2). */

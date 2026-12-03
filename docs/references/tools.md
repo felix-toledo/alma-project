@@ -220,6 +220,15 @@ it is offered to every agent, with or without the house.
 
 It is not counted in the totals of section 4 (like `create_company`).
 
+### Settings (app tools, standalone, spec 041)
+
+| name | module | risk | approval | purpose | source file |
+|---|---|---|---|---|---|
+| `get_settings` | Settings | `read` | never asks; offered in every run of an agent | Reads the settings without secrets (a key shows only whether one exists, MCP values are masked) and without remote access, companies, routines, vaults, mail accounts and the tool-activity switch | `tools/settings.ts` |
+| `update_settings` | Settings | `write` | follows the approval mode and offers «Siempre permitir»; a change that gives agents more power, or that sets a secret, always asks with no «Siempre permitir» and also opens a Windows dialog (all but a secret); denied in read-only mode | Changes settings by dotted id after the person allows a card (old to new); interface preferences go to the window; a secret is typed in a field on the card, never in the call. Desktop chat of a top-level, non-company agent only | `tools/settings.ts` |
+
+They are not counted in the totals of section 4 (like `connect_mcp`).
+
 ### MCP tools (dynamic)
 
 | name | module | risk | approval | purpose | source file |
