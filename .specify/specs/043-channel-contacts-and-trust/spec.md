@@ -240,3 +240,6 @@ All answered by the owner on 2026-12-02: Q1 chose option (b); Q2, Q3 and Q5 "ok"
 - [x] Q16 Voice notes and media from contacts. **Decided (owner, 2026-12-02): recommended: not transcribed or read; the contact gets `chan.contact.textOnly` and the item goes to the inbox.** (AC-4.6)
 - [x] Q17 Risk class of an automatic reply to a contact. **Decided (owner, 2026-12-02): (a) an explicit, spec-granted exception limited to the trusted tier, the contact agent and its allow-list, written into `docs/context.md` (Tool risk) and `CONTROLS.md` (as tasks T-DOC-1 and T-DOC-2); replies outside that path stay `publish`.** (BR-11)
 - [x] Q18 Quiet hours. **Decided (owner, 2026-12-02): recommended: none by default; an optional window per number in which contacts get no automatic reply.** (AC-6.7, BR-12)
+
+
+> Amendment (spec 036, Alma's own browser): A contact's or unknown sender's agent never has a browser tool; the allow-list of AC-3.2 already guarantees it, and 036 BR-11 repeats it (reference only).

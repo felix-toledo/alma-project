@@ -1,3 +1,4 @@
+import { defaultBrowserSettings } from './browser/settings'
 import { DREAM_CAP } from './dream/settings'
 import { defaultSearchSettings } from './search/settings'
 import { defaultTexts } from './i18n/defaultTexts'
@@ -132,6 +133,7 @@ export function defaultSettings(language: Language = 'es'): Settings {
     attachments: { noticeAcknowledged: [] },
     chat: { showToolActivity: true },
     dream: { enabled: false, capUsd: DREAM_CAP.default },
+    browser: defaultBrowserSettings(),
     search: defaultSearchSettings(),
     initiatives: defaultInitiativeSettings(),
     onboarding: defaultOnboardingSettings(),

@@ -129,3 +129,6 @@ Agents need current information and the person's correspondence, but a page or a
 - Security / privacy: page text and mail content go to the model provider; mail subjects/bodies are not stored by these tools beyond the thread's tool results; `email_send` is the only outward action and always asks. Search queries go to DuckDuckGo; page requests go to the target site with a browser user agent. The mailbox password is a long-lived credential for the whole mailbox (app password).
 - Known documented limit: the host name is resolved by the check and again by `fetch`, so DNS rebinding between the two could slip through (comment in `web.ts`).
 - Platform: DuckDuckGo's HTML is scraped and may change or show an anti-bot page; Gmail is special-cased (All Mail folder, `gmraw`).
+
+
+> Amendment (spec 036, Alma's own browser): Out of scope here: the in-app browser (a real browser that runs script and shows pages). `fetch_url` and `web_search` stay as they are, and their private-host check (`shared/private-host.ts`) is the one the browser reuses.

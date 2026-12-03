@@ -26,6 +26,7 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   // Spec 040 AC-2.10: nothing outside the display code may read the tool-activity switch (the owner confirmed it stays closed, 041 Q16).
   chat: 'excluded',
   dream: 'registry',
+  browser: 'registry',
   search: 'registry',
   initiatives: 'registry',
   // Progress of the first-run welcome (spec 042): screen ids and answers, nothing for a chat to edit.
@@ -109,6 +110,9 @@ const VALUES: [string, z.ZodType, ('required' | 'optional')?][] = [
   ['privacy.threadRetentionDays', oneOf(0, 30, 90, 180, 365)],
   ['dream.enabled', bool],
   ['dream.capUsd', range(DREAM_CAP)],
+  ['browser.enabled', bool],
+  ['browser.blocked', z.array(short).max(200)],
+  ['browser.allowed', z.array(short).max(200)],
   ['search.native.enabled', bool],
   ['search.native.capUsd', z.number().positive().finite()],
   ['initiatives.enabled', bool],

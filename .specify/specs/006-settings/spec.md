@@ -176,3 +176,6 @@ coordinator right after it is saved.
   - _Amended by [041](../041-alma-edits-settings/spec.md) (AC-4.3, AC-4.4, 2026-12-03) and [052](../052-alma-connects-mcp-servers/spec.md) (2026-12-03): coordinator→main also `host.request` `settings.apply` (a model's change, through the guard) and `ui.prefs` (an interface preference sent to the window). The window's `home.connectExternal` and the Mail tab's password channel gain a second caller, the secret a person typed on an approval card, through main; the audit entries stay `secret.set` with the slot or `email:<account id>` and nothing else._
 - Security: the coordinator receives decrypted keys in memory; the file on disk holds them sealed with DPAPI (Windows). Audit entries for changes never include a secret. Moving the profile to another machine or Windows user makes sealed keys unreadable (they read as empty).
 - Platform: Windows-first (`%APPDATA%`, login item, DPAPI).
+
+
+> Amendment (spec 036, Alma's own browser): Settings gains a Browser tab (036 AC-7.1): the switch, the blocked sites and the always-allowed sites.

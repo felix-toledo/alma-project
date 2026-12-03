@@ -1,0 +1,32 @@
+/* The bar of the browser window (spec 036): a slim glass strip. Colors and spacing come from the Umbra tokens. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 var(--space-4, 16px);
+  color: var(--text-primary);
+}
+.browser-bar.card-open {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+.browser-bar .address {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-bar .status {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}

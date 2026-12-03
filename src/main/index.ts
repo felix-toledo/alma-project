@@ -40,6 +40,9 @@ import { acknowledgeNotice, threadReaders } from '../shared/attach/readers'
 import { IDLE_POLL_MS } from '../shared/presence'
 import { planRemoteChange, stripRemotePatch } from '../shared/remote/confirmations'
 import { Grants, inspectGranted, openableAttachment, pickPaths, readGranted, touchesAttachmentStore } from './attach'
+import { electronEngine } from './browser/engine'
+import { BrowserManager } from './browser/manager'
+import type { BrowserHostRequest } from '../shared/browser/host'
 import { newCommands } from './guard'
 import { confirmationsOwed, decideAgentChange, decideSettingsChange, settingsReply } from '../shared/settings-policy'
 import { UiPrefsPatchSchema } from '../shared/settings-registry'
@@ -407,7 +410,33 @@ async function applySettingsChanges(request: Extract<HostRequest, { action: 'set
   }
 }
 
+/** Alma's own browser (spec 036): created at the first use, destroyed with the run, after five idle minutes or when the app quits. */
+let browser: BrowserManager | undefined
+function browserManager(): BrowserManager {
+  browser ??= new BrowserManager({
+    engine: electronEngine({
+      language: () => settings.get().language,
+      barUrl: `${!app.isPackaged && process.env.ELECTRON_RENDERER_URL ? process.env.ELECTRON_RENDERER_URL : pathToFileURL(join(__dirname, '../renderer/index.html')).href}#browser-bar`,
+      barPreload: join(__dirname, '../preload/browser-bar.js'),
+      icon: join(RESOURCES, 'icon.png')
+    }),
+    settings: () => settings.get(),
+    audit,
+    now: () => Date.now(),
+    after: (ms, fn) => {
+      const timer = setTimeout(fn, ms)
+      return () => clearTimeout(timer)
+    },
+    // Stop in the window cancels the run exactly as the chat's Stop does (AC-2.2).
+    stopRun: (threadId) => postToCoordinator({ type: 'run.stop', threadId })
+  })
+  return browser
+}
+
+const isBrowserRequest = (request: HostRequest): request is BrowserHostRequest => request.action.startsWith('browser.')
+
 async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; message: string }> {
+  if (isBrowserRequest(request)) return browserManager().handle(request)
   if (isOAuthRequest(request)) return oauthHandler()(request)
   switch (request.action) {
     case 'settings.apply':
@@ -867,6 +896,7 @@ app.on('will-quit', () => globalShortcut.unregisterAll())
 
 app.on('before-quit', () => {
   quitting = true
+  browser?.closeAll()
   coordinator?.kill()
 })
 

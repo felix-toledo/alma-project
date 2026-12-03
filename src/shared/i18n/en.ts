@@ -5,6 +5,7 @@ import { chat } from './en/chat'
 import { companies } from './en/companies'
 import { common } from './en/common'
 import { coordinator } from './en/coordinator'
+import { browser } from './en/browser'
 import { dream } from './en/dream'
 import { format } from './en/format'
 import { general } from './en/general'
@@ -26,4 +27,4 @@ import { remote } from './en/remote'
 import type { es } from './es'
 import type { Message } from './messages'
 
-export const en = { ...ambience, ...attach, ...channels, ...chat, ...companies, ...common, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...languages, ...mail, ...main, ...onboarding, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>
+export const en = { ...ambience, ...attach, ...browser, ...channels, ...chat, ...companies, ...common, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...languages, ...mail, ...main, ...onboarding, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>

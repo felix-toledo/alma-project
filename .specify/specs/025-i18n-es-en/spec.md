@@ -234,3 +234,6 @@ All answered; nothing unchecked. Answers are the human's words in Spanish (the f
 - [x] Q17 Selector. "language" read as the setting; "ok": General tab, options labelled in their own language. (AC-1.6, BR-3.)
 - [x] Q18 What the person sees of English model text. "ok": results, errors and the reviewer's reason shown translated, tool descriptions rewritten once in English. (AC-4.2, AC-4.4, BR-4, BR-18.)
 - [x] Q19 Instagram matching. "ok": keeps the en/es/pt list and includes the app language. (AC-3.8, BR-24.)
+
+
+> Amendment (spec 036, Alma's own browser): The browser adds its keys in both dictionaries (`browser.*`, `tool.browser.*`, `settings.tab.browser`) under the same parity rules (036 BR-12).

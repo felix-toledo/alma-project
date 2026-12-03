@@ -28,6 +28,11 @@ import { getSettingsTool, offersSettingsTools, updateSettingsTool } from './tool
 import { homeTools, lookAtImageTool } from './tools/home'
 import type { HomeService } from './home'
 import { followUpTool, offersFollowups } from './tools/followup'
+import { browserTools } from './tools/browser'
+import { offersBrowser, type RunKind } from '../shared/browser/offers'
+import { PAGE_TEXT_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE } from '../shared/browser/frame'
+import { personTextsOf } from '../shared/browser/person-texts'
+import { hostsNote } from '../shared/browser/hosts-note'
 import { OFFICE_GUIDE } from './tools/office'
 import { routineTools } from './tools/routines'
 import { emailConfigured, emailTools } from './tools/email'
@@ -35,7 +40,7 @@ import { sendTelegramTool } from './tools/telegram'
 import { endVoiceConversationTool } from './tools/voice'
 import { webTools } from './tools/web'
 import { whatsAppTools } from './tools/whatsapp'
-import { jsonSchemaOf, ToolError, truncateMiddle, type AuditDetail, type CompanyAuthoringHost, type Host, type McpConnectPort, type ToolContext, type ToolDefinition } from './tools/types'
+import { jsonSchemaOf, ToolError, type BrowserLog, truncateMiddle, type AuditDetail, type CompanyAuthoringHost, type Host, type McpConnectPort, type ToolContext, type ToolDefinition } from './tools/types'
 import type { SearchHost } from './tools/search/types'
 
 const MAX_ITERATIONS = 80
@@ -90,8 +95,23 @@ export interface RunContext {
   search?: SearchHost
   /** Spec 035: the follow-ups; offered only where `offersFollowups` says so. */
   followups?: FollowupHost | null
+  /** Spec 036: how the run began; an unattended run with none counts as not asked for, so it gets no browser. */
+  runKind?: RunKind
+  /** Spec 036: false for a contact's or an unknown sender's turn (043). Absent reads as the owner's own. */
+  ownerTurn?: boolean
   /** Every model turn's token usage (company budgets). */
   onUsage?(usage: Usage, provider: ProviderId): void
+}
+
+const browserOffered = (ctx: RunContext): boolean =>
+  offersBrowser({ depth: ctx.depth, unattended: !!ctx.unattended, unattendedAsked: ctx.runKind?.asked ?? false, hasSeat: !!ctx.company, channel: ctx.thread.channel, ownerTurn: ctx.ownerTurn ?? true, switchOn: ctx.getSettings().browser.enabled })
+
+/** What the browser tools of one run did (spec 036), kept per run. */
+const browserLogs = new WeakMap<RunContext, BrowserLog>()
+const browserLogOf = (ctx: RunContext): BrowserLog => {
+  let log = browserLogs.get(ctx)
+  if (!log) browserLogs.set(ctx, (log = { addresses: [], read: false, noticed: false }))
+  return log
 }
 
 /** Tools every agent gets regardless of its profile: they act on the app (vault, schedule), not on the workspace. */
@@ -112,7 +132,8 @@ export function appTools(ctx: RunContext): ToolDefinition[] {
     ...(offersMcpConnect({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? [connectMcpTool] : []),
     ...(offersSettingsTools({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? [updateSettingsTool] : []),
     ...(offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups }) ? [followUpTool] : []),
-    ...(ctx.depth === 0 && ctx.thread.channel === 'voice' ? [endVoiceConversationTool] : [])
+    ...(ctx.depth === 0 && ctx.thread.channel === 'voice' ? [endVoiceConversationTool] : []),
+    ...(browserOffered(ctx) ? browserTools : [])
   ]
 }
 
@@ -167,6 +188,7 @@ function systemPrompt(profile: AgentProfile, ctx: RunContext, canDelegate: boole
   if (canDelegate) parts.push(DELEGATE_BLOCK)
   // Present only with the tool (spec 035 AC-8.1): in English, whatever the app language.
   if (offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups })) parts.push(FOLLOWUP_RULE)
+  if (browserOffered(ctx)) parts.push(PAGE_TEXT_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE)
   const channel = ctx.depth === 0 && ctx.thread.channel ? CHANNEL_GUIDES[ctx.thread.channel] : ''
   if (channel) parts.push(channel)
   if (ctx.company) parts.push(companyContext(ctx.company, ctx.getSettings()))
@@ -261,6 +283,27 @@ function errorResult(toolUseId: string, text: string | ToolText): ToolResult {
  * so the caller's thread (or subagent run) always holds a valid, append-only history.
  */
 export async function runAgent(profile: AgentProfile, messages: ChatMessage[], ctx: RunContext): Promise<string> {
+  try {
+    return await runLoop(profile, messages, ctx)
+  } finally {
+    await finishBrowser(ctx, messages)
+  }
+}
+
+/** The browser of a run ends with it (spec 036 AC-3.10); an unattended run leaves the list of hosts it opened in its conversation (AC-6.2). */
+async function finishBrowser(ctx: RunContext, messages: ChatMessage[]): Promise<void> {
+  const log = browserLogs.get(ctx)
+  if (!log || (!log.read && !log.addresses.length)) return
+  await ctx.host.request({ action: 'browser.close', run: { threadId: ctx.thread.id, kind: ctx.unattended ? 'unattended' : 'attended', origin: 'desktop' } }).catch(() => {})
+  const note = ctx.unattended ? hostsNote(log.addresses, translate(ctx.language, 'browser.hosts.note')) : ''
+  if (!note) return
+  const message: ChatMessage = { role: 'assistant', content: [{ type: 'text', text: note }], ts: Date.now() }
+  messages.push(message)
+  ctx.emit({ type: 'message', scope: ctx.scope, message })
+  ctx.persist()
+}
+
+async function runLoop(profile: AgentProfile, messages: ChatMessage[], ctx: RunContext): Promise<string> {
   const builtins = profile.tools.map((name) => builtinToolsByName.get(name)).filter((t): t is ToolDefinition => !!t)
   // Company agents work for their company only: the user's own agents don't delegate to them.
   const delegates = ctx.getSettings().agents.filter((a) => a.id !== profile.id && !a.companyId)
@@ -388,7 +431,10 @@ async function executeTool(
     inputs: ctx.inputs,
     inputOrigin: inputOriginOf({ unattended: ctx.unattended, inCompany: Boolean(ctx.company), depth: ctx.depth, channel: ctx.inputChannel }),
     followups: ctx.followups ?? undefined,
-    sendTelegramPhoto: ctx.sendTelegramPhoto
+    sendTelegramPhoto: ctx.sendTelegramPhoto,
+    runKind: ctx.runKind,
+    personTexts: ctx.runKind?.kind === 'unattended' ? [] : personTextsOf(messages),
+    browserLog: browserLogOf(ctx)
   }
   const failed = (error: unknown, note: 'toolstate.invalidInput' | 'toolstate.failed'): ToolResult => {
     setToolState(ctx, use.id, { status: 'error', note: translate(ctx.language, note) })
@@ -426,6 +472,7 @@ async function executeTool(
     autoApprove: [...(ctx.company ? [...(profile.autoApproveTools ?? []), ...COMPANY_AUTO_APPROVE] : (profile.autoApproveTools ?? [])), ...(ctx.autoApprove ?? [])],
     preview,
     alwaysAsk: builtin?.alwaysAsk?.(input, toolContext) ?? false,
+    webRead: browserLogOf(ctx).read,
     signal: ctx.signal,
     broker: ctx.approvals,
     setState: (status, note) => setToolState(ctx, use.id, { status, note }),

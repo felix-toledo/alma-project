@@ -12,6 +12,8 @@ import type { MessageAttachment } from './attach/compose'
 import type { RefusalReason } from './attach/rules'
 import type { PresenceEvent } from './presence'
 import type { ChatSettings } from './chat/toolActivity'
+import type { BrowserHostRequest } from './browser/host'
+import type { BrowserSettings } from './browser/settings'
 import type { DreamSettings, DreamStatusView } from './dream/settings'
 import type { FailureKind, KeyedProvider } from './search/rules'
 import type { SearchSettings } from './search/settings'
@@ -353,6 +355,8 @@ export interface Settings {
   chat: ChatSettings
   /** The nightly dream (spec 033): off by default, with a nightly cost cap in USD. */
   dream: DreamSettings
+  /** Alma's own browser (spec 036): the switch (on by default), the person's blocked sites and the always-allowed ones. */
+  browser: BrowserSettings
   /** Web search (spec 044): provider-native search switch and its monthly cap. */
   search: SearchSettings
   /** Alma's initiatives (spec 035): off by default, with sources, channels, quiet hours and caps. */
@@ -739,6 +743,8 @@ export interface PendingApproval {
   reasonShown?: string
   /** False for actions that must be approved every time, like publishing. */
   allowAlways: boolean
+  /** Alma has read web pages in this run (spec 036 AC-5.6): the card carries a reminder. */
+  webRead?: boolean
   /** What will be published, so the user approves the actual post. */
   preview?: {
     imageDataUrl?: string
@@ -991,6 +997,8 @@ export type ParentToCoordinator =
   | { type: 'init'; dataDir: string; settings: Settings; packaged: boolean; defaultVaultPath: string }
   | { type: 'settings'; settings: Settings }
   | { type: 'client' }
+  /** The person pressed Stop in the browser window (spec 036 AC-2.2): the run is cancelled as the chat's Stop does it. */
+  | { type: 'run.stop'; threadId: string }
   | { type: 'host.result'; reqId: number; ok: boolean; message: string }
   /** Connects an external Home Assistant with a token the person typed on a settings card (spec 041 AC-4.3): the same route as the Home settings button. */
   | { type: 'home.connect'; reqId: number; url: string; token: string }
@@ -1005,6 +1013,7 @@ export type ParentToCoordinator =
 
 /** Things only the main process can do for the coordinator: it owns windows and the browser session. */
 export type HostRequest =
+  | BrowserHostRequest
   | { action: 'instagram.publish'; imagePath: string; caption: string; testMode: boolean }
   /** Rasterizes a composed SVG to a PNG at `outPath` (already checked to be inside the workspace). */
   | { action: 'image.render'; svg: string; width: number; height: number; outPath: string }

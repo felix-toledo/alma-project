@@ -146,3 +146,6 @@ confirmation for stdio commands (`src/main/guard.ts` + `settings:update` in `src
 - **Security:** a stdio server is arbitrary code with the user's permissions (R-12 in `docs/security/RISKS.md`). Controls: native confirmation (BR-15), allow-list, minimal environment, per-agent switch, approval policy. Remote servers see whatever the agent sends in tool arguments. Tool output from a server is untrusted text given to the model.
 - **Platform:** `StdioClientTransport` spawns the command directly (no shell); `npx` shortcuts need Node on the PATH. Server stderr is piped and not shown. Large servers should use the allow-list (the type comment cites ~200 tools).
 - **Tests:** `tests/mcp.test.ts` uses the stdio fixture `tests/fixtures/echo-mcp-server.mjs` (tools `echo` and `fail`); no test uses an http server.
+
+
+> Amendment (spec 036, Alma's own browser): The Chrome DevTools preset is now one option next to the built-in browser of 036; it keeps its own rules (every tool `exec`), and the card text does not change.

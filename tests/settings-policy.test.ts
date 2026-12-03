@@ -273,3 +273,36 @@ describe('secrets in a settings change', () => {
     expect(decideSettingsChange(now, { changes: [{ setting: 'voice.enabled', value: true }] })).toMatchObject({ secrets: [] })
   })
 })
+
+describe('browser settings (spec 036)', () => {
+  const now = (browser: Partial<Settings['browser']> = {}): Settings => ({ ...defaultSettings(), browser: { enabled: true, blocked: ['a.example'], allowed: [], ...browser } })
+  const reasons = (before: Settings, after: Settings) => sensitiveReasons(before, after)
+
+  it('AC-7.4 adding a blocked site and switching the browser off are ordinary; removing a block, adding to Always allowed and switching on are sensitive', () => {
+    const before = now()
+    expect(reasons(before, now({ blocked: ['a.example', 'b.example'] }))).toEqual([])
+    expect(reasons(before, now({ enabled: false }))).toEqual([])
+    expect(reasons(before, now({ blocked: [] }))).toEqual(['browserUnblock'])
+    expect(reasons(before, now({ allowed: ['x.example'] }))).toEqual(['browserAllow'])
+    expect(reasons(now({ enabled: false }), now({ enabled: true }))).toEqual(['browserOn'])
+    // adding to the always-allowed list while removing a block names both
+    expect(reasons(before, now({ blocked: [], allowed: ['x.example'] }))).toEqual(['browserUnblock', 'browserAllow'])
+    expect(reasons(before, before)).toEqual([])
+  })
+
+  it('AC-7.4 the card names the host that would be freed, and the native dialog owes it for an agent change only', () => {
+    const before = now()
+    expect(confirmationsOwed(before, now({ blocked: [] }), 'agent')).toEqual([{ kind: 'browserUnblock', names: ['a.example'] }])
+    expect(confirmationsOwed(before, now({ allowed: ['x.example'] }), 'agent')).toEqual([{ kind: 'browserAllow', names: ['x.example'] }])
+    expect(confirmationsOwed(now({ enabled: false }), now({ enabled: true }), 'agent')).toEqual([{ kind: 'browserOn', names: [] }])
+    expect(confirmationsOwed(before, now({ blocked: [] }), 'window')).toEqual([])
+  })
+
+  it('AC-7.4 a settings change through the registry reaches the three browser settings and a bad value is refused', () => {
+    const current = now()
+    expect(decideSettingsChange(current, { changes: [{ setting: 'browser.blocked', value: ['a.example', 'c.example'] }] })).toMatchObject({ ok: true, owed: [] })
+    expect(decideSettingsChange(current, { changes: [{ setting: 'browser.blocked', value: [] }] })).toMatchObject({ ok: true, owed: [{ kind: 'browserUnblock' }] })
+    expect(decideSettingsChange(current, { changes: [{ setting: 'browser.enabled', value: 'yes' }] })).toEqual({ ok: false, reason: 'invalid' })
+    for (const id of ['browser.enabled', 'browser.blocked', 'browser.allowed']) expect(SETTINGS_REGISTRY.some((def) => def.id === id), id).toBe(true)
+  })
+})

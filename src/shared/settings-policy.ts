@@ -35,7 +35,7 @@ function newRemotes(before: Servers, after: Servers): string[] {
     .map(([name]) => name)
 }
 
-export type SensitiveReason = 'stdio' | 'mcpRemote' | 'alwaysAllowMode' | 'alwaysAllowTools' | 'autoApprove' | 'runCommand' | 'allowMcp' | 'autoReview' | 'leaveReadOnly' | 'providerAddress' | 'homeAddress' | 'homeEngine' | 'mailConnection'
+export type SensitiveReason = 'stdio' | 'mcpRemote' | 'alwaysAllowMode' | 'alwaysAllowTools' | 'autoApprove' | 'runCommand' | 'allowMcp' | 'autoReview' | 'leaveReadOnly' | 'providerAddress' | 'homeAddress' | 'homeEngine' | 'mailConnection' | 'browserUnblock' | 'browserAllow' | 'browserOn'
 type Detailed = { reason: SensitiveReason; names: string[] }
 
 const added = (before: readonly string[] = [], after: readonly string[] = []): string[] => after.filter((item) => !before.includes(item))
@@ -87,6 +87,14 @@ function sensitiveDetails(before: Pick<Settings, 'mcpServers'> & Partial<Setting
     }).map((field) => `${account.label}: ${field}: ${old[field]} -> ${account[field]}`)
   })
   if (connection.length) out.push({ reason: 'mailConnection', names: connection })
+  // Spec 036 AC-7.4: a change that lets Alma open more of the web is sensitive; one that closes it is ordinary.
+  if (before.browser && after.browser) {
+    const freed = (before.browser.blocked ?? []).filter((host) => !(after.browser?.blocked ?? []).includes(host))
+    if (freed.length) out.push({ reason: 'browserUnblock', names: freed })
+    const allowed = added(before.browser.allowed, after.browser.allowed)
+    if (allowed.length) out.push({ reason: 'browserAllow', names: allowed })
+    if (!before.browser.enabled && after.browser.enabled) out.push({ reason: 'browserOn', names: [] })
+  }
   return out
 }
 

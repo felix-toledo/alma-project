@@ -20,6 +20,7 @@ export function approvalPrompt(language: Language, approval: PendingApproval, op
     translate(language, approval.flagged ? 'chan.flagged' : 'chan.allowQuestion'),
     approval.reason ?? '',
     translate(language, 'chan.tool', { name: approval.toolName }),
+    approval.webRead ? translate(language, 'browser.approval.read') : '',
     shown,
     options.askYesNo ? translate(language, 'wa.yesNo') : ''
   ]

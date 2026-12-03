@@ -1,6 +1,6 @@
 import * as z from 'zod/v4'
 import { translateText, type MessageKey, type ParamsArg } from '../../shared/i18n/messages'
-import type { AgentProfile, HostRequest, Language, McpServerStatus, PendingApproval, Routine, Settings, ToolText } from '../../shared/types'
+import type { AgentProfile, HostRequest, Language, McpServerStatus, PendingApproval, ProviderId, Routine, Settings, ToolText } from '../../shared/types'
 import type { AttachmentReader } from '../attachments/store'
 import type { RecentMessage } from '../channels/whatsapp'
 import type { CompanyEngine } from '../company/engine'
@@ -10,6 +10,7 @@ import type { HomeService } from '../home'
 import type { FollowupHost } from '../../shared/followup/tool'
 import type { SearchHost } from './search/types'
 import type { MailGateway } from './email'
+import type { RunKind } from '../../shared/browser/offers'
 import type { InputOrigin, InputOutcome, InputRequestSpec } from '../../shared/input/request'
 
 /**
@@ -56,6 +57,16 @@ export interface InputPromptPort {
   raise(spec: InputRequestSpec, origin: InputOrigin, signal: AbortSignal): Promise<InputOutcome>
 }
 
+/** Per run (spec 036). */
+export interface BrowserLog {
+  /** The addresses the run asked to open, in order. */
+  addresses: string[]
+  /** A page was read: approval cards of the run carry the reminder (AC-5.6). */
+  read: boolean
+  /** The provider notice of a screenshot was shown in this run. */
+  noticed: boolean
+}
+
 export interface ToolContext {
   workspace: string
   signal: AbortSignal
@@ -100,6 +111,14 @@ export interface ToolContext {
   inputs?: InputPromptPort
   /** Where the run started, for `inputs.raise`. */
   inputOrigin?: InputOrigin
+  /** Spec 036: how the run began (attended or not, asked for or not, the channel). Absent means an attended desktop run. */
+  runKind?: RunKind
+  /** Spec 036 AC-4.9: what the person themself wrote in this conversation; never a tool result, a page or an automatic notice. */
+  personTexts?: string[]
+  /** Spec 036: what the browser tools of this run did, created with the run (hosts for the unattended note, whether a page was read, whether the provider notice was shown). */
+  browserLog?: BrowserLog
+  /** Spec 036 AC-7.5: shows the one-time notice of the provider that receives a screenshot; absent where there is no one to show it to. */
+  providerNotice?(provider: ProviderId): Promise<void>
   /** The user's linked WhatsApp, when it's turned on. */
   whatsapp?: {
     resolve(to: string): Promise<{ jid: string; label: string }>

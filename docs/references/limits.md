@@ -305,3 +305,14 @@ Columns: **value** · **what it limits** · **module** · **file:line**.
 | 60 s | The sweep that expires unattended approvals (also once at start) | initiatives | `coordinator/index.ts`, `coordinator/initiative/approvals.ts` |
 
 Written by hand from the code; when you add a row, verify the name in the code.
+
+## Alma's browser (spec 036)
+
+| Limit | Value | Where |
+|---|---|---|
+| Pages per run | 40 | `BROWSER_LIMITS.pages` (`shared/browser/limits.ts`) |
+| Load | 30 s, then a timeout error and the previous page stays | `loadMs` |
+| Settle | up to 10 s waiting for the page to stop changing | `settleMs` |
+| Idle | 5 minutes without a call destroys the browser | `idleMs` |
+| Outline | 15 000 characters by default, `max_chars` 1000 to 60 000 | `outline`, `outlineMin`, `outlineMax` |
+| Scroll | 1 to 10 screens, default 1 | `screensMin`, `screensMax` |

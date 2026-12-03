@@ -10,6 +10,7 @@ export const settings = {
   'settings.tab.voice': 'Voice',
   'settings.tab.images': 'Images',
   'settings.tab.instagram': 'Instagram',
+  'settings.tab.browser': 'Browser',
   'settings.tab.home': 'Home',
   'settings.tab.mcp': 'MCP connectors',
   'settings.tab.general': 'General',

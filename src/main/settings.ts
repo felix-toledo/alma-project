@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import * as z from 'zod/v4'
 import { sanitizeAttachmentSettings } from '../shared/attach/settings'
 import { acceptChatPatch, sanitizeChatSettings } from '../shared/chat/toolActivity'
+import { acceptBrowserPatch, sanitizeBrowserSettings } from '../shared/browser/settings'
 import { acceptDreamPatch, sanitizeDreamSettings } from '../shared/dream/settings'
 import { acceptSearchPatch, sanitizeSearchSettings } from '../shared/search/settings'
 import { acceptInitiativePatch, sanitizeInitiativeSettings } from '../shared/initiative/settings'
@@ -156,6 +157,7 @@ export class SettingsStore {
         attachments: sanitizeAttachmentSettings(stored.attachments),
         chat: sanitizeChatSettings(stored.chat),
         dream: sanitizeDreamSettings(stored.dream),
+        browser: sanitizeBrowserSettings(stored.browser),
         search: sanitizeSearchSettings(stored.search),
         initiatives: sanitizeInitiativeSettings(stored.initiatives),
         // A file with no section is from before the onboarding: those people are not interrupted (spec 042 AC-1.2).
@@ -284,7 +286,7 @@ export class SettingsStore {
   /** Applies a partial update from the renderer. Provider secrets are changed only through setApiKey. */
   update(patch: Partial<PublicSettings>): Settings {
     // The account list and its passwords change only through the mail channels (spec 049 AC-7.2).
-    const { providers, companyPasswords: _derived, mailAccounts: _accounts, mailDefaultId: _default, mailMigrated: _migrated, language, chat, dream, search, initiatives, onboarding, images, home, mcpServers, ...rest } = patch
+    const { providers, companyPasswords: _derived, mailAccounts: _accounts, mailDefaultId: _default, mailMigrated: _migrated, language, chat, dream, browser, search, initiatives, onboarding, images, home, mcpServers, ...rest } = patch
     // Validated before anything changes, so a bad value leaves the settings untouched.
     const parsed = language === undefined ? undefined : languageSchema.safeParse(language)
     if (parsed && !parsed.success) throw new Error(mainError(this.settings.language, 'invalid-language'))
@@ -300,6 +302,8 @@ export class SettingsStore {
     if (chat !== undefined) this.settings.chat = acceptChatPatch(this.settings.chat, chat)
     // A bad cap or switch keeps the previous value (spec 033 AC-1.3).
     if (dream !== undefined) this.settings.dream = acceptDreamPatch(this.settings.dream, dream)
+    // A bad switch or entry keeps the previous value (spec 036 AC-4.6).
+    if (browser !== undefined) this.settings.browser = acceptBrowserPatch(this.settings.browser, browser)
     // Same for web search: a bad cap or switch keeps the previous value (spec 044).
     if (search !== undefined) this.settings.search = acceptSearchPatch(this.settings.search, search)
     // Same for the initiatives (spec 035 AC-1.3).

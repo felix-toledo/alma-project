@@ -151,6 +151,12 @@ Availability: **profile** = needs the name in `profile.tools`; **app** = offered
 |---|---|---|---|---|---|
 | `web_search` | web and mail | `read` | never asks | Search the web; returns title, link and snippet. Tries Tavily, Exa, Brave (keys saved), Anthropic's own search (opt-in, paid), then DuckDuckGo html, lite and Bing (spec 044) | `tools/web.ts:116` |
 | `fetch_url` | web and mail | `read` | never asks | Fetch a page and return it as text; private hosts are refused | `tools/web.ts:145` |
+| `browser_open` | browser | `read` | never asks | Open a public page in Alma's own browser and return its address, title and outline (spec 036). Offered by `offersBrowser` only | `tools/browser.ts` |
+| `browser_read` | browser | `read` | never asks | Read the page now open again, with fresh references | `tools/browser.ts` |
+| `browser_find` | browser | `read` | never asks | Find items of the current outline by text and role | `tools/browser.ts` |
+| `browser_look` | browser | `read` | never asks | A picture of the visible part goes to the vision model; only its text answer returns | `tools/browser.ts` |
+| `browser_scroll` | browser | `read` | never asks | Scroll the page and report the position | `tools/browser.ts` |
+| `browser_close` | browser | `read` | never asks | Close the browser and throw away its session | `tools/browser.ts` |
 
 ### Mail (app tools, standalone, only when mail is configured)
 

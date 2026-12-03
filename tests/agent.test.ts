@@ -602,3 +602,103 @@ describe('update_settings in the loop (spec 041)', () => {
     expect(final).toMatch(/voice\.enabled\): off -> on/)
   })
 })
+
+describe('browser tools in the agent (spec 036)', () => {
+  const page = JSON.stringify({ ok: true, url: 'https://a.example/', title: 'T', outline: 'hello', notes: [] })
+  const seen = (request: TurnRequest) => ({ names: request.tools.map((t) => t.name), system: request.system })
+  const browserNames = ['browser_open', 'browser_read', 'browser_find', 'browser_look', 'browser_scroll', 'browser_close']
+  async function firstTurn(extra: Record<string, unknown> = {}, mutate: () => void = () => {}) {
+    mutate()
+    let captured: ReturnType<typeof seen> | undefined
+    script = (request) => {
+      captured ??= seen(request)
+      return turn([text('ok')])
+    }
+    thread.messages.push({ role: 'user', content: [text('hola')], ts: Date.now() })
+    await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, { ...context(), ...extra })
+    return captured!
+  }
+
+  it('AC-5.2 the system prompt carries the page-text sentence when browser tools are offered, and AC-6.8 prefers other tools', async () => {
+    const { PAGE_TEXT_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE } = await import('../src/shared/browser/frame')
+    const on = await firstTurn()
+    expect(browserNames.every((n) => on.names.includes(n))).toBe(true)
+    expect(on.system).toContain(PAGE_TEXT_SENTENCE)
+    expect(on.system).toContain(PREFER_OTHER_TOOLS_SENTENCE)
+  })
+
+  it('AC-6.4 with the switch off no tool is offered and a call by name fails not available', async () => {
+    const off = await firstTurn({}, () => {
+      settings.browser.enabled = false
+    })
+    expect(browserNames.some((n) => off.names.includes(n))).toBe(false)
+    const { PAGE_TEXT_SENTENCE } = await import('../src/shared/browser/frame')
+    expect(off.system).not.toContain(PAGE_TEXT_SENTENCE)
+    let result = ''
+    script = (request) => {
+      const results = lastToolResults(request)
+      if (!results.length) return turn([toolUse('b1', 'browser_open', { url: 'https://a.example' })])
+      result = results[0].content
+      return turn([text('done')])
+    }
+    await start('abrí una página')
+    expect(result).toMatch(/not available|no está disponible/i)
+  })
+
+  it('AC-6.5 sub-agents and company agents get none; an unasked unattended run gets none', async () => {
+    expect((await firstTurn({ depth: 1 })).names.some((n) => browserNames.includes(n))).toBe(false)
+    expect((await firstTurn({ unattended: true })).names.some((n) => browserNames.includes(n))).toBe(false)
+    expect((await firstTurn({ unattended: true, runKind: { kind: 'unattended', asked: true } })).names).toContain('browser_open')
+  })
+
+  it('AC-5.6 after a page was read, an approval card of that run carries the extra line', async () => {
+    autoRespond('allow')
+    script = (request) => {
+      const results = lastToolResults(request)
+      if (results.length === 0) return turn([toolUse('o1', 'browser_open', { url: 'https://a.example/' })])
+      if (results[0].tool_use_id === 'o1') return turn([toolUse('w1', 'write_file', { path: 'a.txt', content: 'x' })])
+      return turn([text('done')])
+    }
+    const ctx = { ...context(), host: { request: async () => ({ ok: true, message: page }) } }
+    thread.messages.push({ role: 'user', content: [text('leé a.example y guardalo')], ts: Date.now() })
+    await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, ctx)
+    const cards = events.filter((e) => e.type === 'approval.request') as Array<Extract<LiveEvent, { type: 'approval.request' }>>
+    expect(cards).toHaveLength(1)
+    expect(cards[0].approval.webRead).toBe(true)
+  })
+
+  it('AC-5.6 an approval card of a run that read no page has no extra line', async () => {
+    autoRespond('allow')
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('w1', 'write_file', { path: 'a.txt', content: 'x' })]) : turn([text('done')]))
+    await start('creá a.txt')
+    const cards = events.filter((e) => e.type === 'approval.request') as Array<Extract<LiveEvent, { type: 'approval.request' }>>
+    expect(cards[0].approval.webRead).toBeUndefined()
+  })
+})
+
+describe('browser end of run (spec 036)', () => {
+  it('AC-6.2 the conversation of an unattended run ends with the hosts it opened, and the browser is closed', async () => {
+    const page = JSON.stringify({ ok: true, url: 'https://news.example/a/b?q=1', title: 'T', outline: 'hello', notes: [] })
+    const requests: string[] = []
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('o1', 'browser_open', { url: 'https://news.example/a/b?q=1' })]) : turn([text('done')]))
+    thread.messages.push({ role: 'user', content: [text('check the news')], ts: Date.now() })
+    const ctx = { ...context(), unattended: true, runKind: { kind: 'unattended' as const, asked: true }, host: { request: async (r: { action: string }) => (requests.push(r.action), { ok: true, message: page }) } }
+    const final = await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, ctx)
+    expect(final).toBe('done')
+    const last = thread.messages.at(-1)!
+    expect(last.role).toBe('assistant')
+    expect(JSON.stringify(last.content)).toContain('- news.example')
+    expect(JSON.stringify(last.content)).not.toContain('/a/b')
+    expect(requests).toEqual(['browser.open', 'browser.close'])
+  })
+
+  it('AC-3.10 an attended run closes the browser at its end and adds no note', async () => {
+    const page = JSON.stringify({ ok: true, url: 'https://news.example/', title: 'T', outline: 'hello', notes: [] })
+    const requests: string[] = []
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('o1', 'browser_open', { url: 'https://news.example/' })]) : turn([text('done')]))
+    thread.messages.push({ role: 'user', content: [text('check')], ts: Date.now() })
+    await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, { ...context(), host: { request: async (r: { action: string }) => (requests.push(r.action), { ok: true, message: page }) } })
+    expect(requests).toEqual(['browser.open', 'browser.close'])
+    expect(thread.messages.at(-1)!.content[0]).toMatchObject({ text: 'done' })
+  })
+})

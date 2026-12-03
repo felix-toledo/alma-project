@@ -1,6 +1,7 @@
 // Agent coordinator: runs in an Electron utilityProcess and talks to renderers over MessagePorts.
 import type { MessagePortMain } from 'electron'
 import { audit, initAudit } from '../shared/audit'
+import { runKindOf } from '../shared/browser/offers'
 import { effectiveProfile } from '../shared/defaults'
 import type { JudgmentRule } from '../shared/home'
 import { formatDateTime } from '../shared/i18n/format'
@@ -293,7 +294,7 @@ function activeVault(): KnowledgeBase {
 }
 
 /** Starts an agent run on a thread. Throws right away if one is already running; `done` settles when it ends. */
-function startRun(threadId: string, text: string, options: { noAsk?: boolean; autoApprove?: string[]; unattended?: boolean; attachments?: string[] } = {}): { done: Promise<void> } {
+function startRun(threadId: string, text: string, options: { noAsk?: boolean; autoApprove?: string[]; unattended?: boolean; attachments?: string[]; asked?: boolean } = {}): { done: Promise<void> } {
   if (runs.has(threadId)) throw new Error(translate(settings.language, 'error.runBusy'))
   const thread = store.get(threadId)
   const agent = settings.agents.find((a) => a.id === thread.agentId) ?? settings.agents[0]
@@ -349,6 +350,8 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     home: company ? null : home,
     autoApprove: options.autoApprove,
     unattended: options.unattended,
+    // Spec 036 plan §8: every startRun call site is a person's turn (attended) or a routine or house rule the person set up (asked); a company run has a seat and gets no browser.
+    runKind: runKindOf({ unattended: options.unattended, asked: options.asked, channel: thread.channel }),
     inboxDir: inboxDir(),
     attachments,
     search: searchHost,
@@ -1002,7 +1005,7 @@ function launchHomeRule(rule: JudgmentRule, change: StateChange, thingName: stri
   broadcast({ type: 'thread.updated', summary: summarize(thread) })
   const prompt = houseRulePrompt({ rule: rule.name, thing: thingName, entityId: change.entityId, from: change.from, to: change.to, at: formatDateTime('en', new Date(), 'dayTime'), instructions: rule.prompt })
   // The user approved this rule's instructions when it was made, so the camera it asks for doesn't ask again.
-  startRun(thread.id, prompt, { autoApprove: ['camera_look'], unattended: true }).done.catch((error: Error) => toParent({ type: 'notify', ...ruleFailedNotice(settings.language, rule.name, error.message), threadId: thread.id }))
+  startRun(thread.id, prompt, { autoApprove: ['camera_look'], unattended: true, asked: true }).done.catch((error: Error) => toParent({ type: 'notify', ...ruleFailedNotice(settings.language, rule.name, error.message), threadId: thread.id }))
 }
 
 function createHome(): HomeService {
@@ -1154,7 +1157,7 @@ function launchRoutine(routine: Routine): { threadId?: string; done: Promise<voi
   const when = formatDateTime(settings.language, new Date(), 'dayTime')
   thread.title = routineThreadTitle(settings.language, routine.name, when)
   store.save(thread.id)
-  const { done } = startRun(thread.id, routine.prompt, { unattended: true })
+  const { done } = startRun(thread.id, routine.prompt, { unattended: true, asked: true })
   const finished = done.then(
     () => {
       toParent({ type: 'notify', ...routineNotice(settings.language, routine.name, { ok: true, threadTitle: thread.title }), threadId: thread.id })
@@ -1633,6 +1636,9 @@ process.parentPort.on('message', (event) => {
       break
     case 'voice.trigger':
       voice.trigger()
+      break
+    case 'run.stop':
+      runs.get(message.threadId)?.abort()
       break
     case 'presence':
       // Sleep interrupts a running dream; the resume is a catch-up moment (spec 033 AC-4.4, AC-2.2).

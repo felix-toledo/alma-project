@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { BrowserBar } from './browser-bar/BrowserBar'
 import { I18nProvider } from './i18n/I18nProvider'
 import { playUISound } from './umbra/useUISound'
 import { FocusProvider } from './umbra/FocusManager'
@@ -19,7 +20,15 @@ document.addEventListener('click', (e) => {
   if ((e.target as Element).closest(INTERACTIVE)) playUISound('select')
 })
 
+// The browser window's bar is this same bundle at its own route (spec 036 AC-2.1); it has its own bridge and none of the app's providers.
+const isBrowserBar = window.location.hash === '#browser-bar'
+
 createRoot(document.getElementById('root')!).render(
+  isBrowserBar ? (
+    <StrictMode>
+      <BrowserBar />
+    </StrictMode>
+  ) : (
   <StrictMode>
     <I18nProvider>
       <FocusProvider>
@@ -27,4 +36,5 @@ createRoot(document.getElementById('root')!).render(
       </FocusProvider>
     </I18nProvider>
   </StrictMode>
+  )
 )

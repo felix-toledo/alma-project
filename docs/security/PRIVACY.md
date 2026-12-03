@@ -87,6 +87,13 @@ What is built, from the code. The desktop composer and, since spec 031, the pair
 - **Retention.** The 30 days count from the last time the conversation was opened in the desktop window or got a message from the person; routine, house-rule and company runs do not count. The sweep runs at start and every 12 hours, skips a conversation with a run in progress and deletes only files this feature stored. Legacy inbox pictures, Telegram photos and camera stills keep their rule (until «Borrar mi historial»). Since spec 031 the first read of a conversation by id on the paired phone (not the held repeats, not «load earlier», not the list and not the Chat tab's state poll) also counts as opening it. The files of a conversation that no longer exists are erased by the next sweep, whatever their age ([RISKS.md](RISKS.md) R‑16).
 - **Logs and the audit trail.** `attachment.store`, `refuse`, `remove`, `sweep` and `delete-failed` carry ids, kinds, sizes, reasons and counts, never a name or a content. `attachment.open` carries only the outcome.
 
+### Alma's browser (spec [036](../../.specify/specs/036-alma-browser-read-only/spec.md)): what leaves the machine
+
+- **Sites visited.** A page Alma opens receives the person's IP address and the browser's identification, a Chrome-style one with the product name «BROWSER». The audit keeps hosts, outcomes and counts, never a path, query, page text or question.
+- **Screenshots.** `browser_look` sends a picture of the visible part of a page to the vision provider the person chose, after the same one-time notice as for an attached picture (spec 030). The picture is never written to disk.
+- **Nothing is kept.** Each run has an in-memory session; cookies, storage and cache are gone when the run ends. The person's own accounts, cookies and files are not reachable from it.
+- **Pages in the conversation.** Page text read by an agent is stored in the conversation like any tool result, framed as external data.
+
 ### Files from the paired phone (spec 031): what is different
 
 Built, from the code; nothing of it was run on a real phone (see the end of this subsection).

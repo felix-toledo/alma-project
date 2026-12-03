@@ -47,6 +47,7 @@ import { AmbienceSettings } from '../umbra/AmbienceControls'
 import { SeeProviderDialog } from './AttachDialogs'
 import { Icon } from '../umbra/Icon'
 import { TeamsSettings } from '../companies/TeamsSettings'
+import { BrowserSettings } from './BrowserSettings'
 import { HomeSettings } from '../home/HomeSettings'
 import { RemoteSettings } from '../remote/RemoteSettings'
 
@@ -64,8 +65,8 @@ interface Props {
   onReopenOnboarding?(): void
 }
 
-export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience'
-const TABS: Tab[] = ['providers', 'agents', 'teams', 'approvals', 'telegram', 'whatsapp', 'email', 'voice', 'images', 'instagram', 'home', 'remote', 'mcp', 'general', 'ambience']
+export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'browser' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience'
+const TABS: Tab[] = ['providers', 'agents', 'teams', 'approvals', 'telegram', 'whatsapp', 'email', 'voice', 'images', 'instagram', 'browser', 'home', 'remote', 'mcp', 'general', 'ambience']
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 export function SettingsDialog(props: Props): React.JSX.Element {
@@ -110,6 +111,7 @@ export function SettingsDialog(props: Props): React.JSX.Element {
             {tab === 'email' && <EmailTab {...props} />}
             {tab === 'voice' && <VoiceTab {...props} />}
             {tab === 'instagram' && <InstagramTab {...props} />}
+            {tab === 'browser' && <BrowserSettings settings={props.settings} onChange={props.onChange} />}
             {tab === 'general' && <GeneralTab {...props} />}
             {tab === 'ambience' && <AmbienceSettings />}
           </section>

@@ -290,3 +290,5 @@ For the other fields I searched `src/` for a reader of each setting group (provi
 - Spec 006 AC-1.1 says 10 default agents; the code ships 9.
 
 Written by hand from the code; when you add a row, verify the name in the code
+
+| `browser` | `{ enabled: boolean; blocked: string[]; allowed: string[] }` | `{ enabled: true, blocked: [], allowed: [] }` | Browser tab: the switch, the person's blocked sites and the always-allowed sites | Alma's own browser ([spec 036](../../.specify/specs/036-alma-browser-read-only/spec.md)). On load `sanitizeBrowserSettings` and on update `acceptBrowserPatch` normalize every entry to a host and drop what is not one. Switching it off removes the six tools; unblocking a site, allowing one and switching on are sensitive changes from the chat |

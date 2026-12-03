@@ -13,7 +13,7 @@ import { SettingsChangeCard } from './SettingsChangeCard'
 // biome-ignore lint/suspicious/noImportCycles: tool cards render nested message lists (sub-agent runs)
 import { MessageList } from './MessageList'
 import { WorkspaceImage } from './WorkspaceImage'
-import { Ban, Check, ChevronDown, ChevronRight, X } from 'lucide-react'
+import { Ban, Check, ChevronDown, ChevronRight, Globe, X } from 'lucide-react'
 import { Icon } from '../umbra/Icon'
 
 interface Props {
@@ -162,6 +162,11 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
               </>
             )}
           </div>
+          {approval.webRead && (
+            <div className="small muted">
+              <Icon icon={Globe} size="sm" /> {t('browser.approval.read')}
+            </div>
+          )}
           {approval.preview?.company ? (
             <CompanyProposalCard proposal={approval.preview.company} />
           ) : approval.preview?.mcpServer ? (

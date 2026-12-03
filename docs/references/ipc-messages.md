@@ -360,3 +360,5 @@ Reply: `{ ok: boolean, message: string }`; for `secret.*` the result text is in 
 See also: [settings.md](settings.md), [data.md](data.md), [docs/modules/settings.md](../modules/settings.md), [docs/modules/approvals.md](../modules/approvals.md), [docs/modules/voice.md](../modules/voice.md), [docs/modules/home.md](../modules/home.md), [docs/modules/companies.md](../modules/companies.md), [docs/modules/vault-and-knowledge.md](../modules/vault-and-knowledge.md).
 
 Written by hand from the code; when you add a row, verify the name in the code
+
+Browser (spec 036): `HostRequest` gains `browser.open`, `browser.read`, `browser.find`, `browser.look`, `browser.scroll` and `browser.close` (each with a `BrowserRun`; the reply `message` is the JSON of `browserReply`, validated in the coordinator), and `ParentToCoordinator` gains `run.stop` (Stop pressed in the browser window). The window's bar has its own channels, `browserbar:state` (invoke and push), `browserbar:stop` and `browserbar:answer`, each checked against the bar's own `webContents`; the main window's `isTrusted` does not apply to them.

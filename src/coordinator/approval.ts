@@ -105,6 +105,8 @@ export interface AuthorizationRequest {
   preview?: PendingApproval['preview']
   /** The tool says this call must ask the person, whatever the mode, the reviewer or any stored allowance (spec 041 BR-8). */
   alwaysAsk?: boolean
+  /** Spec 036 AC-5.6: this run has read web pages, so the card says so. */
+  webRead?: boolean
   signal: AbortSignal
   broker: ApprovalBroker
   /** The language the run started in: the notes and denials of this call keep it even if the setting changes meanwhile (spec 025 AC-1.8). Without it, the setting of the moment. */
@@ -145,6 +147,7 @@ async function askUser(request: AuthorizationRequest, flagged: boolean, reason?:
       flagged,
       reason,
       allowAlways,
+      ...(request.webRead ? { webRead: true } : {}),
       ...(request.preview ? { preview: request.preview } : {})
     },
     request.signal,

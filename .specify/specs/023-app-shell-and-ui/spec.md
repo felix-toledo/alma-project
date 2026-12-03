@@ -155,3 +155,6 @@ and every screen shares the same look, sounds and focus behavior with options to
 - Security: CSP in `src/renderer/index.html`; `alma-vault` privileged scheme; permissions lock-down; renderer cannot import `electron`, `node:*` or `shared/audit` (enforced by `tests/architecture.test.ts`).
 - Platform: Windows first (tray, AppUserModelId, login item, flash frame); `resources/icon.png`, `resources/tray.png`.
 - Not wired into the running app: `lib/ambience.ts`, `components/Ambience.tsx`, `FocusScope`/`useBack`, `SETTINGS_ICONS`.
+
+
+> Amendment (spec 036, Alma's own browser): A second window exists: the browser window the person watches while Alma browses, with a read-only address, a status line and Stop (036 AC-2.1). It is not the main window and has its own bridge.

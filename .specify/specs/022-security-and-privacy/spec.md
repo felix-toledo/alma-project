@@ -145,3 +145,6 @@ Agents run with the person's rights on their computer and read untrusted content
 - Platform: DPAPI on Windows; file mode 0600 has little effect on Windows (access is by ACL); `shell.trashItem` for vault deletes.
 - The mapping to SOC 2 / ISO 27001 / 27701 and the open risks live in `docs/security/CONTROLS.md` and `RISKS.md`; this spec does not replace them. *Amended by [029](../029-alma-creates-companies/spec.md) (2026-11-08): `CONTROLS.md` and `RISKS.md` carry the entries for companies created by Alma (the `publish` confirmation, the ceilings, no deletion, the residual risk of an over-broad grant the person approves); BR-4 is unchanged, the new audit entries carry no names, instructions or mission.*
 - *Amended by [054](../054-channel-input-prompts-and-secret-replies/spec.md) (2026-12-03): `CONTROLS.md`, `RISKS.md` and `PRIVACY.md` carry the entries for a secret typed on a channel (Telegram): the pure decision "is this the reply", never a model turn, deleted from the chat, audited without the value; the residual is the message that sits on Telegram's servers for a moment. BR-4 is unchanged.*
+
+
+> Amendment (spec 036, Alma's own browser): New controls for the browser: network and site rules, page content as data, an ephemeral session with denied permissions, and the blocked-site exception on the person's request (see `docs/security/CONTROLS.md`, 036).

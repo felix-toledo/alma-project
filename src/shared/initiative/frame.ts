@@ -3,7 +3,7 @@
 import type { ChatMessage } from '../types'
 
 // A closing tag inside the text cannot end its frame (033 BR-8).
-const neutral = (text: string): string => text.replace(/<(?=\s*\/\s*data\b)/gi, '&lt;')
+export const neutral = (text: string): string => text.replace(/<(?=\s*\/\s*data\b)/gi, '&lt;')
 
 /** The same array when no message is automatic; the stored thread is never touched. */
 export function frameAutomatic(messages: ChatMessage[]): ChatMessage[] {
