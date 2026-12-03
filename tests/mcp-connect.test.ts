@@ -425,3 +425,12 @@ describe('McpManager.startLogin (AC-7.1, AC-7.2)', () => {
     expect(await noHost.startLogin('svc')).toBe('unavailable')
   }, 30_000)
 })
+
+describe('connect_mcp input as some models send it', () => {
+  it('AC-2.3 (052) a list sent as a JSON string is read as the list; anything else that is not a list still fails', () => {
+    const parsed = ConnectMcpInput.parse({ type: 'stdio', name: 'monday', command: 'npx', args: '["-y", "@mondaydotcomorg/monday-api-mcp@3.3.1"]', envKeys: '["MONDAY_TOKEN"]' })
+    expect(parsed).toMatchObject({ args: ['-y', '@mondaydotcomorg/monday-api-mcp@3.3.1'], envKeys: ['MONDAY_TOKEN'] })
+    expect(ConnectMcpInput.safeParse({ type: 'stdio', name: 'm', command: 'npx', args: 'not a list' }).success).toBe(false)
+    expect(ConnectMcpInput.safeParse({ type: 'stdio', name: 'm', command: 'npx', args: '{"a":1}' }).success).toBe(false)
+  })
+})

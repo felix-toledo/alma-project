@@ -28,9 +28,20 @@ export function pinnedNpx(command: string, args: readonly string[]): PinnedNpx {
   return { ok: false, reason: RANGE.test(version) ? 'range' : 'unpinned' }
 }
 
+/** Some models send a list as a JSON string (`"[\"-y\", \"pkg@1.0.0\"]"`); a string that holds a JSON list is read as that list, anything else stays an error. */
+const list = z.preprocess((value) => {
+  if (typeof value !== 'string') return value
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed : value
+  } catch {
+    return value
+  }
+}, z.array(z.string()))
+
 export const ConnectMcpInput = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('stdio'), name: z.string(), command: z.string(), args: z.array(z.string()).optional(), envKeys: z.array(z.string()).optional(), tools: z.array(z.string()).optional() }),
-  z.strictObject({ type: z.literal('http'), name: z.string(), url: z.string(), headerNames: z.array(z.string()).optional(), tools: z.array(z.string()).optional() })
+  z.strictObject({ type: z.literal('stdio'), name: z.string(), command: z.string(), args: list.optional(), envKeys: list.optional(), tools: list.optional() }),
+  z.strictObject({ type: z.literal('http'), name: z.string(), url: z.string(), headerNames: list.optional(), tools: list.optional() })
 ])
 export type ConnectMcpInput = z.infer<typeof ConnectMcpInput>
 export type ProposalIssue = { code: 'name.empty' | 'name.badChars' | 'command.empty' | 'url.invalid' | 'key.badName' | 'npx.notNpx' | 'npx.unpinned' | 'npx.range' | 'npx.option'; field?: string }
