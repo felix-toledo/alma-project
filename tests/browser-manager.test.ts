@@ -5,7 +5,7 @@ import type { AxNode } from '../src/shared/browser/outline'
 import { type BrowserReply, browserReply } from '../src/shared/browser/reply'
 import type { LoadFailure } from '../src/shared/browser/url'
 import { defaultSettings } from '../src/shared/defaults'
-import { BrowserManager, type Engine, type EnginePage, type EngineRules } from '../src/main/browser/manager'
+import { BrowserManager, type Engine, type EnginePage, type EngineRules, type PanelEvent } from '../src/main/browser/manager'
 import type { BrowserHostRequest } from '../src/shared/browser/host'
 
 const node = (role: string, name: string, children: AxNode[] = []): AxNode => ({ role, name, hidden: false, children })
@@ -36,6 +36,11 @@ class FakePage implements EnginePage {
   closedCb: () => void = () => {}
   stopCb: () => void = () => {}
   scripts = new Map<string, Script>()
+  // Spec 055: the panel's surface, recorded.
+  busy: boolean[] = []
+  addressNotes: ({ key: string } | null)[] = []
+  panelCb: (event: PanelEvent) => void = () => {}
+  nav: string[] = []
   constructor(
     readonly partition: string,
     readonly shown: boolean,
@@ -84,6 +89,27 @@ class FakePage implements EnginePage {
   }
   onStop(cb: () => void) {
     this.stopCb = cb
+  }
+  setBusy(busy: boolean) {
+    this.busy.push(busy)
+  }
+  setAddressNote(note: { key: string } | null) {
+    this.addressNotes.push(note)
+  }
+  onPanelEvent(cb: (event: PanelEvent) => void) {
+    this.panelCb = cb
+  }
+  goBack() {
+    this.nav.push('back')
+  }
+  goForward() {
+    this.nav.push('forward')
+  }
+  reload() {
+    this.nav.push('reload')
+  }
+  stopLoading() {
+    this.nav.push('stop-loading')
   }
   destroy() {
     this.destroyed++

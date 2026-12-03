@@ -9,7 +9,7 @@ describe('interface preferences in the window (spec 041 AC-5.4)', () => {
   })
 
   it('AC-5.4 the previous values answer in the same shape, volume in steps of 5, only for the keys that were asked', () => {
-    const prefs = { muted: false, volume: 0.73, music: true, motion: false, theme: 'dark' as const }
+    const prefs = { muted: false, volume: 0.73, music: true, motion: false, theme: 'dark' as const, browserPanel: 0.45 }
     expect(patchFromPrefs(prefs, { sounds: true, volume: 5, motion: true })).toEqual({ sounds: true, volume: 75, motion: false })
     expect(patchFromPrefs(prefs, { music: false })).toEqual({ music: true })
   })
@@ -21,7 +21,7 @@ describe('interface preferences in the window (spec 041 AC-5.4)', () => {
     expect(readTheme('light')).toBe('light')
     expect(readTheme('dark')).toBe('dark')
     expect(prefsFromPatch({ theme: 'light' })).toEqual({ theme: 'light' })
-    const prefs = { muted: false, volume: 0.5, music: true, motion: false, theme: 'light' as const }
+    const prefs = { muted: false, volume: 0.5, music: true, motion: false, theme: 'light' as const, browserPanel: 0.45 }
     expect(patchFromPrefs(prefs, { theme: 'dark' })).toEqual({ theme: 'light' })
     expect(patchFromPrefs({ ...prefs, theme: 'blue' as never }, { theme: 'dark' })).toEqual({ theme: 'dark' })
     expect(patchFromPrefs(prefs, { music: true })).toEqual({ music: true })

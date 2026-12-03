@@ -10,6 +10,8 @@ import { AlarmClock, MessageSquarePlus, X } from 'lucide-react'
 import { Backdrop } from './umbra/Backdrop'
 import { Icon } from './umbra/Icon'
 import { playUISound } from './umbra/useUISound'
+import { BrowserDock } from './browser-dock/BrowserDock'
+import { useBrowserPanel } from './browser-dock/useBrowserPanel'
 import { ChatView } from './components/ChatView'
 import { InputRequests } from './components/InputRequestCard'
 import { RoutinesDialog } from './components/RoutinesDialog'
@@ -47,6 +49,7 @@ export function App(): React.JSX.Element {
   const [settings, setSettings] = useState<PublicSettings | null>(null)
   useLanguageSync(settings?.language)
   const t = useT()
+  const panel = useBrowserPanel()
   const [settingsOpen, setSettingsOpen] = useState(false)
   /** Set when the onboarding ends: the empty chat shows its greeting or hint once (spec 042 AC-4.2). */
   const [justOnboarded, setJustOnboarded] = useState(false)
@@ -323,8 +326,12 @@ export function App(): React.JSX.Element {
     )
   }
 
+  // Alma's browser docked on the right (spec 055): a third column, or over the chat column in a narrow window; reminders and cards keep left of it.
+  const docked = panel.layout !== null
+  const inset = panel.layout?.mode === 'side' ? panel.layout.width : panel.layout?.mode === 'rail' ? 44 : 0
+  const dockStyle = docked ? ({ '--browser-panel-width': `${inset}px`, '--dock-inset': `${inset}px` } as React.CSSProperties) : undefined
   return (
-    <div className="app">
+    <div className={`app${docked ? ' has-dock' : ''}${panel.layout?.mode === 'cover' ? ' dock-cover' : ''}`} style={dockStyle}>
       <Backdrop />
       <Sidebar
         mode={mode}
@@ -495,6 +502,7 @@ export function App(): React.JSX.Element {
           )}
         </main>
       )}
+      <BrowserDock panel={panel} />
       {settings && <VoiceLayer settings={settings} status={state.voice} />}
       <InputRequests />
       {reminders.length > 0 && (

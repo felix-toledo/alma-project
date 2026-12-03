@@ -5,7 +5,7 @@ import type { AxNode } from '../../src/shared/browser/outline'
 import { type BrowserReply, browserReply } from '../../src/shared/browser/reply'
 import { defaultSettings } from '../../src/shared/defaults'
 import type { AnyBrowserRequest } from '../../src/shared/browser/host'
-import { BrowserManager, type ControlProbe, type Engine, type EnginePage, type EngineRules, type PageActions, type PersistentStorage } from '../../src/main/browser/manager'
+import { BrowserManager, type ControlProbe, type Engine, type EnginePage, type EngineRules, type PageActions, type PanelEvent, type PersistentStorage } from '../../src/main/browser/manager'
 
 export const node = (role: string, name: string, id?: number, extra: Partial<AxNode> = {}, children: AxNode[] = []): AxNode => ({ role, name, hidden: false, ...(id === undefined ? {} : { id }), ...extra, children })
 
@@ -54,6 +54,7 @@ export class ActPage implements EnginePage {
   pageTitle = ''
   tree_: AxNode[] = defaultTree()
   events: InputEvent[] = []
+  loads: string[] = []
   statuses: string[] = []
   handoffs: (string | null)[] = []
   destroyed = 0
@@ -74,6 +75,13 @@ export class ActPage implements EnginePage {
   keepAnswer: 'keep' | 'not-now' = 'not-now'
   entryAsks: string[] = []
   clock: () => number = () => 0
+  // Spec 055: what the panel's surface would show and do.
+  busy: boolean[] = []
+  addressNotes: ({ key: string } | null)[] = []
+  panelCb: (event: PanelEvent) => void = () => {}
+  nav: string[] = []
+  navHook: (what: string) => void = () => {}
+  loadHang = false
   constructor(
     readonly partition: string,
     readonly shown: boolean,
@@ -81,7 +89,9 @@ export class ActPage implements EnginePage {
     readonly persistent: boolean
   ) {}
 
-  async load(url: string) {
+  async load(url: string, signal?: AbortSignal) {
+    this.loads.push(url)
+    if (this.loadHang) await new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))))
     this.url = url
     this.pageTitle = 'Title'
     return { finalUrl: this.url, title: this.pageTitle }
@@ -104,9 +114,12 @@ export class ActPage implements EnginePage {
   setStatus(key: string) {
     this.statuses.push(key)
   }
-  async askEntry(host: string) {
+  entryAnswer: 'allow' | 'deny' = 'allow'
+  entryCategories: string[] = []
+  async askEntry(host: string, category = '') {
     this.entryAsks.push(host)
-    return 'allow' as const
+    this.entryCategories.push(category)
+    return this.entryAnswer
   }
   async askKeep(question: { kind: 'site'; host: string } | { kind: 'provider'; provider: string }) {
     this.keepAsks.push(question.kind === 'site' ? question.host : question.provider)
@@ -126,6 +139,33 @@ export class ActPage implements EnginePage {
   }
   onStop(cb: () => void) {
     this.stopCb = cb
+  }
+  setBusy(busy: boolean) {
+    this.busy.push(busy)
+  }
+  setAddressNote(note: { key: string } | null) {
+    this.addressNotes.push(note)
+  }
+  onPanelEvent(cb: (event: PanelEvent) => void) {
+    this.panelCb = cb
+  }
+  trigger(event: PanelEvent) {
+    this.panelCb(event)
+  }
+  goBack() {
+    this.nav.push('back')
+    this.navHook('back')
+  }
+  goForward() {
+    this.nav.push('forward')
+    this.navHook('forward')
+  }
+  reload() {
+    this.nav.push('reload')
+    this.navHook('reload')
+  }
+  stopLoading() {
+    this.nav.push('stop-loading')
   }
   destroy() {
     this.destroyed++

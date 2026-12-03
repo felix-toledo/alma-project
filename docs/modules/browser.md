@@ -25,11 +25,19 @@
 | Pure rules | `src/shared/browser/` (`url`, `sites`, `site-data`, `request`, `outline`, `frame`, `settle`, `offers`, `reply`, `hosts-note`, `person-texts`, `settings`) |
 | Manager (no Electron) | `src/main/browser/manager.ts` |
 | Session rules | `src/main/browser/session.ts` |
-| Electron shell | `engine.ts`, `window.ts`, `ax.ts`; the bar: `src/preload/browser-bar.ts`, `src/renderer/src/browser-bar/` |
+| Electron shell | `engine.ts`, `window.ts` (the docked shell and the hidden one), `ax.ts` |
+| The panel (spec 055) | `src/shared/browser/dock.ts` (sizing, slot, typed address, history flags, shortcuts, commands), `src/main/browser/dock.ts` (`PanelDock`), `src/main/browser/panel-ipc.ts` (`registerPanelChannels`), `src/renderer/src/browser-dock/` (`BrowserDock`, `useBrowserPanel`); the old bar view, its preload and its `#browser-bar` route are gone |
 | Tools | `src/coordinator/tools/browser.ts`, `src/coordinator/tools/browser-actions.ts` |
 | Acting rules | `src/shared/browser/` (`typing`, `submit`, `handoff`, `logins`, `files`, `watch`, `chrome-preset`) |
 | Input and files | `src/main/browser/page-actions.ts`, `src/main/browser/attachments.ts` |
 | Settings tab | `src/renderer/src/components/BrowserSettings.tsx` |
+
+## The panel (spec 055)
+
+- An attended run's browser is docked on the right of the main window, beside the chat, with an address box, back, forward and reload, the status line, Stop, Take control, the cards and Close. An unattended run has no interface (a hidden window holds the page).
+- The renderer draws the bar and reports the page's slot (a rectangle or `null`); main shows the page view only for a slot that is not `null` in a window that is visible and not minimized. Watch Mode now means "the page view is shown".
+- What the person types follows the same rules as what Alma opens, is never shown to the model and is never a search; the person's own navigation restarts the idle timer and does not count toward the 40 pages.
+- Keys: `Ctrl+L` the address box, `F6` between the page and the chat, `Alt+Left` and `Alt+Right` back and forward; only these four are taken from the page.
 
 ## Who gets the tools
 

@@ -1,9 +1,18 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { BrowserBarState } from '../shared/browser/bar'
+import type { PanelCommand, Rect } from '../shared/browser/dock'
 import type { DesktopApi, PathInfo, PathRead, SaveAccountAnswer } from '../shared/desktop-api'
 import type { MailAccountInput } from '../shared/mail/accounts'
 import type { UiPrefsPatch } from '../shared/settings-registry'
 import type { InputOutcome } from '../shared/input/request'
 import type { AudioEnvelope, CoordinatorMessage, InputRequestView, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from '../shared/types'
+
+const panelCommand = (command: PanelCommand): void => ipcRenderer.send('browserpanel:cmd', command)
+const on = <A extends unknown[]>(channel: string, listener: (...args: A) => void): (() => void) => {
+  const handler = (_event: Electron.IpcRendererEvent, ...args: unknown[]): void => listener(...(args as A))
+  ipcRenderer.on(channel, handler)
+  return () => void ipcRenderer.removeListener(channel, handler)
+}
 
 // MessagePorts can't cross the context bridge, so the preload keeps the port and relays messages.
 let port: MessagePort | null = null
@@ -91,7 +100,27 @@ const api: DesktopApi = {
     disconnect: (): Promise<InstagramStatus> => ipcRenderer.invoke('instagram:disconnect')
   },
   browser: {
-    forget: (target: { host: string; provider?: string } | 'all'): Promise<void> => ipcRenderer.invoke('browser:forget', target)
+    forget: (target: { host: string; provider?: string } | 'all'): Promise<void> => ipcRenderer.invoke('browser:forget', target),
+    // The docked panel (spec 055): one channel for every command, main validates each payload.
+    panel: {
+      state: (): Promise<BrowserBarState | null> => ipcRenderer.invoke('browserpanel:state'),
+      onState: (listener: (state: BrowserBarState | null) => void) => on('browserpanel:state', listener),
+      stop: () => panelCommand({ cmd: 'stop' }),
+      close: () => panelCommand({ cmd: 'close' }),
+      takeControl: () => panelCommand({ cmd: 'take' }),
+      giveBack: () => panelCommand({ cmd: 'give' }),
+      answerEntry: (allow: boolean) => panelCommand({ cmd: 'answer-entry', value: allow }),
+      answerKeep: (keep: boolean) => panelCommand({ cmd: 'answer-keep', value: keep }),
+      navigate: (address: string) => panelCommand({ cmd: 'navigate', address }),
+      back: () => panelCommand({ cmd: 'back' }),
+      forward: () => panelCommand({ cmd: 'forward' }),
+      reload: () => panelCommand({ cmd: 'reload' }),
+      stopLoading: () => panelCommand({ cmd: 'stop-loading' }),
+      setSlot: (slot: Rect | null) => panelCommand({ cmd: 'slot', slot }),
+      focusPage: () => panelCommand({ cmd: 'focus-page' }),
+      onFocusAddress: (listener: () => void) => on('browserpanel:focus-address', listener),
+      onFocusChat: (listener: () => void) => on('browserpanel:focus-chat', listener)
+    }
   },
   remote: {
     moveExclusions: (from: string, to: string): Promise<void> => ipcRenderer.invoke('remote:moveExclusions', { from, to })

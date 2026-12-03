@@ -1,0 +1,206 @@
+/* Alma's browser, docked on the right of the main window (spec 055). Surfaces and spacing come from the Umbra tokens; nothing new but the splitter, the rail, the loading line and the placeholders (BR-14). */
+.browser-dock {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: var(--r-card) 0 0 var(--r-card);
+  border-right: 0;
+  color: var(--text-primary);
+  /* Over the chat in the cover mode the glass must not show the page under it. */
+  background: color-mix(in srgb, var(--bg-elevated) 94%, transparent);
+  animation: dock-in var(--dur-slow) var(--ease-out) both;
+}
+/* Over the chat column, out of the grid flow so the chat keeps its cell. */
+.browser-dock.cover {
+  position: absolute;
+  inset: 0 0 0 260px;
+  height: auto;
+  border-radius: 0;
+}
+.browser-dock.rail {
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) 0;
+}
+@keyframes dock-in {
+  from { opacity: 0; transform: translateX(12px); }
+}
+html[data-motion='reduced'] .browser-dock { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .browser-dock { animation: none; }
+}
+
+/* The bar: two rows and a loading line at its foot. */
+.dock-bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4) var(--sp-3);
+  border-bottom: var(--bw) solid var(--border-glass);
+}
+.dock-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.browser-dock button.icon-button {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  padding: 0;
+  color: var(--text-secondary);
+}
+.app .browser-dock button.icon-button:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--text-primary);
+  background: var(--surface-glass-hover);
+  border-color: var(--border-glass);
+  box-shadow: var(--glow-focus);
+  transform: scale(var(--focus-scale));
+}
+.dock-address {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.dock-address input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--touch-min);
+  text-overflow: ellipsis;
+}
+/* Not editing: the site in the main color and the rest quieter; the real text stays in the box and turns transparent. */
+.dock-address input[data-parts='true'] {
+  color: transparent;
+  caret-color: transparent;
+}
+.dock-address-parts {
+  position: absolute;
+  inset: 0 var(--sp-4);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--text-primary);
+}
+.dock-address-parts .quiet { color: var(--text-secondary); }
+.dock-address-parts > span:last-child { text-overflow: ellipsis; overflow: hidden; }
+.dock-note {
+  margin: 0;
+  color: var(--danger);
+}
+.dock-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.dock-loading {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+}
+.dock-loading[data-on='true'] { opacity: 1; }
+.dock-loading::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--accent);
+  animation: dock-loading 1.2s var(--ease-out) infinite;
+}
+@keyframes dock-loading {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+html[data-motion='reduced'] .dock-loading::after { animation: none; width: 100%; opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) {
+  .dock-loading::after { animation: none; width: 100%; opacity: 0.6; }
+}
+
+/* The cards and the hand-over strip sit under the bar, so the slot shrinks and the page never hides them. */
+.dock-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-3) var(--sp-4) 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-sm);
+}
+.dock-card .row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.dock-card p { margin: 0; }
+.dock-handoff { flex-direction: row; align-items: center; }
+
+/* The slot: the page view fills it; with the view hidden it keeps its size and shows a placeholder. */
+.browser-dock-slot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-top: var(--sp-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dock-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-6);
+  border-radius: var(--r-card);
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+/* The splitter: a thin line with a wider hit area on the panel's left edge. */
+.dock-splitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sp-1) * -2);
+  z-index: 4;
+  cursor: col-resize;
+  touch-action: none;
+}
+.dock-splitter::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--border-strong);
+  opacity: 0.4;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.dock-splitter:is(:hover, :focus-visible) { outline: none; }
+.dock-splitter:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  background: var(--focus-ring);
+  box-shadow: var(--glow-focus);
+}
+
+/* The rail of a collapsed panel. */
+.rail-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-circle);
+  background: var(--text-disabled);
+}
+.rail-dot[data-busy='true'] { background: var(--accent); }
+
+/* The third column of the app; the chat and the sidebar keep their places (AC-1.1). */
+.app.has-dock { grid-template-columns: 260px 1fr var(--browser-panel-width, 0px); }
+.app.has-dock.dock-cover { grid-template-columns: 260px 1fr; }

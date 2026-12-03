@@ -1,3 +1,4 @@
+import { clampFraction } from './browser/dock'
 import type { UiPrefsPatch } from './settings-registry'
 
 /** The preferences as the window keeps them (`umbra.prefs`): the tab shows «Sonidos» as the opposite of `muted` and the volume from 0 to 1. */
@@ -7,10 +8,15 @@ export interface WindowPrefs {
   music: boolean
   motion: boolean
   theme: 'dark' | 'light'
+  /** The browser panel's width as a fraction of the window (spec 055 AC-2.2). A layout number: the chat cannot set it. */
+  browserPanel: number
 }
 
 /** Anything stored that is not `light` reads as the app's default (spec 041 AC-5.9). */
 export const readTheme = (value: unknown): WindowPrefs['theme'] => (value === 'light' ? 'light' : 'dark')
+
+/** A missing, non-numeric or out-of-range stored value reads as the default (spec 055 AC-2.2). */
+export const readBrowserPanel = (stored: unknown): number => clampFraction(typeof stored === 'object' && stored !== null ? (stored as { browserPanel?: unknown }).browserPanel : undefined)
 
 /** What a change from the chat sets in the window's own shape. */
 export function prefsFromPatch(patch: UiPrefsPatch): Partial<WindowPrefs> {

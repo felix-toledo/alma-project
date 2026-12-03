@@ -1,6 +1,6 @@
 // Spec 037 (ADR 0026): real input events through the debugger, to nodes the manager resolved from a reference.
 // Thin on purpose: every rule is in shared/browser and manager.ts; this file is checked by hand against real pages (T71). Helpers run in an isolated world so a page cannot patch what they call.
-import type { BrowserWindow, WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import type { ControlProbe, PageActions } from './manager'
 
 type Send = <T>(method: string, params?: object) => Promise<T>
@@ -67,7 +67,7 @@ const FOCUS_EXPR = `(() => {
   return { insideForm: !!form, role: el.getAttribute('role') || el.tagName.toLowerCase(), name: (el.getAttribute('aria-label') || '').slice(0, 120), type: el.type || undefined, formDestinationHost: dest || undefined }
 })()`
 
-export function pageActions(contents: WebContents, window: BrowserWindow, send: Send): PageActions & { isSecretField(nodeId: number): Promise<boolean> } {
+export function pageActions(contents: WebContents, windowFacts: () => { visible: boolean; minimized: boolean }, send: Send): PageActions & { isSecretField(nodeId: number): Promise<boolean> } {
   const world = async (): Promise<number> => {
     const { frameTree } = await send<{ frameTree: { frame: { id: string } } }>('Page.getFrameTree')
     const { executionContextId } = await send<{ executionContextId: number }>('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'alma' })
@@ -129,7 +129,10 @@ export function pageActions(contents: WebContents, window: BrowserWindow, send: 
       if (!(await call<boolean>(await objectOf(nodeId), OPTION_FN, [label]))) throw new Error(NO_OPTION)
     },
     setFiles: async (nodeId, path) => void (await send('DOM.setFileInputFiles', { backendNodeId: nodeId, files: [path] })),
-    window: () => ({ visible: !contents.isDestroyed() && window.isVisible(), minimized: window.isMinimized() }),
+    window: () => {
+      const facts = windowFacts()
+      return { visible: !contents.isDestroyed() && facts.visible, minimized: facts.minimized }
+    },
     async isSecretField(nodeId) {
       try {
         return await call<boolean>(await objectOf(nodeId), SECRET_FN)

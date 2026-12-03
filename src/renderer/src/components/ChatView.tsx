@@ -265,6 +265,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
           </div>
         )}
         <textarea
+          data-chat-composer
           value={text}
           placeholder={
             running

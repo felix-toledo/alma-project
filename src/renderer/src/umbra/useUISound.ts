@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { patchFromPrefs, prefsFromPatch, readTheme, type WindowPrefs } from '../../../shared/ui-prefs'
+import { PANEL } from '../../../shared/browser/dock'
+import { patchFromPrefs, prefsFromPatch, readBrowserPanel, readTheme, type WindowPrefs } from '../../../shared/ui-prefs'
 import { SOUNDS, type UISoundEvent } from './sounds.config'
 
 // Sonido de interfaz de Umbra.
@@ -15,13 +16,14 @@ const DEFAULTS: Prefs = {
   volume: 0.7,
   music: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-  theme: 'dark'
+  theme: 'dark',
+  browserPanel: PANEL.defaultFraction
 }
 
 let prefs: Prefs = (() => {
   try {
     const stored = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
-    return { ...stored, theme: readTheme(stored.theme) }
+    return { ...stored, theme: readTheme(stored.theme), browserPanel: readBrowserPanel(stored) }
   } catch {
     return DEFAULTS
   }
@@ -346,6 +348,7 @@ export function useUISound() {
     setVolume: (volume: number) => setPrefs({ volume }),
     setMusic: (music: boolean) => setPrefs({ music }),
     setMotion: (motion: boolean) => setPrefs({ motion }),
-    setTheme: (theme: Prefs['theme']) => setPrefs({ theme })
+    setTheme: (theme: Prefs['theme']) => setPrefs({ theme }),
+    setBrowserPanel: (browserPanel: number) => setPrefs({ browserPanel })
   }
 }

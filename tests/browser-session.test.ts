@@ -94,6 +94,13 @@ describe('browser session rules', () => {
     expect(Object.keys(PAGE_WEB_PREFERENCES)).not.toContain('preload')
   })
 
+  it("AC-3.6 the page's preferences are unchanged: no preload, no Node, sandbox, context isolation, the run's own session", () => {
+    expect(PAGE_WEB_PREFERENCES).toEqual({ sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true })
+    expect(Object.keys(PAGE_WEB_PREFERENCES)).not.toContain('preload')
+    expect(ownPartition('alma-browser-1-1')).toBe('alma-browser-1-1')
+    expect(() => ownPartition('persist:alma-browser-1-1')).toThrow()
+  })
+
   it('AC-7.7 the session uses the browser user agent and the Accept-Language of the app language', () => {
     const es = build()
     expect(es.session.userAgent).toContain('BROWSER/1.0')

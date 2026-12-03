@@ -42,6 +42,7 @@ import { IDLE_POLL_MS } from '../shared/presence'
 import { planRemoteChange, stripRemotePatch } from '../shared/remote/confirmations'
 import { Grants, inspectGranted, openableAttachment, pickPaths, readGranted, touchesAttachmentStore } from './attach'
 import { electronEngine } from './browser/engine'
+import { registerPanelChannels } from './browser/panel-ipc'
 import { fileAttachments } from './browser/attachments'
 import { BrowserManager } from './browser/manager'
 import type { AnyBrowserRequest } from '../shared/browser/host'
@@ -419,8 +420,7 @@ function browserManager(): BrowserManager {
   browser ??= new BrowserManager({
     engine: electronEngine({
       language: () => settings.get().language,
-      barUrl: `${!app.isPackaged && process.env.ELECTRON_RENDERER_URL ? process.env.ELECTRON_RENDERER_URL : pathToFileURL(join(__dirname, '../renderer/index.html')).href}#browser-bar`,
-      barPreload: join(__dirname, '../preload/browser-bar.js'),
+      mainWindow: () => mainWindow ?? undefined,
       icon: join(RESOURCES, 'icon.png')
     }),
     settings: () => settings.get(),
@@ -788,6 +788,13 @@ function registerIpc(): void {
     const { port1, port2 } = new MessageChannelMain()
     postToCoordinator({ type: 'client' }, [port1])
     event.sender.postMessage('coordinator:port', null, [port2])
+  })
+
+  // The docked browser's commands (spec 055 AC-5.3): only from the main window, each payload validated, nothing when there is no session.
+  registerPanelChannels(ipcMain, {
+    trusted: (event) => isTrusted(event as IpcMainEvent),
+    reject: (channel) => audit({ action: 'ipc.rejected', actor: 'system', target: channel, outcome: 'denied', throttle: true }),
+    commands: () => browser?.panelCommands()
   })
 
   // The password fields of a connect card (spec 052 AC-6.1): values go from the window to memory in main, never to the coordinator.

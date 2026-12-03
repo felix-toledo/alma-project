@@ -1,6 +1,7 @@
 // The browser's brain in main (spec 036, 037): one browser run at a time, every rule applied here, the engine behind an interface so a test fakes it.
 // No `electron` import: only engine.ts, window.ts and the Electron parts of index.ts touch it.
 import type { AuditEvent } from '../../shared/audit'
+import type { BrowserBarState } from '../../shared/browser/bar'
 import type { AnyBrowserRequest, BrowserActionRequest, BrowserHostRequest, BrowserRun } from '../../shared/browser/host'
 import { decideDownload, decideUpload, sizeLabel } from '../../shared/browser/files'
 import { type HandoffEvent, type HandoffOutcome, type HandoffState, nextHandoff } from '../../shared/browser/handoff'
@@ -13,10 +14,12 @@ import { waitUntilSettled } from '../../shared/browser/settle'
 import { classifySite, decideEntry } from '../../shared/browser/sites'
 import { type ControlFacts, displayValue, type FilledField, isSubmission, submissionCard } from '../../shared/browser/submit'
 import { fieldRefusal, isAllowedKey } from '../../shared/browser/typing'
+import { normalizeTypedAddress, type TypedAddress } from '../../shared/browser/dock'
 import { checkUrl, hostMatches, type LoadFailure } from '../../shared/browser/url'
 import { actionsAllowed } from '../../shared/browser/watch'
 import { maskSecrets } from '../../shared/attach/secrets'
 import type { Settings } from '../../shared/types'
+import type { PanelCommands } from './panel-ipc'
 import { PERSISTENT_PARTITION } from './session'
 
 export type Refusal = Extract<RequestVerdict, { allow: false }>['reason']
@@ -81,7 +84,7 @@ export interface EnginePage {
   title(): string
   setStatus(key: string, params?: Record<string, string>): void
   /** The card of AC-4.9 in the window's bar. */
-  askEntry(host: string, category: string): Promise<'allow' | 'deny'>
+  askEntry(host: string, category: string, typed?: boolean): Promise<'allow' | 'deny'>
   onClosedByPerson(cb: () => void): void
   onStop(cb: () => void): void
   destroy(): void
@@ -93,6 +96,33 @@ export interface EnginePage {
   setHandoff?(reason: string | null): void
   onTakeControl?(cb: () => void): void
   onGiveBack?(cb: () => void): void
+  /** Spec 055: an Alma call is running (AC-5.2); the panel disables what the person must not touch meanwhile. */
+  setBusy?(busy: boolean): void
+  /** The refusal shown under the address box; `null` clears it (AC-4.2, AC-4.4, AC-4.5). */
+  setAddressNote?(note: { key: string } | null): void
+  /** What the panel's own surface tells the manager: a shortcut of the page, or any navigation (AC-4.12). */
+  onPanelEvent?(cb: (event: PanelEvent) => void): void
+  /** The page's own history, started by the person. They may return a promise that settles when the navigation ended. */
+  goBack?(): void | Promise<void>
+  goForward?(): void | Promise<void>
+  reload?(): void | Promise<void>
+  stopLoading?(): void
+  /** The parts of the panel main owns and the manager only forwards (the slot, focus, the card answers). */
+  surface?: PanelSurface
+}
+
+export type PanelEvent =
+  | { kind: 'navigate'; address: string }
+  | { kind: 'back' | 'forward' | 'reload' | 'stop-loading' }
+  /** Any navigation, whoever started it: restarts the idle timer (AC-4.12). */
+  | { kind: 'navigated' }
+
+export interface PanelSurface {
+  setSlot(raw: unknown): void
+  focusPage(): void
+  state(): BrowserBarState | null
+  answerEntry(allow: boolean): void
+  answerKeep(keep: boolean): void
 }
 
 /** The persistent session's storage, by site (037 AC-4.2, AC-4.4, AC-4.8). */
@@ -181,7 +211,23 @@ interface Session {
   keepProviders: Set<string>
   /** Fields the engine marked as password, card or one-time code in the last outline. */
   hiddenIds: Set<number>
+  /** A load or command the person started in the panel (spec 055): Stop loading aborts it and nothing else. */
+  personLoad?: AbortController
+  /** A panel command is running: what the page reports meanwhile is for the panel, never for Alma's next result (AC-4.7). */
+  personCmd: boolean
+  controls?: { stop(): void; take(): void; give(): void; close(): void }
 }
+
+/** The note under the address box for each way a typed address is refused (AC-4.4, AC-4.5); an empty box says nothing. */
+const ADDRESS_REFUSAL: Record<Extract<TypedAddress, { ok: false }>['reason'], string | undefined> = {
+  empty: undefined,
+  'not-an-address': 'browser.dock.refused.notAddress',
+  scheme: 'browser.dock.refused.scheme',
+  'windows-path': 'browser.dock.refused.windowsPath',
+  malformed: 'browser.dock.refused.malformed'
+}
+const refusalKey = (reason: Refusal): string => (reason === 'private' || reason === 'dns-private' ? 'browser.dock.refused.private' : reason === 'own-list' ? 'browser.dock.refused.ownList' : 'browser.dock.refused.category')
+const whyKey = (why: 'private' | 'own-list' | 'category'): string => (why === 'own-list' ? 'browser.dock.refused.ownList' : why === 'category' ? 'browser.dock.refused.category' : 'browser.dock.refused.private')
 
 const DENIED: BrowserErrorCode[] = ['private', 'category', 'own-list', 'entry-denied', 'limit', 'switch-off', 'bad-url', 'in-use', 'no-actions', 'action-limit', 'window-hidden', 'use-submit', 'key-refused', 'secret-field', 'not-secret-field', 'upload-outside', 'upload-secret-name', 'upload-executable']
 const fail = (code: BrowserErrorCode, extra: { category?: string; options?: string[]; limit?: number } = {}): BrowserReply => ({ ok: false, code, ...extra })
@@ -447,6 +493,7 @@ export class BrowserManager {
     const controller = new AbortController()
     const flight: NonNullable<Session['inflight']> = { controller }
     s.inflight = flight
+    s.page.setBusy?.(true)
     const cancelTimer = limitMs === undefined ? () => {} : this.deps.after(limitMs, () => {
       flight.reason = 'timeout'
       controller.abort()
@@ -462,6 +509,7 @@ export class BrowserManager {
     } finally {
       cancelTimer()
       if (s.inflight === flight) s.inflight = undefined
+      s.page.setBusy?.(false)
     }
   }
 
@@ -896,13 +944,19 @@ export class BrowserManager {
         const { blocked, allowed } = this.deps.settings().browser
         return { blocked, allowed, entered: live.s?.entered ?? new Set() }
       },
-      note: (kind) => live.s?.notes.push(kind),
+      note: (kind) => {
+        if (live.s && !live.s.personCmd) live.s.notes.push(kind)
+      },
       refused: (reason, host) => {
         const s = live.s
         if (!s) return
-        if (reason === 'external-protocol' || reason === 'scheme') s.notes.push('protocol')
-        else if (reason === 'non-get-navigation') s.notes.push('non-get')
-        else {
+        // What the person's own command runs into is shown in the panel, never put in Alma's next result (AC-4.7).
+        if (reason === 'external-protocol' || reason === 'scheme') {
+          if (!s.personCmd) s.notes.push('protocol')
+        } else if (reason === 'non-get-navigation') {
+          if (s.personCmd) s.page.setStatus('browser.status.reloadRefused')
+          else s.notes.push('non-get')
+        } else {
           s.refusal = { reason, host }
           s.page.setStatus('browser.status.blocked', { reason })
         }
@@ -936,32 +990,43 @@ export class BrowserManager {
       usedLogin: new Set(),
       keepAsked: new Set(),
       keepProviders: new Set(),
-      hiddenIds: new Set()
+      hiddenIds: new Set(),
+      personCmd: false
     }
     live.s = s
     const closeSinks = (): void => {
       for (const sink of s.sinks) sink.close()
       s.sinks.clear()
     }
-    page.onStop(() => {
+    const stop = (): void => {
       closeSinks()
+      s.personLoad?.abort()
       if (s.inflight) {
         s.inflight.reason = 'stop'
         s.inflight.controller.abort()
       }
       this.transition(s, { type: 'stop' })
       this.deps.stopRun?.(run.threadId)
-    })
-    page.onClosedByPerson(() => {
+    }
+    const close = (): void => {
       closeSinks()
       if (s.inflight) {
         s.inflight.reason = 'closed'
         s.inflight.controller.abort()
       }
       this.destroy(s)
+    }
+    const take = (): void => this.transition(s, { type: 'person-takes', now: this.deps.now() })
+    const give = (): void => this.transition(s, { type: 'give-back' })
+    s.controls = { stop, close, take, give }
+    page.onStop(stop)
+    page.onClosedByPerson(close)
+    page.onTakeControl?.(take)
+    page.onGiveBack?.(give)
+    page.onPanelEvent?.((event) => {
+      if (event.kind === 'navigated') this.touch(s)
+      else void this.personAction(s, event)
     })
-    page.onTakeControl?.(() => this.transition(s, { type: 'person-takes', now: this.deps.now() }))
-    page.onGiveBack?.(() => this.transition(s, { type: 'give-back' }))
     this.session = s
     this.touch(s)
     return s
@@ -980,6 +1045,7 @@ export class BrowserManager {
     for (const sink of s.sinks) sink.close()
     s.sinks.clear()
     s.personResolve?.('cancelled')
+    s.personLoad?.abort()
     if (this.session === s) this.session = undefined
     s.page.destroy()
     // What was not saved goes with the run (037 AC-4.2); the rest of the persistent session stays.
@@ -991,6 +1057,124 @@ export class BrowserManager {
     if (!storage) return
     const plan = cleaningPlan({ hosts: await storage.hosts() }, this.deps.settings().browser.saved, { keepProviders: [...s.keepProviders], enteredBlocked: [...s.entered] })
     if (plan.delete.length) await storage.deleteHosts(plan.delete)
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // The person in the panel (spec 055)
+
+  /** What the panel may ask of the live session; `undefined` when there is none (AC-5.3). */
+  panelCommands(): PanelCommands | undefined {
+    const s = this.session
+    const controls = s?.controls
+    if (!s || !controls) return undefined
+    return {
+      ...controls,
+      back: () => this.personAction(s, { kind: 'back' }),
+      forward: () => this.personAction(s, { kind: 'forward' }),
+      reload: () => this.personAction(s, { kind: 'reload' }),
+      stopLoading: () => void this.personAction(s, { kind: 'stop-loading' }),
+      navigate: (address) => this.personAction(s, { kind: 'navigate', address }),
+      answerEntry: (allow) => s.page.surface?.answerEntry(allow),
+      answerKeep: (keep) => s.page.surface?.answerKeep(keep),
+      setSlot: (raw) => s.page.surface?.setSlot(raw),
+      focusPage: () => s.page.surface?.focusPage(),
+      state: () => s.page.surface?.state() ?? null
+    }
+  }
+
+  /** Everything the person does with the address box and the history buttons. Nothing of it reaches Alma's results (AC-4.7). */
+  private async personAction(s: Session, event: Exclude<PanelEvent, { kind: 'navigated' }>): Promise<void> {
+    if (this.session !== s) return
+    if (event.kind === 'stop-loading') {
+      if (!s.personLoad) return
+      s.personLoad.abort()
+      s.page.stopLoading?.()
+      return
+    }
+    // While one of Alma's calls runs the commands wait; while the person has the browser they work (AC-4.9).
+    if (s.inflight && s.handoff.kind !== 'person') return
+    s.personLoad?.abort()
+    const controller = new AbortController()
+    s.personLoad = controller
+    s.personCmd = true
+    s.refusal = undefined
+    s.page.setAddressNote?.(null)
+    try {
+      if (event.kind === 'navigate') await this.personNavigate(s, event.address, controller.signal)
+      else {
+        await s.page[event.kind === 'back' ? 'goBack' : event.kind === 'forward' ? 'goForward' : 'reload']?.()
+        const refusal = this.takeRefusal(s)
+        if (refusal) s.page.setAddressNote?.({ key: refusalKey(refusal.reason) })
+      }
+    } finally {
+      if (s.personLoad === controller) {
+        s.personLoad = undefined
+        s.personCmd = false
+      }
+      if (this.session === s) this.touch(s)
+    }
+  }
+
+  /** What the request filter refused while a panel command ran, read once. */
+  private takeRefusal(s: Session): Session['refusal'] {
+    const refusal = s.refusal
+    s.refusal = undefined
+    return refusal
+  }
+
+  private async personNavigate(s: Session, raw: string, signal: AbortSignal): Promise<void> {
+    const typed = normalizeTypedAddress(raw)
+    if (!typed.ok) {
+      const key = ADDRESS_REFUSAL[typed.reason]
+      if (key) s.page.setAddressNote?.({ key })
+      return
+    }
+    const host = hostOf(typed.url)
+    const audit = (outcome: string, result: 'ok' | 'denied' | 'error'): void =>
+      this.deps.audit({ action: 'browser.person.navigate', actor: 'user', target: host, outcome: result, detail: { host, outcome } })
+    const config = this.deps.settings().browser
+    const verdict = classifySite(host, config)
+    // The person's own typing is their request (AC-4.6): the card is still asked, never skipped.
+    const decision = decideEntry(verdict, s.entered, s.run, true, host)
+    if (decision === 'blocked') {
+      const why = verdict.blocked ? verdict.why.kind : 'private'
+      s.page.setAddressNote?.({ key: whyKey(why) })
+      return audit(why, 'denied')
+    }
+    if (decision === 'needs-card') {
+      const category = verdict.blocked && verdict.why.kind === 'category' ? verdict.why.category : ''
+      const aborted = new Promise<'deny'>((resolve) => signal.addEventListener('abort', () => resolve('deny')))
+      const answer = await Promise.race([s.page.askEntry(host, category, true), aborted])
+      if (answer === 'deny') return audit('entry-denied', 'denied')
+      s.entered.add(host)
+      this.deps.audit({ action: 'browser.blocked.override', actor: 'user', target: host, outcome: 'ok', detail: { host, category } })
+    }
+    s.page.setStatus('browser.status.opening', { host })
+    let loaded: Awaited<ReturnType<EnginePage['load']>>
+    try {
+      loaded = await s.page.load(typed.url, signal)
+    } catch {
+      loaded = { failed: 'other' }
+    }
+    s.page.setStatus('browser.status.idle')
+    if (signal.aborted) return audit('cancelled', 'error')
+    if ('failed' in loaded) {
+      const refusal = this.takeRefusal(s)
+      s.page.setAddressNote?.({ key: refusal ? refusalKey(refusal.reason) : 'browser.dock.refused.loadFailed' })
+      return audit('load-failed', 'error')
+    }
+    const landing = hostOf(loaded.finalUrl)
+    const final = classifySite(landing, config)
+    if (final.blocked && !(final.why.kind === 'category' && [...s.entered].some((entry) => hostMatches(entry, landing)))) {
+      s.page.setAddressNote?.({ key: whyKey(final.why.kind) })
+      return audit(final.why.kind, 'denied')
+    }
+    // Alma's references to the earlier page are stale, and she sees this one only when she reads (AC-4.7).
+    s.hasPage = true
+    s.fingerprint = undefined
+    s.typed.clear()
+    s.snapshots.clear()
+    audit('ok', 'ok')
   }
 
   private writeAudit(request: BrowserHostRequest, reply: BrowserReply): void {

@@ -1,4 +1,5 @@
 import type { ReadFailure } from './attach/rules'
+import type { BrowserPanelApi } from './browser/bar'
 import type { MailAccountError, MailAccountInput } from './mail/accounts'
 import type { UiPrefsPatch } from './settings-registry'
 import type { InputOutcome } from './input/request'
@@ -58,6 +59,8 @@ export interface DesktopApi {
   browser: {
     /** «Forget» in Settings (spec 037 AC-4.4): the cookies and storage of a saved site, a sign-in provider or (`'all'`) every site go at once. */
     forget(target: { host: string; provider?: string } | 'all'): Promise<void>
+    /** The docked panel of Alma's browser (spec 055). */
+    panel: BrowserPanelApi
   }
   remote: {
     /** After a successful rename or move in the vault view: the folder's remote exclusions follow it (no dialog). */
