@@ -171,3 +171,15 @@ export function mcpSidebarSummary(servers: readonly ServerStateLike[]): { connec
   const count = (state: string): number => servers.filter((s) => s.state === state).length
   return { connected: count('connected'), failing: count('error'), needsLogin: count('needs-login') }
 }
+
+/** Wait before each automatic reconnection of a remote server that is down (Q8): 5 s, 30 s, 2 min, 10 min, then it stops. */
+export const MCP_RETRY_DELAYS_MS = [5_000, 30_000, 120_000, 600_000] as const
+
+export function nextRetryDelay(attempt: number): number | undefined {
+  return Number.isInteger(attempt) ? MCP_RETRY_DELAYS_MS[attempt] : undefined
+}
+
+/** Only a remote server that is unreachable or failing server-side is retried; a login or a refused key needs the person (AC-7.1). */
+export function shouldAutoRetry(config: { type: string; enabled: boolean }, kind: string): boolean {
+  return config.type === 'http' && config.enabled && kind === 'network-or-server'
+}

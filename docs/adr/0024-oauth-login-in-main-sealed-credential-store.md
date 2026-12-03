@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # OAuth logins run through `main` and live in a separate sealed credential store
@@ -23,4 +23,4 @@ Remote MCP servers that need an account (spec 051), and later Google calendars (
 - One new file in the user data folder and one new category of stored secrets: `docs/security/CONTROLS.md`, `RISKS.md`, `PRIVACY.md` and `docs/references/data.md` change in the same PR (051 AC-10.1).
 - With no secure storage the store lives in memory only; the person logs in again after a restart (051 AC-3.11).
 - The credentials pass through the coordinator process in memory (it needs the access token to call the server); they never reach the window, the model, the logs or the audit trail.
-- Status becomes `accepted` when 051's login slice lands.
+- Accepted (2026-12-03): 051's login slice landed (credential store, loopback listener, login, refresh and logout). The host requests also include `credential.deleteWhere`.

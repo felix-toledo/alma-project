@@ -5,7 +5,7 @@ import type { AuditEvent } from '../shared/audit'
 import type { McpLoginView, McpServerConfig, McpServerStatus } from '../shared/types'
 import type { Language } from '../shared/i18n/language'
 import { translate } from '../shared/i18n/messages'
-import { OAUTH_FIXED_PORT, classifyMcpFailure, credentialSlot, credentialSlotPrefix, loopbackRedirectUrl, redactSecrets } from '../shared/oauth'
+import { OAUTH_FIXED_PORT, classifyMcpFailure, credentialSlot, credentialSlotPrefix, loopbackRedirectUrl, nextRetryDelay, redactSecrets, shouldAutoRetry, type McpFailureKind } from '../shared/oauth'
 import { createMcpAuthProvider, discoverRevocationEndpoint, guardedFetch, performLogin, readStored, revokeBestEffort, type OAuthHostPort, type StoredLogin } from './mcp-oauth'
 import { ToolError } from './tools/types'
 import type { ToolSpec } from './providers/types'
@@ -24,6 +24,7 @@ interface ServerEntry {
   /** The last refresh failed on the network or with a 5xx: not a reason to ask for a login. */
   refreshTrouble?: boolean
   client?: Client
+  retryTimer?: unknown
   status: McpServerStatus
   tools: McpTool[]
 }
@@ -53,6 +54,8 @@ export interface McpDeps {
   audit?: (event: AuditEvent) => void
   /** How long `startLogin` watches for a login that fails right away (browser or listener); tests shorten it. */
   loginStartMs?: number
+  /** Timers for the automatic reconnection (spec 051 AC-7.1); tests drive them by hand. */
+  scheduler?: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void }
 }
 
 const originOf = (config: McpServerConfig): string | undefined => {
@@ -74,13 +77,18 @@ function secretsOf(config: McpServerConfig, stored: StoredLogin): string[] {
   return values
 }
 
-const loginView = (stored: StoredLogin, over: Partial<McpLoginView> = {}): McpLoginView => ({
-  waiting: false,
-  hadLogin: Boolean(stored.hadLogin || stored.tokens),
-  loggedIn: Boolean(stored.tokens),
-  needsOwnApp: false,
-  ...over
-})
+/** The fixed address is shown only to someone who has their own app, or needs one (AC-6.3). */
+const loginView = (stored: StoredLogin, config: McpServerConfig, over: Partial<McpLoginView> = {}): McpLoginView => {
+  const needsOwnApp = over.needsOwnApp ?? false
+  return {
+    waiting: false,
+    hadLogin: Boolean(stored.hadLogin || stored.tokens),
+    loggedIn: Boolean(stored.tokens),
+    needsOwnApp,
+    ...(config.type === 'http' && (config.clientId || needsOwnApp) ? { redirectUrl: loopbackRedirectUrl(OAUTH_FIXED_PORT) } : {}),
+    ...over
+  }
+}
 
 export class McpManager {
   private servers = new Map<string, ServerEntry>()
@@ -158,13 +166,13 @@ export class McpManager {
       if (existing) work.push(this.close(existing))
       // A login belongs to one name at one origin: another address starts from nothing (spec 051 AC-3.10).
       const moved = existing && originOf(existing.config) && originOf(existing.config) !== originOf(config)
-      work.push((moved ? this.forgetLogin(name) : Promise.resolve()).then(() => this.connect(name, config, configKey)))
+      work.push((moved ? this.forgetLogin(name) : Promise.resolve()).then(() => this.connect(name, config, configKey, 0)))
     }
     this.emit()
     await Promise.all(work)
   }
 
-  private async connect(name: string, config: McpServerConfig, configKey: string): Promise<void> {
+  private async connect(name: string, config: McpServerConfig, configKey: string, attempt = 0): Promise<void> {
     const entry: ServerEntry = { configKey, config, tools: [], status: { name, state: 'connecting', tools: [] } }
     if (!config.enabled) entry.status.state = 'disabled'
     this.servers.set(name, entry)
@@ -225,11 +233,12 @@ export class McpManager {
         name,
         state: 'connected',
         tools: tools.map((tool) => ({ name: tool.name, description: tool.description })),
-        ...(host && slot ? { login: loginView(await readStored(host, slot)) } : {})
+        ...(host && slot ? { login: loginView(await readStored(host, slot), config) } : {})
       }
       client.onclose = () => {
         if (this.servers.get(name) === entry && entry.status.state === 'connected') {
           entry.status = closedStatus(name, this.language())
+          this.retryLater(entry, name, 'network-or-server', 0)
           this.emit()
         }
       }
@@ -240,14 +249,26 @@ export class McpManager {
         const kind = judged === 'needs-login' && entry.refreshTrouble ? 'network-or-server' : judged
         if (kind === 'needs-login' && host) {
           if (stored.tokens) this.record('mcp.login', name, 'error', 'refresh-failed')
-          entry.status = { name, state: 'needs-login', tools: [], login: loginView(stored) }
+          entry.status = { name, state: 'needs-login', tools: [], login: loginView(stored, config) }
         } else {
           const text = kind === 'rejected-credentials' ? translate(this.language(), 'mcp.credentialsRejected') : redactSecrets(describeError(error), secretsOf(config, stored))
           entry.status = { name, state: 'error', error: text, tools: [] }
+          this.retryLater(entry, name, kind, attempt)
         }
       }
     }
     this.emit()
+  }
+
+  /** An http server that failed or dropped for a network or server reason is tried again later; each failure waits longer, the last one stays `error` (AC-7.1). */
+  private retryLater(entry: ServerEntry, name: string, kind: McpFailureKind, attempt: number): void {
+    const delay = nextRetryDelay(attempt)
+    if (delay === undefined || !shouldAutoRetry(entry.config, kind)) return
+    const set = this.deps.scheduler?.set ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
+    entry.retryTimer = set(() => {
+      entry.retryTimer = undefined
+      if (this.servers.get(name) === entry) void this.connect(name, entry.config, entry.configKey, attempt + 1)
+    }, delay)
   }
 
   /** Forgets the stored login: the service is asked to revoke (best effort), the tokens go, the registration stays (AC-5.1). */
@@ -313,7 +334,7 @@ export class McpManager {
     const config = entry?.config
     if (!entry || !host || config?.type !== 'http' || hasAuthHeader(config)) return
     this.cancelLogin(name)
-    const base = entry.status.login ?? loginView({})
+    const base = entry.status.login ?? loginView({}, config)
     entry.status = { ...entry.status, login: { ...base, waiting: true, reason: undefined } }
     this.emit()
     const loginId = `${name}#${++this.loginSeq}`
@@ -339,11 +360,13 @@ export class McpManager {
       await this.connect(name, config, entry.configKey)
       return
     }
-    entry.status = { ...entry.status, login: { ...base, waiting: false, reason: outcome.reason } }
+    entry.status = { ...entry.status, login: { ...base, ...loginView({}, config, { needsOwnApp: base.needsOwnApp || outcome.reason === 'registration-rejected' }), waiting: false, hadLogin: base.hadLogin, loggedIn: base.loggedIn, reason: outcome.reason } }
     this.emit()
   }
 
   private async close(entry: ServerEntry): Promise<void> {
+    if (entry.retryTimer !== undefined) (this.deps.scheduler?.clear ?? ((h: unknown) => clearTimeout(h as NodeJS.Timeout)))(entry.retryTimer)
+    entry.retryTimer = undefined
     entry.status = { ...entry.status, state: 'disabled', tools: [] }
     await entry.client?.close().catch(() => {})
   }
@@ -383,7 +406,7 @@ export class McpManager {
       await host.credentials.set(slot, JSON.stringify({ ...stored, hadLogin: true }))
       this.record('mcp.login', name, 'error', 'refresh-failed')
       entry.tools = []
-      entry.status = { name, state: 'needs-login', tools: [], login: loginView({ ...stored, hadLogin: true }, { reason: 'expired' }) }
+      entry.status = { name, state: 'needs-login', tools: [], login: loginView({ ...stored, hadLogin: true }, config, { reason: 'expired' }) }
       const client = entry.client
       entry.client = undefined
       void client?.close().catch(() => {})

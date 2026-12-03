@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { HostRequest, McpLoginReason, McpLoginView, McpServerConfig, McpServerStatus, OAuthHostReply, CoordinatorRequest } from '../src/shared/types'
-import { classifyMcpFailure, loginNotices, mcpSidebarSummary, redactSecrets, credentialSlot, credentialSlotPrefix, isAllowedOAuthUrl, slotOrigin, loopbackRedirectUrl, validateCallback, OAUTH_CALLBACK_PATH, OAUTH_FIXED_PORT, OAUTH_LOGIN_TIMEOUT_MS } from '../src/shared/oauth'
+import { classifyMcpFailure, loginNotices, mcpSidebarSummary, redactSecrets, credentialSlot, credentialSlotPrefix, isAllowedOAuthUrl, slotOrigin, loopbackRedirectUrl, validateCallback, OAUTH_CALLBACK_PATH, OAUTH_FIXED_PORT, OAUTH_LOGIN_TIMEOUT_MS, MCP_RETRY_DELAYS_MS, nextRetryDelay, shouldAutoRetry } from '../src/shared/oauth'
 import { isPrivateHost } from '../src/shared/private-host'
 
 describe('private host (shared)', () => {
@@ -260,5 +260,19 @@ describe('types', () => {
     expectTypeOf<{ action: 'credential.delete'; slot: string }>().toExtend<HostRequest>()
     expectTypeOf<{ action: 'credential.deleteWhere'; prefix: string }>().toExtend<HostRequest>()
     expectTypeOf<OAuthHostReply>().not.toBeAny()
+  })
+})
+
+describe('reconnection schedule', () => {
+  it('AC-7.1 (051) nextRetryDelay and shouldAutoRetry', () => {
+    expect([0, 1, 2, 3].map(nextRetryDelay)).toEqual([5_000, 30_000, 120_000, 600_000])
+    expect(MCP_RETRY_DELAYS_MS).toEqual([5_000, 30_000, 120_000, 600_000])
+    for (const attempt of [4, 5, 100, -1, 1.5, Number.NaN]) expect(nextRetryDelay(attempt)).toBeUndefined()
+    const http: McpServerConfig = { type: 'http', url: 'https://a.example.com/mcp', enabled: true }
+    const stdio: McpServerConfig = { type: 'stdio', command: 'x', enabled: true }
+    expect(shouldAutoRetry(http, 'network-or-server')).toBe(true)
+    expect(shouldAutoRetry(stdio, 'network-or-server')).toBe(false)
+    for (const kind of ['needs-login', 'other', 'rejected-credentials', 'registration-rejected'] as const) expect(shouldAutoRetry(http, kind)).toBe(false)
+    expect(shouldAutoRetry({ ...http, enabled: false }, 'network-or-server')).toBe(false)
   })
 })

@@ -4,6 +4,7 @@ import { BUILTIN_TOOLS, CLAUDE_MODELS, looksLikeApiKey, PROVIDER_NAMES, READ_ONL
 import { hasSeeRule, SEE_PROVIDERS, seeCandidates } from '../../../shared/images/models'
 import { resolveVision } from '../../../shared/images/vision'
 import { importMcpJson } from '../../../shared/mcp-import'
+import { OAUTH_FIXED_PORT, loopbackRedirectUrl } from '../../../shared/oauth'
 import { ECONOMY_MODELS } from '../../../shared/dream/model'
 import { followupRow, type FollowupView } from '../../../shared/followup/tool'
 import type { DreamFailure } from '../../../shared/dream/schedule'
@@ -38,7 +39,7 @@ import { enrollmentPhrases, kokoroVoices, windowsVoices } from '../../../shared/
 import { recordFor } from '../voice/audio'
 import { onEvent, request } from '../lib/coordinator'
 import { approvalModes, toolLabel } from '../lib/format'
-import { Loader2, LogIn, LogOut, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Copy, Loader2, LogIn, LogOut, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { isComplete, MAIL_ACCOUNT_LIMIT } from '../../../shared/mail/accounts'
 import { mailHelpAfterTest, mailProviderOf } from '../../../shared/mail/presets'
 import { MailAccountForm } from './MailAccountForm'
@@ -725,10 +726,51 @@ function McpLoginRow({ name, status, login }: { name: string; status: McpServerS
   )
 }
 
+/**
+ * The person's own OAuth app: the two fields, the address to paste into that app and the five steps (spec 051 AC-6.1, AC-6.3, AC-6.5).
+ * Closed unless the service refused to register Alma. A saved secret arrives masked and is sent back untouched.
+ */
+function McpAdvanced({ clientId, clientSecret, redirectUrl, open, onCommit }: { clientId: string; clientSecret: string; redirectUrl: string; open: boolean; onCommit(next: { clientId: string; clientSecret: string }): void }): React.JSX.Element {
+  const t = useT()
+  const [id, setId] = useState(clientId)
+  const [secret, setSecret] = useState(clientSecret)
+  const commit = (): void => {
+    if (id !== clientId || secret !== clientSecret) onCommit({ clientId: id.trim(), clientSecret: secret })
+  }
+  return (
+    <details className="card" open={open}>
+      <summary>{t('mcp.advanced')}</summary>
+      <h4>{t('mcp.help.title')}</h4>
+      <ol className="muted small">
+        {(['mcp.help.step1', 'mcp.help.step2', 'mcp.help.step3', 'mcp.help.step4', 'mcp.help.step5'] as const).map((key) => (
+          <li key={key}>{t(key)}</li>
+        ))}
+      </ol>
+      <label className="field">
+        <span>{t('mcp.redirectUri')}</span>
+        <div className="row">
+          <input className="mono grow" readOnly value={redirectUrl} />
+          <button className="ghost small" onClick={() => void navigator.clipboard.writeText(redirectUrl)}>
+            <Icon icon={Copy} size="sm" /> {t('mcp.copy')}
+          </button>
+        </div>
+      </label>
+      <label className="field">
+        <span>{t('mcp.clientId')}</span>
+        <input value={id} onChange={(e) => setId(e.target.value)} onBlur={commit} autoComplete="off" />
+      </label>
+      <label className="field">
+        <span>{t('mcp.clientSecret')}</span>
+        <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} onBlur={commit} autoComplete="off" />
+      </label>
+    </details>
+  )
+}
+
 function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
   const t = useT()
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState({ name: '', type: 'stdio' as 'stdio' | 'http', command: '', args: '', env: '', url: '', headers: '', tools: '' })
+  const [form, setForm] = useState({ name: '', type: 'stdio' as 'stdio' | 'http', command: '', args: '', env: '', url: '', headers: '', tools: '', clientId: '', clientSecret: '' })
   const [json, setJson] = useState('')
   const [jsonError, setJsonError] = useState('')
   const servers = Object.entries(settings.mcpServers)
@@ -748,10 +790,17 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
             enabled: true,
             tools
           }
-        : { type: 'http', url: form.url.trim(), headers: parseLines(form.headers, /:/), enabled: true, tools }
+        : {
+            type: 'http',
+            url: form.url.trim(),
+            headers: parseLines(form.headers, /:/),
+            enabled: true,
+            tools,
+            ...(form.clientId.trim() ? { clientId: form.clientId.trim(), ...(form.clientSecret ? { clientSecret: form.clientSecret } : {}) } : {})
+          }
     void save({ ...settings.mcpServers, [name]: config }).then(() => {
       setAdding(false)
-      setForm({ name: '', type: 'stdio', command: '', args: '', env: '', url: '', headers: '', tools: '' })
+      setForm({ name: '', type: 'stdio', command: '', args: '', env: '', url: '', headers: '', tools: '', clientId: '', clientSecret: '' })
     })
   }
 
@@ -819,6 +868,16 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
               </div>
               {status?.error && <div className="text-danger small">{status.error}</div>}
               {status?.login && <McpLoginRow name={name} status={status} login={status.login} />}
+              {config.type === 'http' && !Object.keys(config.headers ?? {}).some((key) => key.toLowerCase() === 'authorization') && (
+                <McpAdvanced
+                  key={`${name}:${config.clientId ?? ''}:${config.clientSecret ?? ''}`}
+                  clientId={config.clientId ?? ''}
+                  clientSecret={config.clientSecret ?? ''}
+                  redirectUrl={status?.login?.redirectUrl ?? loopbackRedirectUrl(OAUTH_FIXED_PORT)}
+                  open={Boolean(status?.login?.needsOwnApp)}
+                  onCommit={(own) => void save({ ...settings.mcpServers, [name]: { ...config, clientId: own.clientId || undefined, clientSecret: own.clientSecret || undefined } })}
+                />
+              )}
               {status?.state === 'connected' && status.tools.length > 0 && (
                 <div className="muted small">{status.tools.map((t) => t.name).join(', ')}</div>
               )}
@@ -868,6 +927,13 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
                 <span>{t('mcp.headers')}</span>
                 <textarea rows={2} value={form.headers} onChange={(e) => setForm({ ...form, headers: e.target.value })} />
               </label>
+              <McpAdvanced
+                clientId={form.clientId}
+                clientSecret={form.clientSecret}
+                redirectUrl={loopbackRedirectUrl(OAUTH_FIXED_PORT)}
+                open={false}
+                onCommit={(own) => setForm((f) => ({ ...f, ...own }))}
+              />
             </>
           )}
           <label className="field">

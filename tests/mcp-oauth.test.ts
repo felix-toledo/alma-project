@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { McpManager } from '../src/coordinator/mcp'
 import { guardedFetch } from '../src/coordinator/mcp-oauth'
 import type { AuditEvent } from '../src/shared/audit'
+import { OAUTH_FIXED_PORT, loopbackRedirectUrl } from '../src/shared/oauth'
 import type { McpServerConfig } from '../src/shared/types'
 import { startOAuthMcpServer, type OAuthFixture } from './fixtures/oauth-mcp-server'
 import { fakeOAuthHost, followConsent } from './support/oauth-host'
@@ -530,5 +531,182 @@ describe('audit', () => {
       expect(event.target).toBe('svc')
       expect(JSON.stringify(event)).not.toMatch(/code|state=|access-|refresh-|\?/)
     }
+  }, 30_000)
+})
+
+describe('own app and the admin message', () => {
+  const own = (url: string): McpServerConfig => ({ type: 'http', url, enabled: true, clientId: 'own-app-id' })
+
+  it('AC-6.7 (051) port-busy opens no browser, is needs-login with the plain reason and stores nothing', async () => {
+    fixture = await startOAuthMcpServer({ auth: 'oauth' })
+    const host = fakeOAuthHost({ listen: async () => ({ ok: false, reason: 'port-busy' }) })
+    manager = new McpManager(() => {}, () => 'en', { host })
+    await manager.sync({ svc: http(fixture.url) })
+    await manager.login('svc')
+    expect(stateOf(manager)).toMatchObject({ state: 'needs-login', login: { waiting: false, reason: 'port-busy' } })
+    expect(host.calls).not.toContain('authorize')
+    expect(host.slots.size).toBe(0)
+  }, 30_000)
+
+  it('AC-6.1 (051) a configured client id skips dynamic registration', async () => {
+    fixture = await startOAuthMcpServer({ auth: 'oauth' })
+    const ports: (number | 'any')[] = []
+    const host = fakeOAuthHost({
+      listen: async (_id, port) => {
+        ports.push(port)
+        return { ok: true, redirectUrl: loopbackRedirectUrl(OAUTH_FIXED_PORT) }
+      },
+      authorize: async ({ url }) => ({ ok: true, code: (await followConsent(url)).code ?? '' })
+    })
+    manager = new McpManager(() => {}, () => 'en', { host })
+    await manager.sync({ svc: own(fixture.url) })
+    await manager.login('svc')
+    expect(fixture.stats.registrations).toBe(0)
+    expect(ports).toEqual([OAUTH_FIXED_PORT])
+    expect(stateOf(manager)?.state).toBe('connected')
+  }, 30_000)
+
+  it('AC-6.2 (051) a rejected registration is needs-login with needsOwnApp and the plain reason', async () => {
+    for (const dynamicRegistration of ['rejects', false] as const) {
+      fixture = await startOAuthMcpServer({ auth: 'oauth', dynamicRegistration })
+      const host = fakeOAuthHost()
+      manager = new McpManager(() => {}, () => 'en', { host })
+      await manager.sync({ svc: http(fixture.url) })
+      await manager.login('svc')
+      expect(stateOf(manager), String(dynamicRegistration)).toMatchObject({ state: 'needs-login', login: { waiting: false, reason: 'registration-rejected', needsOwnApp: true, redirectUrl: loopbackRedirectUrl(OAUTH_FIXED_PORT) } })
+      expect(host.calls).not.toContain('authorize')
+      await manager.closeAll()
+      await fixture.stop()
+    }
+  }, 30_000)
+
+  it('AC-6.3 (051) a client id exposes the fixed redirect address in the status', async () => {
+    fixture = await startOAuthMcpServer({ auth: 'oauth' })
+    manager = new McpManager(() => {}, () => 'en', { host: fakeOAuthHost() })
+    await manager.sync({ svc: own(fixture.url) })
+    expect(stateOf(manager)?.login?.redirectUrl).toBe(loopbackRedirectUrl(OAUTH_FIXED_PORT))
+    await manager.sync({ svc: http(fixture.url) })
+    expect(stateOf(manager)?.login?.redirectUrl).toBeUndefined()
+  }, 30_000)
+
+  it('AC-3.7 (051) dynamic registration uses a random port, an own client the fixed one', async () => {
+    fixture = await startOAuthMcpServer({ auth: 'oauth' })
+    const ports: (number | 'any')[] = []
+    const host = fakeOAuthHost({
+      listen: async (_id, port) => {
+        ports.push(port)
+        return { ok: false, reason: 'port-busy' }
+      }
+    })
+    manager = new McpManager(() => {}, () => 'en', { host })
+    await manager.sync({ a: http(fixture.url), b: own(fixture.url) })
+    await manager.login('a')
+    await manager.login('b')
+    expect(ports).toEqual(['any', OAUTH_FIXED_PORT])
+  }, 30_000)
+})
+
+describe('reconnection', () => {
+  /** A scheduler the test drives: nothing runs until `fire`. */
+  const fakeScheduler = () => {
+    const pending = new Map<number, { fn: () => void; ms: number }>()
+    let next = 0
+    return {
+      pending,
+      scheduler: {
+        set: (fn: () => void, ms: number) => {
+          pending.set(++next, { fn, ms })
+          return next
+        },
+        clear: (handle: unknown) => void pending.delete(handle as number)
+      },
+      delays: () => [...pending.values()].map((p) => p.ms),
+      async fire(m: McpManager) {
+        const [id, job] = [...pending.entries()][0] ?? []
+        if (id === undefined || !job) throw new Error('nothing scheduled')
+        pending.delete(id)
+        job.fn()
+        await vi.waitFor(() => expect(m.statuses()[0]?.state).not.toBe('connecting'))
+      }
+    }
+  }
+  /** An address nothing listens on: the connection is refused, a network failure. */
+  const deadUrl = async (): Promise<string> => {
+    const probe = await startOAuthMcpServer({ auth: 'none' })
+    const url = probe.url
+    await probe.stop()
+    return url
+  }
+
+  it('AC-7.1 (051) an http server in error is retried on that schedule and then stops', async () => {
+    const url = await deadUrl()
+    const fake = fakeScheduler()
+    const states: string[] = []
+    manager = new McpManager((servers) => states.push(servers[0]?.state ?? ''), () => 'en', { scheduler: fake.scheduler })
+    await manager.sync({ svc: http(url) })
+    expect(stateOf(manager)?.state).toBe('error')
+    const seen: number[][] = [fake.delays()]
+    for (let attempt = 0; attempt < 3; attempt++) {
+      states.length = 0
+      await fake.fire(manager)
+      expect(states).toContain('connecting')
+      expect(stateOf(manager)?.state).toBe('error')
+      seen.push(fake.delays())
+    }
+    expect(seen).toEqual([[5_000], [30_000], [120_000], [600_000]])
+    await fake.fire(manager)
+    expect(fake.delays()).toEqual([])
+    expect(stateOf(manager)?.state).toBe('error')
+  }, 30_000)
+
+  it('AC-7.1 (051) stdio and needs-login servers are never retried', async () => {
+    const fake = fakeScheduler()
+    manager = new McpManager(() => {}, () => 'en', { scheduler: fake.scheduler, host: fakeOAuthHost() })
+    await manager.sync({ local: { type: 'stdio', command: 'alma-no-such-command-051', enabled: true } })
+    expect(manager.statuses()[0]?.state).toBe('error')
+    expect(fake.delays()).toEqual([])
+    fixture = await startOAuthMcpServer({ auth: 'oauth' })
+    await manager.sync({ svc: http(fixture.url) })
+    expect(stateOf(manager)?.state).toBe('needs-login')
+    expect(fake.delays()).toEqual([])
+  }, 30_000)
+
+  it('AC-7.2 (051) Reconnect, edit or remove cancels pending retries and no stale attempt is shown', async () => {
+    const url = await deadUrl()
+    const fake = fakeScheduler()
+    const states: string[] = []
+    manager = new McpManager((servers) => states.push(servers.map((s) => s.state).join()), () => 'en', { scheduler: fake.scheduler })
+    await manager.sync({ svc: http(url) })
+    expect(fake.delays()).toEqual([5_000])
+    // Reconnect and edit: the old timer is gone, the new failure schedules the first delay again
+    await manager.sync({ svc: http(url) }, true)
+    expect(fake.delays()).toEqual([5_000])
+    await manager.sync({ svc: { ...http(url), tools: ['x'] } })
+    expect(fake.delays()).toEqual([5_000])
+    // remove: nothing pending, and a timer that was already handed out does nothing
+    const stale = [...fake.pending.values()][0].fn
+    await manager.sync({})
+    expect(fake.delays()).toEqual([])
+    states.length = 0
+    stale()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(states).toEqual([])
+    expect(manager.statuses()).toEqual([])
+    // closing the manager cancels too
+    await manager.sync({ svc: http(url) })
+    expect(fake.delays()).toEqual([5_000])
+    await manager.closeAll()
+    expect(fake.delays()).toEqual([])
+  }, 30_000)
+
+  it('AC-7.3 (051) a call to a down server fails as today and starts no retry', async () => {
+    fixture = await startOAuthMcpServer({ auth: 'none' })
+    const fake = fakeScheduler()
+    manager = new McpManager(() => {}, () => 'en', { scheduler: fake.scheduler })
+    await manager.sync({ svc: http(fixture.url) })
+    expect(stateOf(manager)?.state).toBe('connected')
+    await fixture.stop()
+    await expect(manager.call('mcp__svc__ping', {}, new AbortController().signal)).rejects.toThrow()
+    expect(fake.delays()).toEqual([])
   }, 30_000)
 })

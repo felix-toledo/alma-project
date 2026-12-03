@@ -74,6 +74,10 @@ Columns: **value** · **what it limits** · **module** · **file:line**.
 | 300 s | A single MCP tool call | MCP | `coordinator/mcp.ts:144` |
 | 64 characters | Total length of the name `mcp__<server>__<tool>` | MCP | `coordinator/mcp.ts:25` |
 | 1,024 characters | Length of the description sent to the model | MCP | `coordinator/mcp.ts:45` |
+| 5 minutes | A browser login waits for the person (spec 051), then the listener closes | MCP | `OAUTH_LOGIN_TIMEOUT_MS`, `shared/oauth.ts` |
+| port 47615 | The fixed loopback port of a login with the person's own OAuth app; the person registers `http://127.0.0.1:47615/oauth/callback` once. Dynamic registration uses a random port | MCP | `OAUTH_FIXED_PORT`, `shared/oauth.ts` |
+| 3 redirects | Followed while discovering a login service, each one re-checked against the private-host block | MCP | `guardedFetch`, `coordinator/mcp-oauth.ts` |
+| 5 s, 30 s, 2 min, 10 min | Automatic reconnection of a remote MCP server in `error` for a network or server reason; then it stops | MCP | `MCP_RETRY_DELAYS_MS`, `shared/oauth.ts` |
 
 ## Chat, threads and privacy
 

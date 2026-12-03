@@ -253,6 +253,14 @@ export async function performLogin(opts: {
   if (!listened.ok) return { ok: false, reason: 'port-busy' }
   let authorization: AuthorizeResult | undefined
   const provider = createMcpAuthProvider({ ...opts, mode: 'interactive', redirectUrl: listened.redirectUrl, onAuthorization: (result) => (authorization = result) })
+  // A client the provider could not find means this login had to register one (spec 051 AC-6.2).
+  let registering = false
+  const clientInformation = provider.clientInformation.bind(provider)
+  provider.clientInformation = async () => {
+    const client = await clientInformation()
+    if (!client) registering = true
+    return client
+  }
   const fetchFn = guardedFetch(opts.serverUrl, opts.fetch)
   try {
     const first = await auth(provider, { serverUrl: opts.serverUrl, fetchFn })
@@ -262,7 +270,9 @@ export async function performLogin(opts: {
     }
     return { ok: true }
   } catch (error) {
-    return classifyMcpFailure(error, { phase: 'login', hasAuthHeader: false, hadTokens: false }) === 'registration-rejected' ? { ok: false, reason: 'registration-rejected', error } : { ok: false, error }
+    const kind = classifyMcpFailure(error, { phase: 'login', hasAuthHeader: false, hadTokens: false })
+    // Before the browser step, with no client yet, anything the service answers other than "unreachable" is its refusal to register.
+    return kind === 'registration-rejected' || (kind === 'other' && registering && !authorization) ? { ok: false, reason: 'registration-rejected', error } : { ok: false, error }
   } finally {
     opts.host.cancel(opts.loginId)
   }

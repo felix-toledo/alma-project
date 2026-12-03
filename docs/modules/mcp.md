@@ -11,14 +11,16 @@
 - Connected tools appear to the agents that are allowed to use MCP, named `mcp__<server>__<tool>`. They go through the normal approval policy as command-class (`exec`) tools.
 - Adding or changing a local command makes the main process ask the person in a native dialog first. The settings page cannot click it.
 
-Not implemented: OAuth for remote servers, SSE fallback, MCP resources and prompts, automatic reconnection.
+Remote servers that need an account sign in with OAuth in the system browser (spec 051), and remote servers that fail or drop are retried automatically (below).
+
+Not implemented: SSE fallback, MCP resources and prompts.
 
 ## How to use it
 
 All in Settings → "Conectores MCP" tab.
 
 1. **Add a local program.** In the form "Nuevo servidor" ("New server") choose "Comando local (stdio)". Fill name and command. Name: spaces become `-`. Arguments: one per line. Environment: `CLAVE=valor` per line. Allowed tools: separated by commas, spaces or lines (empty = all). Press "Agregar" (enabled once name and command are filled). The server is saved enabled.
-2. **Add a remote server.** Choose "Remoto (HTTPS)". Fill name and URL. Headers: `Nombre: valor` per line.
+2. **Add a remote server.** Choose "Remoto (HTTPS)". Fill name and URL. Headers: `Nombre: valor` per line. A server that answers 401 and has no `Authorization` header shows the badge «Necesita iniciar sesión» and a «Iniciar sesión» button (see "Logging in to a remote server").
 3. **One click for Chrome.** If no server named `chrome-devtools` exists, a "Chrome DevTools" card offers "Agregar Chrome", which adds a stdio server `npx -y chrome-devtools-mcp@1.11.0`. It needs Node on the PATH. Then ask an agent, for example: «abrí esta página en Chrome» (open this page in Chrome).
 4. **Import.** Paste an `mcp.json` in the import box and press "Importar". Bad JSON shows the parser's error under the box; valid JSON with no servers shows «No se encontró ningún servidor.»; otherwise the servers are merged over existing ones (a same name is overwritten) and the box clears.
 5. **Read the rows.** Each row shows name, a badge (`N herramientas` when connected, otherwise `disabled`, `connecting`, `error`; `desconocido` if no status yet), the command line or URL, the error text, and the tool names.
@@ -58,12 +60,17 @@ Flow details worth knowing:
 - **Reconciliation.** `sync` compares the whole serialized entry of each server. New or changed entries (any field, including `enabled`, `tools`, `env`) close the old connection and connect again; removed ones close; unchanged ones stay connected. Because every `settings` message triggers a sync, only changed servers are touched. "Reconectar" forces all.
 - **First start.** When the coordinator receives its first settings, all servers connect in the background without blocking start-up. If a configuration change arrives while a server is still connecting, the old attempt is closed and discarded when it finishes.
 - **States.** `disabled` (no process, no tools), `connecting` (broadcast), `connected` (tools exposed), `error` (message, no tools). Only `connected` servers contribute tools.
-- **Drops.** If a connected server's process or connection closes by itself, its state becomes `error` with `La conexión se cerró.` and its tools disappear. There is no automatic reconnect.
+- **Drops.** If a connected server's process or connection closes by itself, its state becomes `error` with `La conexión se cerró.` and its tools disappear. A remote server is then retried automatically (see Reconnection); a local one is not.
+- **Reconnection (spec 051).** A remote server that fails to connect or drops for a network or server reason (refused, unreachable, timeout, 5xx, 408, 429) is retried after 5 s, 30 s, 2 min and 10 min, shown as `connecting` during each attempt, and stays `error` after the last. A local program, a `needs-login` server and a refused saved key are never retried. «Reconectar», an edit, removal or closing the app cancels the pending retries. A call to a down server fails as before and starts no retry.
 - **Naming.** `mcp__` + server + `__` + tool, each part with every character outside `[a-zA-Z0-9_-]` replaced by `_`, the whole cut to 64 characters (provider tool-name limits; the code comment cites OpenAI's 64). Two different names can collapse to the same one (`my server` and `my_server`); the first match wins.
 - **Description.** `[MCP <server>] <description>` cut to 1024 characters; with no description the tool name is used.
 - **Results.** Text parts are kept; an embedded resource contributes its text or `[recurso <uri>]`; other parts become `[contenido <tipo> omitido]`; structured content is used (as JSON) only when no part produced text; empty is `(sin contenido)`. A result flagged `isError` comes back as an error for the model and the card. The agent loop truncates long results in the middle.
 - **Cancel and failure.** The agent run's abort signal cancels an in-flight call. A call that throws (server died, timeout) reaches the model as `Error: <message>` and the run continues. A tool not exposed (server removed, off, failed, outside the allow-list) throws `La herramienta MCP <nombre> no está disponible.`; a name the agent was not offered is refused with «La herramienta … no está disponible para este agente.»
 - **Import.** Accepts `{ "mcpServers": {…} }` or the bare map. `command` entries become stdio servers (args, env, optional `cwd`, `tools`), `url` entries become http servers (headers); non-object entries and entries with neither are skipped; with both, `url` wins; the optional `type` is ignored; imported servers are always enabled.
+
+## Logging in to a remote server (spec 051)
+
+A remote server with no `Authorization` header that answers 401 is `needs-login`: no tools, no browser, nothing registered until the person asks. «Iniciar sesión» (or an allowed `connect_mcp` card) runs `McpManager.login`: the coordinator discovers the service, registers Alma (dynamic registration, random loopback port) or uses the person's own app (`clientId` and `clientSecret`, fixed redirect address `http://127.0.0.1:47615/oauth/callback`), and main opens the system browser and waits up to 5 minutes for one callback. The row shows «Esperando al navegador…» with «Cancelar». On success the server connects and the row offers «Cerrar sesión»; «Iniciar sesión de nuevo» replaces the login only after a new one succeeds. If the service refuses to register Alma (an admin must approve it), the status says so in plain words (`needsOwnApp`, reason `registration-rejected`) and shows the fixed redirect address for the person's own app. Tokens refresh by themselves (one refresh at a time per token); a grant that no longer works mid-run turns the server `needs-login`, drops its tools, and the call returns an error that tells the model to ask the person to log in again (never to ask for a token). A transient refresh failure is `error`, keeps the tokens and is retried. The sidebar adds « · N necesitan iniciar sesión» and a one-time notice appears when a logged-in server falls. A server with an `Authorization` header never starts OAuth: a rejected key is `error`. Logins are stored sealed in `oauth-credentials.json` ([data.md](../references/data.md)) and logged in the audit as `mcp.login` / `mcp.logout` (server name and outcome only). Decision record: [ADR 0024](../adr/0024-oauth-login-in-main-sealed-credential-store.md). Files: `src/coordinator/mcp-oauth.ts`, `src/main/oauth/`, `src/shared/oauth.ts`.
 
 ## Tools for agents
 
@@ -87,7 +94,7 @@ The person asks Alma to connect an MCP server. If Alma does not know its configu
 | `mcpServers` (map name -> `{ type: 'stdio', command, args?, env?, cwd?, enabled, tools? }` or `{ type: 'http', url, headers?, enabled, tools? }`) | `{}` | `settings.json` in the user data folder, written by main |
 | `allowMcp` per agent profile | on for some seeded agents, off for others; off for a new custom profile and for every company agent | agent profiles in settings |
 
-An empty or missing `tools` list exposes all tools of the server. `env` values and `headers` are sealed on disk like the provider keys and reach the renderer masked (`••••••••`); a masked value sent back keeps the stored one. Nothing else is persisted: statuses are in memory. See [settings.md](../references/settings.md) and [data.md](../references/data.md).
+An http entry may also carry `clientId` and `clientSecret` (the person's own OAuth app). An empty or missing `tools` list exposes all tools of the server. `env` values, `headers` and `clientSecret` are sealed on disk like the provider keys and reach the renderer masked (`••••••••`); a masked value sent back keeps the stored one. Nothing else is persisted: statuses are in memory. See [settings.md](../references/settings.md) and [data.md](../references/data.md).
 
 ## Limits and rules
 
@@ -99,7 +106,8 @@ An empty or missing `tools` list exposes all tools of the server. `env` values a
 | Tool description | at most 1024 characters |
 | Client identity | `alma`, version `0.1.0` |
 | stdio environment | the SDK default environment plus the configured `env`; Alma's provider keys are not passed |
-| Reconnection | none automatic |
+| Reconnection | remote servers only: 5 s, 30 s, 2 min, 10 min, then stays `error` |
+| Browser login | 5 minutes, then the listener closes; own-app redirect on fixed port 47615 |
 | Chrome DevTools shortcut | pinned to `chrome-devtools-mcp@1.11.0` |
 | Company agents | never get MCP |
 
@@ -112,7 +120,7 @@ Server stderr is piped and not shown. `StdioClientTransport` spawns the command 
 - **Per-agent switch and approval policy** decide who can call a tool and whether the person is asked.
 - **Minimal environment** for child programs (above).
 - **What leaves the machine:** a remote server sees whatever the agent sends in the tool arguments, and its headers (which may hold tokens). A stdio server can do anything its code does. Tool output from a server is untrusted text given to the model.
-- **Stored:** tokens in `env` and `headers` are sealed with `safeStorage` in `settings.json`.
+- **Stored:** tokens in `env` and `headers` and the own-app `clientSecret` are sealed with `safeStorage` in `settings.json`; OAuth logins are sealed in their own file, `oauth-credentials.json`, and never reach the window, the model, logs or the audit trail. The login listener binds `127.0.0.1` only and every address it opens passes the private-host guard.
 - Security view of the confirmation: [security.md](security.md).
 
 ## How it is tested
@@ -126,14 +134,16 @@ Server stderr is piped and not shown. `StdioClientTransport` spawns the command 
 ## Known limits
 
 1. ~~Tokens in plain text~~ (fixed, F6): sealed on disk and masked in the window.
-2. **Remote servers are barely guarded.** The form says "Remoto (HTTPS)" but any URL is accepted (including `http://` and local addresses); adding or changing one asks for no confirmation; no SSE fallback, no OAuth.. From the chat (`connect_mcp`, spec 052) a remote server does ask for a native confirmation; the tab still does not.
+2. **Remote servers are barely guarded.** The form says "Remoto (HTTPS)" but any URL is accepted (including `http://` and local addresses); adding or changing one asks for no confirmation; no SSE fallback. From the chat (`connect_mcp`, spec 052) a remote server does ask for a native confirmation; the tab still does not.
 3. **The confirmation can look identical to the last one.** A change of only `env` or `cwd` shows just command and arguments.
 4. **Name collisions.** Sanitizing and the 64-character cut can map two different servers or tools to one name; the first wins silently.
-5. **No retry.** A dropped server stays in `error` until "Reconectar" or a settings change.
+5. ~~No retry~~ (spec 051): remote servers are retried on a fixed schedule; a local program that drops stays in `error` until "Reconectar" or a settings change.
 6. **"Quitar" has no confirmation** and removes env and headers with it; adding a server with an existing name silently overwrites it. From the chat the card shows the old and the new entry side by side first (spec 052).
 7. **Every MCP tool counts as `exec`.** A harmless read-only tool still asks in «Pedir aprobación»..
 8. **Inconsistent `allowMcp` defaults.** Some seeded agents have it on and others off; policy or accident of the seed data is not documented.
 9. Rationale for these choices is not documented beyond the spec's questions.
+
+- Spec: [051 · MCP login and secrets](../../.specify/specs/051-mcp-auth-and-secrets/spec.md) (tests: `tests/mcp-oauth*.test.ts`, `tests/oauth-*.test.ts`).
 
 ## See also
 

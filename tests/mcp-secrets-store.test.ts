@@ -144,3 +144,24 @@ describe('MCP secrets with no secure storage (spec 051 AC-1.6, AC-1.7)', () => {
     expect(new SettingsStore(['es']).get().mcpServers.remote).toMatchObject({ headers: { Authorization: TOKEN } })
   })
 })
+
+describe('MCP own-app secret (spec 051 AC-6.1)', () => {
+  const SECRET = 'own-app-secret-not-real'
+  const own = (): Record<string, McpServerConfig> => ({ remote: { type: 'http', url: 'https://example.test/mcp', enabled: true, clientId: 'own-id', clientSecret: SECRET } })
+
+  it('AC-6.1 (051) clientSecret is sealed, masked and kept when the mask comes back', () => {
+    const store = new SettingsStore(['es'])
+    store.update({ mcpServers: own() })
+    expect(readFileSync(file(), 'utf8')).not.toContain(SECRET)
+    expect(new SettingsStore(['es']).get().mcpServers.remote).toMatchObject({ clientId: 'own-id', clientSecret: SECRET })
+    const pub = store.getPublic().mcpServers
+    expect(JSON.stringify(pub)).not.toContain(SECRET)
+    expect(pub.remote).toMatchObject({ clientId: 'own-id', clientSecret: MCP_MASK })
+    store.update({ mcpServers: { remote: { ...pub.remote, enabled: false } as McpServerConfig } })
+    expect(store.get().mcpServers.remote).toMatchObject({ enabled: false, clientSecret: SECRET })
+    store.update({ mcpServers: { remote: { ...pub.remote, clientSecret: 'another' } as McpServerConfig } })
+    expect(store.get().mcpServers.remote).toMatchObject({ clientSecret: 'another' })
+    // a renamed entry with the mask and nothing stored is rejected, as for a header
+    expect(() => store.update({ mcpServers: { renamed: pub.remote } })).toThrow()
+  })
+})

@@ -155,6 +155,18 @@ describe('loopback listener', () => {
     expect(h.openExternal).not.toHaveBeenCalled()
   })
 
+  it('AC-6.7 (051) a busy fixed port answers port-busy', async () => {
+    const holder = createServer()
+    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+    try {
+      const h = setup(async () => {})
+      expect(await h.listen('busy', (holder.address() as AddressInfo).port)).toEqual({ ok: false, reason: 'port-busy' })
+      expect(h.openExternal).not.toHaveBeenCalled()
+    } finally {
+      holder.close()
+    }
+  })
+
   it('AC-3.16 (051) a failing openExternal returns browser-failed and closes the listener', async () => {
     const h = setup(async () => {
       throw new Error('no browser')

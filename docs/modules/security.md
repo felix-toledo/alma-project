@@ -66,6 +66,7 @@ Actions recorded (verified with `grep audit(` in `src/`): `tool.authorize` (deni
 | Plaintext secrets escape hatch | environment variable `ALMA_ALLOW_PLAINTEXT_SECRETS=1` | not set |
 | Separate profile | environment variable `ALMA_USER_DATA` | not set |
 | Settings and secrets | `<userData>/settings.json`, sealed `enc:` values, mode 0600 | |
+| OAuth logins of remote MCP servers (spec 051) | `<userData>/oauth-credentials.json`, sealed `enc:` slots, mode 0600 | |
 | Audit trail | `<userData>/audit/<source>-YYYY-MM.jsonl` | 13 months |
 | Conversations, received files, voice profile | `<userData>/threads/`, `inbox/`, `voice-profile.json` | |
 | Chat attachments (spec 030) | `<userData>/inbox/attachments/<id>/<name>` and `<id>.json`; `attachments.noticeAcknowledged` in settings | Deleted 30 days after the conversation was last opened; the notice list starts empty |
