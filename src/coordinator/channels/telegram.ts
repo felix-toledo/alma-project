@@ -54,7 +54,7 @@ export interface TelegramDeps {
     offerTelegramText(chatId: number, ref: MessageRef, text: string): Promise<'consumed' | 'ordinary'>
     cancelFromTelegram(requestId: string): void
     answerChoice(requestId: string, index: number): Promise<void>
-    closeAll(reason: 'cancelled'): void
+    closeTelegram(reason: 'cancelled'): void
   }
   /** The house behind the /home panel; snapshot() is null while it is off or still connecting. */
   home?: {
@@ -140,7 +140,7 @@ export class TelegramChannel {
   /** Starts, restarts or stops the bot to match settings (call on every settings change). */
   async sync(): Promise<void> {
     const chat = this.deps.settings().telegram.chatId
-    if (this.boundChat != null && chat !== this.boundChat) this.deps.inputs?.closeAll('cancelled')
+    if (this.boundChat != null && chat !== this.boundChat) this.deps.inputs?.closeTelegram('cancelled')
     this.boundChat = chat
     const token = this.deps.settings().telegram.enabled ? this.deps.token() : ''
     if (token === this.runningToken) return
@@ -191,7 +191,7 @@ export class TelegramChannel {
     this.offApprovals = null
     this.approvalMessages.clear()
     this.initiativeMessages.clear()
-    this.deps.inputs?.closeAll('cancelled')
+    this.deps.inputs?.closeTelegram('cancelled')
     this.inputMessages.clear()
     if (bot?.isRunning()) await bot.stop().catch(() => {})
   }

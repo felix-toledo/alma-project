@@ -268,3 +268,31 @@ describe('audit', () => {
     expect(given.audits[0].detail?.channel).toBe('telegram')
   })
 })
+
+describe('staged reply and Telegram stop', () => {
+  it('AC-2.7 while a reply is staged, further texts are consumed and dropped, never ordinary', async () => {
+    const r = rig({ deleteOk: false, keep: 'pending' })
+    const asked = r.broker.raise(spec(), 'telegram', signalOf().signal)
+    await flush()
+    const first = r.broker.offerTelegramText(7, REF, SENTINEL)
+    await flush()
+    await expect(r.broker.offerTelegramText(7, { chatId: 7, messageId: 6 }, SENTINEL)).resolves.toBe('consumed')
+    expect(r.supplied).toEqual([])
+    r.releaseKeep('keep')
+    await first
+    await expect(asked).resolves.toBe('given')
+    expect(r.supplied).toEqual([{ requestId: 'r1', value: SENTINEL }])
+  })
+
+  it('AC-3.4 closeTelegram cancels only requests with a Telegram surface', async () => {
+    const r = rig()
+    const desk = r.broker.raise(spec({ requestId: 'd' }), 'desktop', signalOf().signal)
+    r.broker.closeTelegram('cancelled')
+    r.broker.answerFromDesktop('d', 'given')
+    await expect(desk).resolves.toBe('given')
+    const tg = r.broker.raise(spec({ requestId: 't', destination: { host: 'x.com' } }), 'telegram', signalOf().signal)
+    await flush()
+    r.broker.closeTelegram('cancelled')
+    await expect(tg).resolves.toBe('cancelled')
+  })
+})

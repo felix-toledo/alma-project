@@ -56,6 +56,8 @@ interface Entry {
   surfaces: ('desktop' | 'telegram')[]
   telegramRef: MessageRef | null
   closed: boolean
+  /** A reply is being processed: any further text from the chat is dropped, never a turn. */
+  staging?: boolean
   closedWith?: 'answeredElsewhere' | 'answered' | 'expired' | 'cancelled'
   /** Resolves when the request closes, so a pending question to the person does not outlive it. */
   done: Promise<void>
@@ -169,6 +171,8 @@ export class InputBroker implements InputPromptPort {
     const telegram = this.deps.telegram
     const entry = [...this.open.values()].find((e) => e.surfaces.includes('telegram') && e.spec.kind === 'secret')
     if (!telegram || !entry || entry.closed) return 'ordinary'
+    if (entry.staging) return 'consumed'
+    entry.staging = true
     if (!(await telegram.deleteReply(ref).catch(() => false))) {
       const answer = await Promise.race([telegram.askKeep(ref, entry.spec.requestId).catch((): 'none' => 'none'), entry.done.then((): 'none' => 'none')])
       if (answer === 'cancel') this.close(entry, 'cancelled', 'telegram')
@@ -178,6 +182,11 @@ export class InputBroker implements InputPromptPort {
     const result = await this.deps.hostSupply(entry.spec.requestId, text).catch((): 'rejected' => 'rejected')
     this.close(entry, result === 'ok' ? 'given' : 'cancelled', 'telegram')
     return 'consumed'
+  }
+
+  /** Telegram stopped, was unbound or changed token: only what is open there is cancelled. */
+  closeTelegram(_reason: 'cancelled'): void {
+    for (const entry of [...this.open.values()]) if (entry.surfaces.includes('telegram')) this.close(entry, 'cancelled', 'system')
   }
 
   closeAll(_reason: 'cancelled'): void {
