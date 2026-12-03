@@ -1,12 +1,32 @@
 // What the code itself says on Telegram and WhatsApp (the agent's own answers follow the person's language, not
 // this). Pure and in the app language of the moment, so both channels share it and the tests can read it.
 import { APPROVAL_INPUT_LIMIT, canAnswerFrom } from '../../shared/companyAuthoring'
+import { sizeLabel } from '../../shared/browser/files'
+import type { BrowserSubmitView } from '../../shared/browser/submit'
 import type { Language } from '../../shared/i18n/language'
 import { translate, translateText } from '../../shared/i18n/messages'
 import type { InputRequestSpec } from '../../shared/input/request'
 import type { PendingApproval } from '../../shared/types'
 
 export { APPROVAL_INPUT_LIMIT }
+
+/** What a browser submission or upload would send, as lines: the site, the control, where it goes and every value as the card shows it (spec 037 AC-2.2, AC-5.2). */
+function browserSubmitText(language: Language, view: BrowserSubmitView): string {
+  const host = new URL(view.origin).hostname
+  return [
+    translate(language, view.kind === 'upload' ? 'browser.submit.upload.title' : 'browser.submit.title', { host }),
+    translate(language, 'browser.submit.page', { title: view.pageTitle }),
+    translate(language, 'browser.submit.control', { name: view.control }),
+    view.kind === 'upload' && view.fileName !== undefined ? translate(language, 'browser.submit.file', { name: view.fileName, size: sizeLabel(view.fileSize ?? 0) }) : '',
+    translate(language, 'browser.submit.destination', { host: view.destinationHost }),
+    view.otherSite ? translate(language, 'browser.submit.otherSite') : '',
+    ...(view.kind === 'submit' && view.fields.length === 0 ? [translate(language, 'browser.submit.noFields')] : []),
+    ...view.fields.map((field) => `${field.label}: ${field.value}`),
+    view.moreFields > 0 ? translate(language, 'browser.submit.more', { count: view.moreFields }) : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
 
 /** The approval question as plain text; WhatsApp adds how to answer it. A company proposal that does not fit is not cut: it is left to the desktop (spec 029 BR-23). */
 export function approvalPrompt(language: Language, approval: PendingApproval, options: { askYesNo?: boolean } = {}): string {
@@ -21,7 +41,7 @@ export function approvalPrompt(language: Language, approval: PendingApproval, op
     approval.reason ?? '',
     translate(language, 'chan.tool', { name: approval.toolName }),
     approval.webRead ? translate(language, 'browser.approval.read') : '',
-    shown,
+    approval.preview?.browserSubmit ? browserSubmitText(language, approval.preview.browserSubmit) : shown,
     options.askYesNo ? translate(language, 'wa.yesNo') : ''
   ]
     .filter(Boolean)

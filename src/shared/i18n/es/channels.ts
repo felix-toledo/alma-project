@@ -9,7 +9,7 @@ export const channels = {
   'mcp.reconnect': 'Reconectar',
   'mcp.none': 'No hay conectores. Agregá uno o importá tu mcp.json.',
   'mcp.chrome.name': 'Chrome DevTools',
-  'mcp.chrome.text': 'el agente abre un Chrome propio y navega, hace clic, completa formularios y saca capturas. Las sesiones que inicies en esa ventana quedan guardadas. Necesita Google Chrome instalado.',
+  'mcp.chrome.text': 'el agente abre un Chrome propio y navega, hace clic, completa formularios y saca capturas. Maneja tu propio Chrome, así que las protecciones de Alma no lo cubren: ni los sitios bloqueados, ni la aprobación de un envío, ni la ventana visible. Las sesiones que inicies en esa ventana quedan guardadas en ese Chrome. Necesita Google Chrome instalado.',
   'mcp.chrome.add': 'Agregar Chrome',
   'mcp.tools': { one: '{count} herramienta', other: '{count} herramientas' },
   'mcp.unknown': 'desconocido',

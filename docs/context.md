@@ -29,7 +29,7 @@ The policy deciding which tool calls ask the person first (ask, auto-review, all
 _Avoid_: permissions, safety level
 
 **Tool risk**:
-The class a tool declares — `read`, `write`, `exec`, `memory`, `publish`, `home` — which the approval policy keys on. `publish` always asks. Besides acting outward on the user's behalf, `publish` is also the class for a model creating or changing autonomous agents (a company, spec 029) and for connecting an MCP server from the chat (spec 052). The settings tool (spec 041) is the one `write` tool that can also force a call to ask: see **Sensitive settings change**.
+The class a tool declares — `read`, `write`, `exec`, `memory`, `publish`, `home`, `browse` — which the approval policy keys on. `publish` always asks, except for the per-site «Always allow» exception of a browser submission or upload (spec 037). `browse` is the browser's acting class (click, type, hand over): never asks. Besides acting outward on the user's behalf, `publish` is also the class for a model creating or changing autonomous agents (a company, spec 029) and for connecting an MCP server from the chat (spec 052). The settings tool (spec 041) is the one `write` tool that can also force a call to ask: see **Sensitive settings change**.
 _Avoid_: danger level, scope
 
 **Sensitive settings change**:
@@ -520,7 +520,7 @@ _Avoid_: quota, limit
 
 ## Language: Alma's browser
 
-Specs [036](../.specify/specs/036-alma-browser-read-only/spec.md) and [037](../.specify/specs/037-alma-browser-session-and-actions/spec.md), both `draft` (not built). Terms below come from the owner's answers of 2026-11-08 and 2026-12-03; the engine is decided ([ADR 0026](adr/0026-alma-browser-in-process-in-main.md), accepted). Spec 036 has no open question left; 037 waits on the draft spec [054](../.specify/specs/054-channel-input-prompts-and-secret-replies/spec.md) (how a secret or an input is asked for on Telegram and the other channels).
+Specs [036](../.specify/specs/036-alma-browser-read-only/spec.md) and [037](../.specify/specs/037-alma-browser-session-and-actions/spec.md), built (037 apart from its manual walks and the cookie-encryption switch). Terms below come from the owner's answers of 2026-11-08 and 2026-12-03; the engine is decided ([ADR 0026](adr/0026-alma-browser-in-process-in-main.md), accepted). Spec 036 has no open question left; 037 waits on the draft spec [054](../.specify/specs/054-channel-input-prompts-and-secret-replies/spec.md) (how a secret or an input is asked for on Telegram and the other channels).
 
 **Alma's browser**:
 A browser built into the app, driven by agents with the `browser_*` tools and watched by the person in a window of Alma's, with a Stop button. It introduces itself with the name «BROWSER» (owner's wording). Not the Chrome DevTools preset (an MCP connector that drives the person's own Chrome), which stays as an optional extra and is not covered by these rules. Read-only in spec 036; acts in spec 037.

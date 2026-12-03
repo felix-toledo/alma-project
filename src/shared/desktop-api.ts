@@ -55,6 +55,10 @@ export interface DesktopApi {
     connect(): Promise<InstagramStatus>
     disconnect(): Promise<InstagramStatus>
   }
+  browser: {
+    /** «Forget» in Settings (spec 037 AC-4.4): the cookies and storage of a saved site, a sign-in provider or (`'all'`) every site go at once. */
+    forget(target: { host: string; provider?: string } | 'all'): Promise<void>
+  }
   remote: {
     /** After a successful rename or move in the vault view: the folder's remote exclusions follow it (no dialog). */
     moveExclusions(from: string, to: string): Promise<void>

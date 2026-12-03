@@ -59,6 +59,9 @@ Matrix by risk:
 | `memory` | runs | runs | runs | denied |
 | `home` | runs | runs | runs | denied |
 | `publish` | ask (boss first in a company) | same | same | denied |
+| `browse` | runs | runs | runs | denied |
+
+`browse` (spec 037) is the class of the browser tools that click, type and hand the browser over: never asks, no reviewer call, denied in «Solo lectura». What sends or commits something is `publish` (`browser_submit`, `browser_upload`). A `publish` tool may declare `standingAllow`: with the person's per-site «Always allow» entry (Settings → Browser, or the button on the card, desktop only) the card is skipped and the call is still audited; money words, another destination and a site entered under 036's exception always ask. On Telegram «always» counts as «allow once».
 
 (`write`/`exec` run without asking in the first two modes when rule 5 or 6 applies.)
 

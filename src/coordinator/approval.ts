@@ -4,7 +4,16 @@ import { APPROVAL_INPUT_LIMIT, canAnswerFrom, type AnswerChannel } from '../shar
 import { autoReviewPrompt, BOSS_SYSTEM, bossReviewPrompt, REVIEW_SYSTEM } from './prompts/review'
 import { getProvider } from './providers'
 import { reviewerReasonForDisplay } from './reviewer-reason'
-import type { ToolRisk } from './tools/types'
+import type { ToolContext, ToolDefinition, ToolRisk } from './tools/types'
+
+/** Spec 037 BR-15: whether the person's «Always allow» covers this call. Only a strict true counts; a throw means ask. */
+export function standingOf(tool: Pick<ToolDefinition, 'standingAllow'> | undefined, input: unknown, ctx: ToolContext, preview: PendingApproval['preview']): boolean {
+  try {
+    return tool?.standingAllow?.(input, ctx, preview) === true
+  } catch {
+    return false
+  }
+}
 
 export type Decision = 'allow' | 'deny' | 'always'
 
@@ -68,7 +77,8 @@ export class ApprovalBroker {
     const waiter = this.waiting.get(approvalId)
     if (!waiter) return
     if (decision !== 'deny' && !canAnswerFrom(via, waiter.approval, APPROVAL_INPUT_LIMIT)) return
-    waiter.resolve({ decision, via })
+    // «Always allow» on a submission is chosen on the desktop only (spec 037 AC-2.9 f): from a channel it is allow once.
+    waiter.resolve({ decision: decision === 'always' && waiter.approval.siteAllow && via !== 'desktop' ? 'allow' : decision, via })
   }
 
   /** Denies one that nobody answered in time; false when it was already settled, so an answer at the same moment wins. */
@@ -103,6 +113,10 @@ export interface AuthorizationRequest {
   /** Tools the running agent may use without asking (per-agent setting). */
   autoApprove: string[]
   preview?: PendingApproval['preview']
+  /** Spec 037 BR-15: the tool says this call is covered by the person's «Always allow» for this site and kind, so no card (never in «Solo lectura»). */
+  standing?: boolean
+  /** The person chose «Always allow» on a card: remember that site and kind. Only the desktop's answer reaches it (spec 037 AC-2.9 f). */
+  rememberSiteAllow?(entry: { host: string; kind: 'submit' | 'upload' }): void
   /** The tool says this call must ask the person, whatever the mode, the reviewer or any stored allowance (spec 041 BR-8). */
   alwaysAsk?: boolean
   /** Spec 036 AC-5.6: this run has read web pages, so the card says so. */
@@ -136,6 +150,7 @@ async function autoReview(request: AuthorizationRequest): Promise<{ verdict: 'al
 
 async function askUser(request: AuthorizationRequest, flagged: boolean, reason?: string, allowAlways = true, source?: { provider: ProviderId; model: string }): Promise<Authorization> {
   const language = request.language ?? request.settings.language
+  const siteAllow = request.preview?.browserSubmit?.siteAllow
   request.setState('pending-approval', reason)
   const { decision, via, expired } = await request.broker.askAnswer(
     {
@@ -147,6 +162,7 @@ async function askUser(request: AuthorizationRequest, flagged: boolean, reason?:
       flagged,
       reason,
       allowAlways,
+      ...(siteAllow ? { siteAllow } : {}),
       ...(request.webRead ? { webRead: true } : {}),
       ...(request.preview ? { preview: request.preview } : {})
     },
@@ -162,6 +178,11 @@ async function askUser(request: AuthorizationRequest, flagged: boolean, reason?:
   // The card note is new; the model hears the denial of 004 BR-14 (spec 035 plan §10 G12).
   if (expired) return { allowed: false, note: translate(language, 'approvals.note.expired'), denial: { key: 'tool.denied.rejectedByYou' } }
   const answered = (authorization: Authorization): Authorization => (via ? { ...authorization, via } : authorization)
+  // Spec 037 AC-2.9: a submission card's «Always allow» adds one entry; the broker already turned a channel's «always» into «allow».
+  if (decision === 'always' && siteAllow) {
+    request.rememberSiteAllow?.(siteAllow)
+    return answered({ allowed: true, note: translate(language, 'approval.note.siteAllowed') })
+  }
   if (decision === 'always' && allowAlways) {
     request.rememberAlwaysAllow(request.toolName)
     return answered({ allowed: true, note: translate(language, 'approval.note.alwaysAllowed') })
@@ -192,7 +213,10 @@ export async function authorize(request: AuthorizationRequest): Promise<Authoriz
   if (request.alwaysAsk) return askUser(request, false, translate(language, 'settingsTool.sensitiveNote'), false)
   if (request.risk === 'memory') return { allowed: true, note: translate(language, 'approval.note.memory') }
   if (request.risk === 'home') return { allowed: true, note: translate(language, 'approval.note.home') }
+  // Spec 037 BR-1: clicking and typing never ask and never reach a reviewer; «Solo lectura» denied them above.
+  if (request.risk === 'browse') return { allowed: true, note: translate(language, 'approval.note.browse') }
   if (request.risk === 'publish') {
+    if (request.standing) return { allowed: true, note: translate(language, 'approval.note.siteAllowed') }
     if (!request.boss) return askUser(request, false, undefined, false)
     request.setState('reviewing', translate(language, 'approval.note.reviewing', { name: request.boss.name }))
     try {

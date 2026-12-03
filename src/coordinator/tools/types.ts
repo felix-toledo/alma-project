@@ -17,9 +17,10 @@ import type { InputOrigin, InputOutcome, InputRequestSpec } from '../../shared/i
  * read: never needs approval. write/exec: go through the approval policy.
  * memory: Alma's own notes in the vault (memories, knowledge); written without asking, blocked only in read-only mode.
  * home: everyday control of the house (lights, plugs, scenes, the plan); like memory, never asks.
- * publish: acts on the outside world in the user's name, so the user approves every single call.
+ * publish: acts on the outside world in the user's name, so the user approves every single call (the one exception: a per-site «Always allow», spec 037 BR-15).
+ * browse: clicks and types in Alma's own browser window (spec 037); never asks, denied in read-only mode, not offered to runs nobody watches.
  */
-export type ToolRisk = 'read' | 'write' | 'exec' | 'memory' | 'publish' | 'home'
+export type ToolRisk = 'read' | 'write' | 'exec' | 'memory' | 'publish' | 'home' | 'browse'
 
 /** Work only the main process can do (it owns windows and the browser session). */
 export interface Host {
@@ -65,6 +66,9 @@ export interface BrowserLog {
   read: boolean
   /** The provider notice of a screenshot was shown in this run. */
   noticed: boolean
+  /** Spec 037 AC-3.13: references whose first typing was refused as a secret field, and whether the hand-over was offered after that. */
+  refused?: Set<string>
+  handoffOffered?: boolean
 }
 
 export interface ToolContext {
@@ -143,6 +147,8 @@ export interface ToolDefinition<I = unknown> {
   previewRequired?: boolean
   /** The call must ask whatever the mode and the stored allowances say (spec 041 BR-8); decided from the input and the live settings, never from the model's words. */
   alwaysAsk?(input: I, ctx: ToolContext): boolean
+  /** A `publish` call that needs no card because the person chose «Always allow» for this site and kind (spec 037 BR-15); decided from the input, the card's facts and the live settings, never from the model's words. A throw means ask. */
+  standingAllow?(input: I, ctx: ToolContext, preview?: PendingApproval['preview']): boolean
   /** Every outcome (including a call refused by `validate` or a missing required preview, before any card) is audited under this action, with the detail the tool reports, instead of the generic `tool.authorize` / `tool.run`. */
   auditAction?: string
   /** The run cuts a result to the middle at this many characters instead of the default; only for a tool whose own limit is higher (`read_attachment`). */
@@ -191,6 +197,7 @@ export function defineTool<S extends z.ZodType>(tool: {
   validate?(input: z.infer<S>, ctx: ToolContext): Promise<void>
   previewRequired?: boolean
   alwaysAsk?(input: z.infer<S>, ctx: ToolContext): boolean
+  standingAllow?(input: z.infer<S>, ctx: ToolContext, preview?: PendingApproval['preview']): boolean
   auditAction?: string
   maxResultChars?: number
 }): ToolDefinition {

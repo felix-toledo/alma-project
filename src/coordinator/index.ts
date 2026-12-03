@@ -2,6 +2,7 @@
 import type { MessagePortMain } from 'electron'
 import { audit, initAudit } from '../shared/audit'
 import { runKindOf } from '../shared/browser/offers'
+import { withSiteAllow } from '../shared/browser/settings'
 import { effectiveProfile } from '../shared/defaults'
 import type { JudgmentRule } from '../shared/home'
 import { formatDateTime } from '../shared/i18n/format'
@@ -342,6 +343,7 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     emit: broadcast,
     persist: () => store.save(thread.id),
     rememberAlwaysAllow,
+    rememberSiteAllow,
     saveRoutines,
     sendTelegram: (text) => telegram.notify(text),
     whatsapp: company ? (company.whatsapp ? companyWhatsApp(company) : null) : settings.whatsapp.enabled ? whatsapp : null,
@@ -605,6 +607,11 @@ function companyAuthoring(): CompanyAuthoringHost {
 function patchSettings(patch: Partial<Omit<Settings, 'providers'>>): void {
   settings = { ...settings, ...patch }
   toParent({ type: 'settings.patch', patch })
+}
+
+function rememberSiteAllow(entry: { host: string; kind: 'submit' | 'upload' }): void {
+  settings = { ...settings, browser: withSiteAllow(settings.browser, entry) }
+  toParent({ type: 'browser.siteAllow', host: entry.host, kind: entry.kind })
 }
 
 function rememberAlwaysAllow(toolName: string): void {
@@ -1465,6 +1472,8 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       unattendedApprovals?.clear()
       followups?.clear()
       await voice.forgetProfile()
+      // The browser's saved logins, its persistent session and the «Always allow» list go too (spec 037 AC-4.8).
+      await host.request({ action: 'browser.session.erase' }).catch(() => ({ ok: false, message: '' }))
       // Every device revoked as in AC-6.2 (AC-9.4): the person already confirmed, so
       // no second ask. Counts only in the entry, like the thread count.
       const erased = await remote?.erase()

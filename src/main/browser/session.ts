@@ -34,12 +34,19 @@ export interface SessionDeps {
   refused(reason: Refusal, host: string): void
   /** The top-level answer is a file, not a page (AC-1.11). */
   file(): void
+  /** True only while `browser_submit` clicks: the one top-level navigation that may send data (037 AC-2.5). */
+  submitting?(): boolean
+  /** An attended run with the actions on keeps a download (037 AC-5.1): `take` reads it, judges it and saves or drops it. */
+  download?: { on(): boolean; take(item: unknown): void }
 }
 
 /** Pages run sandboxed with context isolation, no Node and no preload (AC-3.9). */
 export const PAGE_WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true } as const
 
 /** The name of a session of its own: never `persist:` (nothing is kept, AC-3.1), so never the default session nor the Instagram partition (AC-3.2). */
+/** The persistent browser session of 037: its own name, never the default session's nor Instagram's (BR-6). */
+export const PERSISTENT_PARTITION = 'persist:alma-browser-logins'
+
 export function ownPartition(name: string): string {
   if (!name || name.startsWith('persist:')) throw new TypeError('The browser needs an in-memory partition of its own')
   return name
@@ -64,6 +71,7 @@ export function configureSession(session: SessionLike, deps: SessionDeps): void 
   session.setUserAgent(deps.userAgent, deps.language === 'es' ? 'es-ES,es' : 'en-US,en')
   // Nothing is written to disk and the next result says so (AC-3.4).
   session.on('will-download', (event: { preventDefault(): void }, item: { cancel(): void }) => {
+    if (deps.download?.on()) return deps.download.take(item)
     event.preventDefault()
     item.cancel()
     deps.note('download')
@@ -77,7 +85,9 @@ export function configureSession(session: SessionLike, deps: SessionDeps): void 
   }
   // One rule for every request of every frame (AC-4.1 to AC-4.3, AC-3.5 to AC-3.7).
   session.webRequest.onBeforeRequest((details: { url: string; method: string; resourceType: string }, callback: (response: { cancel?: boolean }) => void) => {
-    const facts: RequestFacts = { url: details.url, method: details.method, resourceType: details.resourceType, isTopLevel: details.resourceType === 'mainFrame' }
+    const isTopLevel = details.resourceType === 'mainFrame'
+    // The form `browser_submit` sends is the one data navigation the person approved; every other rule still applies to it.
+    const facts: RequestFacts = { url: details.url, method: isTopLevel && deps.submitting?.() ? 'GET' : details.method, resourceType: details.resourceType, isTopLevel }
     decideRequest(facts, deps.rules(), deps.resolve).then(
       (verdict) => {
         if (verdict.allow) return callback({})

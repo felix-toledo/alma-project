@@ -9,6 +9,7 @@ import { openNote } from '../vault/vaultLib'
 import type { Draft } from '../lib/state'
 import { CompanyProposalCard } from './CompanyProposalCard'
 import { McpServerCard } from './McpServerCard'
+import { BrowserSubmitCard } from './BrowserSubmitCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
 // biome-ignore lint/suspicious/noImportCycles: tool cards render nested message lists (sub-agent runs)
 import { MessageList } from './MessageList'
@@ -173,6 +174,8 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
             <McpServerCard view={approval.preview.mcpServer} values={secrets} onValues={setSecrets} />
           ) : approval.preview?.settings ? (
             <SettingsChangeCard preview={approval.preview.settings} values={secrets} onValues={setSecrets} />
+          ) : approval.preview?.browserSubmit ? (
+            <BrowserSubmitCard view={approval.preview.browserSubmit} />
           ) : approval.preview ? (
             <PostPreview
               image={approval.preview.imageDataUrl ? <img className="post-image" src={approval.preview.imageDataUrl} alt={t('toolcard.postImage')} /> : undefined}
@@ -186,7 +189,12 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
             <button className="primary small" onClick={() => respond('allow')}>
               {use.name === 'instagram_publish' ? t('toolcard.publish') : t('toolcard.allow')}
             </button>
-            {approval.allowAlways && !approval.preview?.company && (
+            {approval.siteAllow && (
+              <button className="ghost small" onClick={() => respond('always')}>
+                {t('browser.submit.always', { host: approval.siteAllow.host })}
+              </button>
+            )}
+            {approval.allowAlways && !approval.siteAllow && !approval.preview?.company && (
               <button className="ghost small" onClick={() => respond('always')} title={t('toolcard.alwaysTitle', { tool: toolLabel(use.name, t) })}>
                 {t('toolcard.always')}
               </button>

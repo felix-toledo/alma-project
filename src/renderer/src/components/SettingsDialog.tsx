@@ -3,6 +3,7 @@ import { planSeeModelSave, planSeeProvider } from '../../../shared/attach/reader
 import { BUILTIN_TOOLS, CLAUDE_MODELS, looksLikeApiKey, PROVIDER_NAMES, READ_ONLY_TOOLS } from '../../../shared/defaults'
 import { hasSeeRule, SEE_PROVIDERS, seeCandidates } from '../../../shared/images/models'
 import { resolveVision } from '../../../shared/images/vision'
+import { CHROME_MCP, withChromePreset } from '../../../shared/browser/chrome-preset'
 import { importMcpJson } from '../../../shared/mcp-import'
 import { OAUTH_FIXED_PORT, loopbackRedirectUrl } from '../../../shared/oauth'
 import { ECONOMY_MODELS } from '../../../shared/dream/model'
@@ -824,7 +825,7 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
             <button
               className="ghost small"
               onClick={() =>
-                void save({ ...settings.mcpServers, [CHROME_MCP]: { type: 'stdio', command: 'npx', args: ['-y', 'chrome-devtools-mcp@1.11.0'], enabled: true } })
+                void save(withChromePreset(settings.mcpServers))
               }
             >
               {t('mcp.chrome.add')}
@@ -1525,7 +1526,6 @@ function SeeGroup({ settings, onChange }: Props): React.JSX.Element {
   )
 }
 
-const CHROME_MCP = 'chrome-devtools'
 
 const WHATSAPP_STATE: Record<WhatsAppStatus['state'], { badge: string }> = {
   off: { badge: '' },

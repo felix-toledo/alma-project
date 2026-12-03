@@ -1,15 +1,23 @@
-// The browser's brain in main (spec 036): one browser run at a time, every rule applied here, the engine behind an interface so a test fakes it.
+// The browser's brain in main (spec 036, 037): one browser run at a time, every rule applied here, the engine behind an interface so a test fakes it.
 // No `electron` import: only engine.ts, window.ts and the Electron parts of index.ts touch it.
 import type { AuditEvent } from '../../shared/audit'
-import type { BrowserHostRequest, BrowserRun } from '../../shared/browser/host'
-import { BROWSER_LIMITS } from '../../shared/browser/limits'
+import type { AnyBrowserRequest, BrowserActionRequest, BrowserHostRequest, BrowserRun } from '../../shared/browser/host'
+import { decideDownload, decideUpload, sizeLabel } from '../../shared/browser/files'
+import { type HandoffEvent, type HandoffOutcome, type HandoffState, nextHandoff } from '../../shared/browser/handoff'
+import { ACTIONS_PER_RUN, BROWSER_LIMITS, HANDOFF_WAIT_MS } from '../../shared/browser/limits'
+import { canKeepLogins, cleaningPlan, type KeepQuestion, keepQuestions, type SavedEntry, siteKey, SSO_PROVIDERS } from '../../shared/browser/logins'
 import { buildOutline, findInOutline, isStale, type AxNode, type Outline } from '../../shared/browser/outline'
 import type { BrowserErrorCode, BrowserNote, BrowserReply } from '../../shared/browser/reply'
 import type { RequestVerdict } from '../../shared/browser/request'
 import { waitUntilSettled } from '../../shared/browser/settle'
 import { classifySite, decideEntry } from '../../shared/browser/sites'
+import { type ControlFacts, displayValue, type FilledField, isSubmission, submissionCard } from '../../shared/browser/submit'
+import { fieldRefusal, isAllowedKey } from '../../shared/browser/typing'
 import { checkUrl, hostMatches, type LoadFailure } from '../../shared/browser/url'
+import { actionsAllowed } from '../../shared/browser/watch'
+import { maskSecrets } from '../../shared/attach/secrets'
 import type { Settings } from '../../shared/types'
+import { PERSISTENT_PARTITION } from './session'
 
 export type Refusal = Extract<RequestVerdict, { allow: false }>['reason']
 
@@ -18,6 +26,49 @@ export interface EngineRules {
   current(): { blocked: string[]; allowed: string[]; entered: ReadonlySet<string> }
   note(kind: BrowserNote): void
   refused(reason: Refusal, host: string): void
+  /** True only while `browser_submit` clicks: the one top-level navigation that may send data (037 AC-2.5). */
+  submitting(): boolean
+  /** Downloads are kept (and judged) only in an attended run with the actions on; otherwise the session cancels them (037 AC-5.1). */
+  downloadsOn(): boolean
+  /** A download the engine allowed: its bytes, or only its size when it is over the limit (not read at all). The manager decides, saves or drops. */
+  downloaded?(file: { name: string; bytes: Uint8Array } | { name: string; tooBig: number }): Promise<void>
+}
+
+/** What the engine found out about a control; facts only, never a field's value (037 AC-1.2, AC-2.4). */
+export interface ControlProbe {
+  found: boolean
+  visible: boolean
+  covered: boolean
+  disabled: boolean
+  role: string
+  name: string
+  type?: string
+  autocomplete?: string
+  insideForm: boolean
+  /** The identity of the form the control belongs to. */
+  formKey: string
+  formDestinationHost?: string
+  /** A digest of the values of the form's fields: it says they changed, never what they are. */
+  valuesKey: string
+  /** A `select`: its visible labels. */
+  options?: string[]
+}
+
+/** Input to the page: real events only, to the node the manager resolved from a reference (037 BR-2). */
+export interface PageActions {
+  probe(nodeId: number): Promise<ControlProbe>
+  /** Scrolls into view and clicks once at the center. */
+  click(nodeId: number): Promise<void>
+  focus(nodeId: number): Promise<void>
+  /** Selects the old value of the focused field. */
+  selectContent(): Promise<void>
+  insertText(text: string): Promise<void>
+  /** One allowed key, or one printable character (the secret sink). */
+  key(key: string): Promise<void>
+  focusInfo(): Promise<{ insideForm: boolean; role: string; name: string; type?: string; formDestinationHost?: string }>
+  chooseOption(nodeId: number, label: string): Promise<void>
+  setFiles(nodeId: number, path: string): Promise<void>
+  window(): { visible: boolean; minimized: boolean }
 }
 
 export interface EnginePage {
@@ -34,10 +85,35 @@ export interface EnginePage {
   onClosedByPerson(cb: () => void): void
   onStop(cb: () => void): void
   destroy(): void
+  /** Spec 037; absent in an engine that only reads. */
+  acting?: PageActions
+  /** The keep-login card of AC-4.3 and AC-4.7, in the bar. */
+  askKeep?(question: KeepQuestion): Promise<'keep' | 'not-now'>
+  /** The hand-over strip: a reason (possibly empty) while the person has the browser, `null` when it is given back. */
+  setHandoff?(reason: string | null): void
+  onTakeControl?(cb: () => void): void
+  onGiveBack?(cb: () => void): void
+}
+
+/** The persistent session's storage, by site (037 AC-4.2, AC-4.4, AC-4.8). */
+export interface PersistentStorage {
+  hosts(): Promise<string[]>
+  deleteHosts(hosts: string[]): Promise<void>
+  eraseAll(): Promise<void>
 }
 
 export interface Engine {
-  create(partitionName: string, rules: EngineRules, showWindow: boolean): Promise<EnginePage>
+  create(partitionName: string, rules: EngineRules, showWindow: boolean, persistent?: boolean): Promise<EnginePage>
+  persistentStorage?(): PersistentStorage
+}
+
+/** What the attachment store gives the browser (030): downloads in, uploads out. */
+export interface BrowserAttachments {
+  save(threadId: string, file: { name: string; bytes: Uint8Array }): Promise<{ id: string; name: string; size: number }>
+  has(threadId: string, id: string): boolean
+  ids(threadId: string): string[]
+  pathOf(threadId: string, id: string): string | undefined
+  info(path: string): Promise<{ name: string; size: number }>
 }
 
 export interface ManagerDeps {
@@ -49,12 +125,35 @@ export interface ManagerDeps {
   after(ms: number, fn: () => void): () => void
   /** The person pressed Stop in the window: cancel the run exactly as the chat's Stop does (spec 002). */
   stopRun?(threadId: string): void
+  /** What this build can do (037 AC-4.10). */
+  buildFacts?(): { cookieEncryption: boolean }
+  /** 054's registry: where a value the person typed in a card arrives, once. */
+  registerSink?(requestId: string, sink: { accept(value: string): Promise<'ok' | 'rejected'>; discard(): void }): void
+  newId?(): string
+  /** The person chose «Keep»: the site or provider goes on the saved list. */
+  saveLogin?(entry: SavedEntry): void
+  /** «Borrar mi historial»: the saved list and the «Always allow» list go too. */
+  clearSensitive?(): void
+  attachments?: BrowserAttachments
+  workspaceOf?(threadId: string): string
+  /** The path with links and junctions resolved. */
+  realPath?(path: string): Promise<string>
+}
+
+interface Snapshot {
+  kind: 'submit' | 'upload'
+  nodeId: number
+  facts: string
+  fields: number
+  path?: string
+  size?: number
 }
 
 interface Session {
   run: BrowserRun
   page: EnginePage
   partition: string
+  persistent: boolean
   pages: number
   entered: Set<string>
   notes: BrowserNote[]
@@ -65,10 +164,27 @@ interface Session {
   refusal?: { reason: Refusal; host: string }
   inflight?: { controller: AbortController; reason?: 'stop' | 'timeout' | 'closed' }
   cancelIdle?: () => void
+  actions: number
+  typed: Map<number, FilledField>
+  typedUrl: string
+  snapshots: Map<string, Snapshot>
+  submitting: boolean
+  handoff: HandoffState
+  personWait?: Promise<HandoffOutcome>
+  personResolve?: (outcome: HandoffOutcome) => void
+  cancelHandoffTimer?: () => void
+  handoffHosts: Set<string>
+  sinks: Set<{ close(): void }>
+  downloads: { id: string; name: string; size: number }[]
+  usedLogin: Set<string>
+  keepAsked: Set<string>
+  keepProviders: Set<string>
+  /** Fields the engine marked as password, card or one-time code in the last outline. */
+  hiddenIds: Set<number>
 }
 
-const DENIED: BrowserErrorCode[] = ['private', 'category', 'own-list', 'entry-denied', 'limit', 'switch-off', 'bad-url', 'in-use']
-const fail = (code: BrowserErrorCode, category?: string): BrowserReply => ({ ok: false, code, ...(category ? { category } : {}) })
+const DENIED: BrowserErrorCode[] = ['private', 'category', 'own-list', 'entry-denied', 'limit', 'switch-off', 'bad-url', 'in-use', 'no-actions', 'action-limit', 'window-hidden', 'use-submit', 'key-refused', 'secret-field', 'not-secret-field', 'upload-outside', 'upload-secret-name', 'upload-executable']
+const fail = (code: BrowserErrorCode, extra: { category?: string; options?: string[]; limit?: number } = {}): BrowserReply => ({ ok: false, code, ...extra })
 const hostOf = (url: string): string => {
   try {
     return new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, '')
@@ -76,7 +192,15 @@ const hostOf = (url: string): string => {
     return ''
   }
 }
+const originOf = (url: string): string => {
+  try {
+    return new URL(url).origin
+  } catch {
+    return ''
+  }
+}
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.floor(value)))
+const TEXTUAL = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton'])
 
 export class BrowserManager {
   private session: Session | undefined
@@ -84,9 +208,12 @@ export class BrowserManager {
 
   constructor(private readonly deps: ManagerDeps) {}
 
-  async handle(request: BrowserHostRequest): Promise<{ ok: boolean; message: string }> {
-    const reply = await this.dispatch(request)
-    this.writeAudit(request, reply)
+  async handle(request: AnyBrowserRequest): Promise<{ ok: boolean; message: string }> {
+    if (request.action === 'browser.session.erase') return this.reply0(await this.erase())
+    if (request.action === 'browser.window') return this.reply0(this.windowState())
+    const isAct = isActionRequest(request)
+    const reply = isAct ? await this.act(request) : await this.dispatch(request)
+    if (!isAct) this.writeAudit(request, reply)
     const session = this.session
     if (session && session.run.threadId === request.run.threadId && request.action !== 'browser.close') this.touch(session)
     return { ok: reply.ok, message: JSON.stringify(reply) }
@@ -94,6 +221,44 @@ export class BrowserManager {
 
   closeAll(): void {
     if (this.session) this.destroy(this.session)
+  }
+
+  /** At app start: what a crash left in the persistent session goes, except the saved logins (037 AC-4.2). */
+  async cleanOnStart(): Promise<void> {
+    const storage = this.deps.engine.persistentStorage?.()
+    if (!storage) return
+    const config = this.deps.settings().browser
+    const saved = config.keepLogins && canKeepLogins(this.deps.buildFacts?.() ?? { cookieEncryption: false }) ? config.saved : []
+    const plan = cleaningPlan({ hosts: await storage.hosts() }, saved, { keepProviders: [] })
+    if (plan.delete.length) await storage.deleteHosts(plan.delete)
+  }
+
+  /** «Forget» in Settings (037 AC-4.4): the site's cookies and storage go at once. `all` forgets every site. */
+  async forget(target: SavedEntry | 'all'): Promise<void> {
+    const storage = this.deps.engine.persistentStorage?.()
+    if (!storage) return
+    if (target === 'all') return storage.eraseAll()
+    const wanted = target.provider ? SSO_PROVIDERS.find((p) => p.provider === target.provider)?.hosts ?? [] : [siteKey(target.host)]
+    const hosts = (await storage.hosts()).filter((host) => wanted.some((entry) => hostMatches(entry, host)))
+    if (hosts.length) await storage.deleteHosts(hosts)
+  }
+
+  private reply0(reply: BrowserReply): { ok: boolean; message: string } {
+    return { ok: reply.ok, message: JSON.stringify(reply) }
+  }
+
+  /** «Borrar mi historial» (037 AC-4.8). */
+  private async erase(): Promise<BrowserReply> {
+    if (this.session) this.destroy(this.session)
+    await this.deps.engine.persistentStorage?.().eraseAll()
+    this.deps.clearSensitive?.()
+    return { ok: true, url: '', title: '', outline: '', notes: [] }
+  }
+
+  private windowState(): BrowserReply {
+    const s = this.session
+    const state = s?.page.acting?.window()
+    return { ok: true, url: '', title: '', outline: '', notes: [], window: { open: !!s, visible: !!state && actionsAllowed(state) } }
   }
 
   /** For the tools of 037: a reference is valid only while the page is the one the outline was built from (AC-1.12). */
@@ -121,6 +286,8 @@ export class BrowserManager {
         const s = this.session
         if (s && s.run.threadId !== request.run.threadId) return fail('in-use')
         if (!s || !s.hasPage) return fail('no-page')
+        const person = await this.personGate(s)
+        if (person) return person
         return this.onPage(s, request)
       }
     }
@@ -152,6 +319,10 @@ export class BrowserManager {
     const host = checked.url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
     let s = this.session
     if (s && s.run.threadId !== run.threadId) return fail('in-use')
+    if (s) {
+      const person = await this.personGate(s)
+      if (person) return person
+    }
     if (s && s.pages >= BROWSER_LIMITS.pages) return fail('limit')
     const config = this.deps.settings().browser
     const verdict = classifySite(host, config)
@@ -185,16 +356,30 @@ export class BrowserManager {
     if (finalVerdict.blocked && !(finalVerdict.why.kind === 'category' && [...s.entered].some((e) => hostMatches(e, hostOf(result.finalUrl))))) return this.blockedReply(finalVerdict.why, finalVerdict)
     s.hasPage = true
     s.fingerprint = undefined
+    s.typed.clear()
+    s.snapshots.clear()
+    this.noteSavedLogin(s, hostOf(result.finalUrl))
     const maxChars = clamp(request.maxChars, BROWSER_LIMITS.outlineMin, BROWSER_LIMITS.outlineMax)
     s.page.setStatus('browser.status.reading')
     const outline = await this.guarded(s, undefined, (signal) => this.snapshot(s, signal, maxChars))
     return 'code' in outline ? fail(outline.code) : this.reply(s, outline.value.text)
   }
 
+  /** A saved login used in this run: the window says so, once per site, and the audit has the host (037 AC-4.5). */
+  private noteSavedLogin(s: Session, host: string): void {
+    if (!s.persistent || !host) return
+    const saved = this.deps.settings().browser.saved
+    const hit = saved.find((entry) => !entry.provider && hostMatches(siteKey(entry.host), host))
+    if (!hit || s.usedLogin.has(siteKey(hit.host))) return
+    s.usedLogin.add(siteKey(hit.host))
+    s.page.setStatus('browser.status.usingLogin', { host })
+    this.deps.audit({ action: 'browser.session.use', actor: 'agent', target: host, outcome: 'ok', detail: { host } })
+  }
+
   private blockedReply(why: Extract<ReturnType<typeof classifySite>, { blocked: true }>['why'], _verdict: unknown): BrowserReply {
     if (why.kind === 'private') return fail('private')
     if (why.kind === 'own-list') return fail('own-list')
-    return fail('category', why.category)
+    return fail('category', { category: why.category })
   }
 
   private failure(s: Session, failed: LoadFailure | 'file'): BrowserReply {
@@ -203,7 +388,7 @@ export class BrowserManager {
       if (reason === 'private' || reason === 'dns-private') return fail('private')
       if (reason === 'own-list') return fail('own-list')
       const verdict = classifySite(host, this.deps.settings().browser)
-      return fail('category', verdict.blocked && verdict.why.kind === 'category' ? verdict.why.category : undefined)
+      return fail('category', verdict.blocked && verdict.why.kind === 'category' ? { category: verdict.why.category } : {})
     }
     switch (failed) {
       case 'file':
@@ -220,7 +405,15 @@ export class BrowserManager {
   }
 
   private reply(s: Session, outline: string): BrowserReply {
-    return { ok: true, url: s.page.currentUrl(), title: s.page.title(), outline, notes: [...new Set(s.notes.splice(0))] }
+    const downloads = s.downloads.splice(0)
+    return {
+      ok: true,
+      url: s.page.currentUrl(),
+      title: s.page.title(),
+      outline,
+      notes: [...new Set(s.notes.splice(0))],
+      ...(downloads.length ? { downloads } : {})
+    }
   }
 
   /** The tree after the page stopped changing; the numbering restarts when the page is not the one the last outline came from (AC-1.12). */
@@ -238,7 +431,14 @@ export class BrowserManager {
       s.fingerprint = fingerprint
       s.pageGen++
     }
-    s.outline = buildOutline(tree, { maxChars, generation: s.pageGen })
+    // What Alma typed belongs to the page it typed in (037 AC-3.3).
+    if (url() !== s.typedUrl) {
+      s.typed.clear()
+      s.typedUrl = url()
+    }
+    const typed = new Map([...s.typed].map(([id, field]) => [id, displayValue(field)]))
+    s.hiddenIds = secretIds(tree)
+    s.outline = buildOutline(tree, { maxChars, generation: s.pageGen, typed })
     return s.outline
   }
 
@@ -265,8 +465,431 @@ export class BrowserManager {
     }
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Acting (spec 037)
+
+  private async act(request: BrowserActionRequest): Promise<BrowserReply> {
+    if (!('run' in request)) return fail('act-failed')
+    const s = this.session
+    if (s && s.run.threadId !== request.run.threadId) return fail('in-use')
+    if (!s || !s.hasPage) return fail('no-page')
+    const tool = request.action.replace('browser.', '').replace('.snapshot', '')
+    const info = { role: '' }
+    let reply: BrowserReply
+    try {
+      reply = await this.actOn(s, request, info)
+    } catch {
+      reply = fail('act-failed')
+    }
+    this.deps.audit({
+      action: 'browser.act',
+      actor: 'agent',
+      target: hostOf(s.page.currentUrl()),
+      outcome: reply.ok ? 'ok' : DENIED.includes(reply.code) ? 'denied' : 'error',
+      detail: { tool, host: hostOf(s.page.currentUrl()), role: info.role, outcome: reply.ok ? 'ok' : reply.code }
+    })
+    return reply
+  }
+
+  /** The checks every action meets before anything reaches the page, in the order that fails soonest (037 AC-1.9, AC-1.11, AC-6.1, BR-7). */
+  private async gate(s: Session, counts: boolean): Promise<BrowserReply | undefined> {
+    if (!this.deps.settings().browser.actions || s.run.kind !== 'attended' || !s.page.acting) return fail('no-actions')
+    const person = await this.personGate(s)
+    if (person) return person
+    if (!actionsAllowed(s.page.acting.window())) {
+      s.page.setStatus('browser.status.hidden')
+      return fail('window-hidden')
+    }
+    if (counts && s.actions >= ACTIONS_PER_RUN) return fail('action-limit', { limit: ACTIONS_PER_RUN })
+    return undefined
+  }
+
+  /** While the person has the browser the model's calls wait (037 AC-3.4, AC-3.5, BR-7). */
+  private async personGate(s: Session): Promise<BrowserReply | undefined> {
+    if (s.handoff.kind !== 'person' || !s.personWait) return undefined
+    const outcome = await s.personWait
+    if (outcome === 'timeout') return fail('handoff-timeout')
+    if (outcome === 'cancelled') return fail('cancelled')
+    return undefined
+  }
+
+  private transition(s: Session, event: HandoffEvent): void {
+    const entering = s.handoff.kind !== 'person'
+    const { state, outcome } = nextHandoff(s.handoff, event)
+    s.handoff = state
+    if (entering && state.kind === 'person') {
+      s.cancelIdle?.()
+      s.handoffHosts.add(hostOf(s.page.currentUrl()))
+      s.personWait = new Promise<HandoffOutcome>((resolve) => {
+        s.personResolve = resolve
+      })
+      s.cancelHandoffTimer = this.deps.after(HANDOFF_WAIT_MS, () => this.transition(s, { type: 'tick', now: this.deps.now() }))
+      s.page.setHandoff?.(state.reason ?? '')
+      s.page.setStatus('browser.status.handoff')
+    }
+    if (outcome) {
+      s.cancelHandoffTimer?.()
+      s.page.setHandoff?.(null)
+      s.personResolve?.(outcome)
+      s.personWait = undefined
+      s.personResolve = undefined
+      if (outcome === 'given-back') {
+        // The person may have typed anywhere: nothing Alma typed is shown any more (037 AC-3.6).
+        s.typed.clear()
+        s.handoffHosts.add(hostOf(s.page.currentUrl()))
+        void this.askKeeps(s)
+      }
+      this.touch(s)
+    }
+  }
+
+  /** «Keep your login on <site>?» once per site, after a hand-over, only with «Keep logins» on (037 AC-4.3, AC-4.7). */
+  private async askKeeps(s: Session): Promise<void> {
+    if (!s.persistent || !s.page.askKeep) return
+    const config = this.deps.settings().browser
+    const questions = keepQuestions({ loggedInDuringHandoff: [...s.handoffHosts].filter(Boolean), enteredBlocked: [...s.entered] }, config.saved)
+    for (const question of questions) {
+      const id = question.kind === 'site' ? `s:${question.host}` : `p:${question.provider}`
+      if (s.keepAsked.has(id)) continue
+      s.keepAsked.add(id)
+      const answer = await s.page.askKeep(question)
+      if (answer !== 'keep' || this.session !== s) continue
+      if (question.kind === 'provider') {
+        s.keepProviders.add(question.provider)
+        this.deps.saveLogin?.({ host: question.provider, provider: question.provider })
+      } else this.deps.saveLogin?.({ host: question.host })
+    }
+  }
+
+  private async actOn(s: Session, request: BrowserActionRequest, info: { role: string }): Promise<BrowserReply> {
+    if (request.action === 'browser.handoff') return this.handoff(s, request)
+    const early = await this.gate(s, request.action !== 'browser.session.erase')
+    if (early) return early
+    const acting = s.page.acting as PageActions
+    switch (request.action) {
+      case 'browser.press':
+        return this.press(s, acting, request.key, info)
+      case 'browser.click':
+      case 'browser.type':
+      case 'browser.select':
+      case 'browser.secret.begin':
+      case 'browser.submit.snapshot':
+      case 'browser.submit':
+      case 'browser.upload.snapshot':
+      case 'browser.upload': {
+        const target = await this.resolve(s, acting, request.ref, request.action === 'browser.submit' || request.action === 'browser.upload')
+        if ('reply' in target) return target.reply
+        info.role = target.probe.role
+        return this.onControl(s, acting, request, target.id, target.probe)
+      }
+      default:
+        return fail('act-failed')
+    }
+  }
+
+  /** The reference of the last outline to its node, and what is there now; fails before any event is sent (037 AC-1.2). */
+  private async resolve(s: Session, acting: PageActions, ref: string, snapshotted: boolean): Promise<{ id: number; probe: ControlProbe } | { reply: BrowserReply }> {
+    const state = await this.checkRef(s.run, ref)
+    // After a card, a page that is no longer the one shown is «start again», not «read again» (037 AC-2.4).
+    if (state === 'stale-ref') return { reply: fail(snapshotted ? 'page-changed' : 'stale-ref') }
+    if (state !== 'ok') return { reply: fail(state === 'no-page' ? 'no-page' : 'in-use') }
+    const id = s.outline?.refs.get(ref)
+    if (id === undefined) return { reply: fail('stale-ref') }
+    const probed = await this.guarded(s, undefined, () => acting.probe(id))
+    if ('code' in probed) return { reply: fail(probed.code) }
+    const probe = probed.value
+    if (!probe.found) return { reply: fail('not-found') }
+    if (!probe.visible) return { reply: fail('hidden') }
+    if (probe.covered) return { reply: fail('covered') }
+    if (probe.disabled) return { reply: fail('disabled') }
+    return { id, probe }
+  }
+
+  private factsOf(s: Session, probe: ControlProbe): ControlFacts {
+    return { role: probe.role, name: probe.name, ...(probe.type ? { type: probe.type } : {}), insideForm: probe.insideForm, ...(probe.formDestinationHost ? { formDestinationHost: probe.formDestinationHost } : {}), pageHost: hostOf(s.page.currentUrl()) }
+  }
+
+  private fingerprintOf(s: Session, probe: ControlProbe): string {
+    return JSON.stringify([s.page.currentUrl(), probe.role, probe.name, probe.type ?? '', probe.formKey, probe.formDestinationHost ?? '', probe.valuesKey])
+  }
+
+  /** The signal is checked right before every click, key and insertion (037 AC-1.8). */
+  private async send<T>(s: Session, work: (signal: AbortSignal) => Promise<T>): Promise<{ value: T } | { code: 'cancelled' | 'timeout' }> {
+    return this.guarded(s, undefined, (signal) => work(signal))
+  }
+
+  private async onControl(s: Session, acting: PageActions, request: Extract<BrowserActionRequest, { ref: string }>, id: number, probe: ControlProbe): Promise<BrowserReply> {
+    const facts = this.factsOf(s, probe)
+    switch (request.action) {
+      case 'browser.click': {
+        if (isSubmission(facts, 'click')) return fail('use-submit')
+        s.page.setStatus('browser.status.click')
+        return this.clicked(s, acting, id)
+      }
+      case 'browser.type': {
+        if (!TEXTUAL.has(probe.role)) return fail('not-text')
+        const secretRole = this.takesSecret(s, id, probe)
+        if (secretRole && !(request.lastResort === true && ![...s.entered].some((entry) => hostMatches(entry, hostOf(s.page.currentUrl()))))) return fail('secret-field')
+        s.actions++
+        s.page.setStatus('browser.status.type')
+        const done = await this.send(s, async (signal) => {
+          const check = (): void => {
+            if (signal.aborted) throw new Error(CANCELLED)
+          }
+          check()
+          await acting.focus(id)
+          if (request.replace) {
+            check()
+            await acting.selectContent()
+          }
+          check()
+          await acting.insertText(request.text)
+        })
+        if ('code' in done) return fail(done.code)
+        const previous = request.replace ? '' : (s.typed.get(id)?.value ?? '')
+        const value = previous + request.text
+        s.typed.set(id, { label: probe.name, value, secretLike: maskSecrets(value).masked > 0 || secretRole })
+        return this.result(s, false)
+      }
+      case 'browser.select': {
+        const options = probe.options ?? []
+        if (!options.includes(request.label)) return fail('no-option', { options })
+        s.actions++
+        s.page.setStatus('browser.status.select')
+        const done = await this.send(s, async (signal) => {
+          if (signal.aborted) throw new Error(CANCELLED)
+          await acting.chooseOption(id, request.label)
+        })
+        if ('code' in done) return fail(done.code)
+        s.typed.set(id, { label: probe.name, value: request.label, secretLike: false })
+        return this.result(s, false)
+      }
+      case 'browser.secret.begin':
+        return this.secretBegin(s, acting, id, probe)
+      case 'browser.submit.snapshot':
+        return this.submitSnapshot(s, id, probe, facts)
+      case 'browser.submit':
+        return this.submit(s, acting, request.snapshotId, id, probe)
+      case 'browser.upload.snapshot':
+        return this.uploadSnapshot(s, id, probe, facts, request.file)
+      case 'browser.upload':
+        return this.upload(s, acting, request.snapshotId, id, probe)
+    }
+  }
+
+  /** A password, card or one-time-code field, by its declared type and purpose or because the engine marked it (037 AC-3.2). */
+  private takesSecret(s: Session, id: number, probe: ControlProbe): boolean {
+    return fieldRefusal({ ...(probe.type ? { type: probe.type } : {}), ...(probe.autocomplete ? { autocomplete: probe.autocomplete } : {}) }) !== null || s.hiddenIds.has(id)
+  }
+
+  private async clicked(s: Session, acting: PageActions, id: number, submit = false): Promise<BrowserReply> {
+    s.refusal = undefined
+    s.actions++
+    if (submit) s.submitting = true
+    try {
+      const before = await this.fingerprint(s)
+      const done = await this.send(s, async (signal) => {
+        if (signal.aborted) throw new Error(CANCELLED)
+        await acting.click(id)
+      })
+      if ('code' in done) return fail(done.code)
+      return await this.result(s, true, before)
+    } finally {
+      s.submitting = false
+    }
+  }
+
+  private async fingerprint(s: Session): Promise<string> {
+    return `${s.page.currentUrl()}\n${JSON.stringify(await s.page.tree())}`
+  }
+
+  /** What an action returns: where the page is and whether it changed; the outline is read again by the model (037 AC-1.1, AC-1.6). */
+  private async result(s: Session, navigates: boolean, before?: string): Promise<BrowserReply> {
+    const start = before ?? (await this.fingerprint(s))
+    if (navigates) {
+      await this.guarded(s, undefined, (signal) =>
+        waitUntilSettled({ sample: async () => JSON.stringify(await s.page.tree()), now: this.deps.now, sleep: (ms) => new Promise<void>((resolve) => this.deps.after(ms, resolve)), signal }, { maxMs: BROWSER_LIMITS.settleMs })
+      )
+      // Stopped as `browser_open` would be: a blocked site the click led to (037 AC-6.2).
+      if (s.refusal) return this.failure(s, 'other')
+      const config = this.deps.settings().browser
+      const landing = hostOf(s.page.currentUrl())
+      const verdict = classifySite(landing, config)
+      if (verdict.blocked && !(verdict.why.kind === 'category' && [...s.entered].some((entry) => hostMatches(entry, landing)))) return this.blockedReply(verdict.why, verdict)
+    }
+    const after = await this.fingerprint(s)
+    return { ...this.reply(s, ''), changed: after !== start } as BrowserReply
+  }
+
+  private async press(s: Session, acting: PageActions, key: string, info: { role: string }): Promise<BrowserReply> {
+    const focus = await acting.focusInfo()
+    info.role = focus.role
+    // Enter in a form field, or Space on a submit control, would send the form (037 AC-2.1).
+    if (key === 'Enter') return fail(focus.insideForm ? 'use-submit' : 'key-refused')
+    if (!isAllowedKey(key)) return fail('key-refused')
+    if (key === 'Space' && isSubmission({ role: focus.role, name: focus.name, ...(focus.type ? { type: focus.type } : {}), insideForm: focus.insideForm, pageHost: hostOf(s.page.currentUrl()) }, 'click')) return fail('use-submit')
+    s.actions++
+    s.page.setStatus('browser.status.press')
+    const before = await this.fingerprint(s)
+    const done = await this.send(s, async (signal) => {
+      if (signal.aborted) throw new Error(CANCELLED)
+      await acting.key(key)
+    })
+    return 'code' in done ? fail(done.code) : this.result(s, true, before)
+  }
+
+  private async handoff(s: Session, request: Extract<BrowserActionRequest, { action: 'browser.handoff' }>): Promise<BrowserReply> {
+    if (!this.deps.settings().browser.actions || s.run.kind !== 'attended' || !s.page.setHandoff) return fail('no-actions')
+    if (s.handoff.kind !== 'person') this.transition(s, { type: 'agent-asks', reason: request.reason, now: this.deps.now() })
+    const wait = s.personWait
+    if (!wait) return fail('act-failed')
+    const done = await this.guarded(s, undefined, () => wait)
+    if ('code' in done) {
+      this.transition(s, { type: 'stop' })
+      return fail('cancelled')
+    }
+    if (done.value === 'timeout') return fail('handoff-timeout')
+    if (done.value === 'cancelled') return fail('cancelled')
+    // Back in Alma's hands: the first thing she gets is a fresh outline (037 AC-3.6).
+    const outline = await this.guarded(s, undefined, (signal) => this.snapshot(s, signal, BROWSER_LIMITS.outline))
+    if ('code' in outline) return fail(outline.code)
+    return { ...this.reply(s, outline.value.text), handoff: 'given-back' } as BrowserReply
+  }
+
+  private async secretBegin(s: Session, acting: PageActions, id: number, probe: ControlProbe): Promise<BrowserReply> {
+    if (!this.takesSecret(s, id, probe)) return fail('not-secret-field')
+    if (!this.deps.registerSink || !this.deps.newId) return fail('no-actions')
+    s.actions++
+    const requestId = this.deps.newId()
+    const control = { closed: false, close(): void { this.closed = true } }
+    s.sinks.add(control)
+    this.deps.registerSink(requestId, {
+      // The value is an argument of this call and nowhere else: not stored, not logged, not returned (037 AC-3.10).
+      accept: async (value) => {
+        if (control.closed || this.session !== s || s.handoff.kind === 'person' || !actionsAllowed(acting.window())) return 'rejected'
+        control.closed = true
+        s.sinks.delete(control)
+        s.page.setStatus('browser.status.secret')
+        const done = await this.guarded(s, undefined, async (signal) => {
+          if (signal.aborted) throw new Error(CANCELLED)
+          await acting.focus(id)
+          for (const char of value) {
+            if (signal.aborted) throw new Error(CANCELLED)
+            await acting.key(char)
+          }
+        })
+        return 'code' in done ? 'rejected' : 'ok'
+      },
+      discard: () => {
+        control.closed = true
+        s.sinks.delete(control)
+      }
+    })
+    return { ok: true, url: s.page.currentUrl(), title: s.page.title(), outline: '', notes: [], secret: { requestId, origin: originOf(s.page.currentUrl()) } }
+  }
+
+  private filled(s: Session): FilledField[] {
+    return [...s.typed.values()]
+  }
+
+  private entered(s: Session): boolean {
+    const host = hostOf(s.page.currentUrl())
+    return [...s.entered].some((entry) => hostMatches(entry, host))
+  }
+
+  private async submitSnapshot(s: Session, id: number, probe: ControlProbe, facts: ControlFacts): Promise<BrowserReply> {
+    const card = submissionCard({ origin: originOf(s.page.currentUrl()), pageTitle: s.page.title(), control: facts, filled: this.filled(s) })
+    const snapshotId = this.snapshotId(s, { kind: 'submit', nodeId: id, facts: this.fingerprintOf(s, probe), fields: card.fields.length + card.moreFields })
+    return { ...this.reply(s, ''), snapshot: { id: snapshotId, card, pageHost: facts.pageHost, enteredBlocked: this.entered(s), role: probe.role } } as BrowserReply
+  }
+
+  private snapshotId(s: Session, snapshot: Snapshot): string {
+    const id = `snap-${this.deps.newId?.() ?? ++this.counter}`
+    s.snapshots.clear()
+    s.snapshots.set(id, snapshot)
+    return id
+  }
+
+  /** The approval covered the control, the form and the values that were shown, and no other (037 AC-2.4). Used once, never retried (AC-2.3). */
+  private takeSnapshot(s: Session, snapshotId: string, kind: Snapshot['kind'], id: number, probe: ControlProbe): Snapshot | undefined {
+    const snapshot = s.snapshots.get(snapshotId)
+    s.snapshots.delete(snapshotId)
+    if (!snapshot || snapshot.kind !== kind || snapshot.nodeId !== id || snapshot.facts !== this.fingerprintOf(s, probe)) return undefined
+    return snapshot
+  }
+
+  private async submit(s: Session, acting: PageActions, snapshotId: string, id: number, probe: ControlProbe): Promise<BrowserReply> {
+    const snapshot = this.takeSnapshot(s, snapshotId, 'submit', id, probe)
+    if (!snapshot) return fail('page-changed')
+    s.page.setStatus('browser.status.submit')
+    const reply = await this.clicked(s, acting, id, true).catch(() => fail('act-failed'))
+    return reply
+  }
+
+  private async uploadSnapshot(s: Session, id: number, probe: ControlProbe, facts: ControlFacts, file: { attachmentId?: string; path?: string; workspace?: string }): Promise<BrowserReply> {
+    const { attachments, workspaceOf, realPath } = this.deps
+    if (!attachments) return fail('no-actions')
+    const threadId = s.run.threadId
+    let path: string
+    if (file.attachmentId !== undefined) {
+      const stored = attachments.has(threadId, file.attachmentId) ? attachments.pathOf(threadId, file.attachmentId) : undefined
+      if (!stored) return fail('upload-missing')
+      path = stored
+    } else {
+      // The working folder comes from the coordinator's own context, never from the model.
+      const folder = file.workspace ?? workspaceOf?.(threadId)
+      if (!file.path || !folder) return fail('upload-missing')
+      const workspace = await (realPath?.(folder) ?? Promise.resolve(folder))
+      const real = await (realPath?.(file.path) ?? Promise.resolve(file.path)).catch(() => file.path as string)
+      const verdict = decideUpload({ path: real }, { workspace, attachmentIds: attachments.ids(threadId) })
+      if (!verdict.ok) return fail(verdict.why === 'outside' ? 'upload-outside' : verdict.why === 'secret-name' ? 'upload-secret-name' : verdict.why === 'executable' ? 'upload-executable' : 'upload-missing')
+      path = real
+    }
+    if (probe.type !== 'file') return fail('act-failed')
+    const stat = await attachments.info(path).catch(() => undefined)
+    if (!stat) return fail('upload-missing')
+    const card = submissionCard({ origin: originOf(s.page.currentUrl()), pageTitle: s.page.title(), control: { ...facts, formDestinationHost: undefined } as ControlFacts, filled: [] })
+    const snapshotId = this.snapshotId(s, { kind: 'upload', nodeId: id, facts: this.fingerprintOf(s, probe), fields: 0, path, size: stat.size })
+    return { ...this.reply(s, ''), snapshot: { id: snapshotId, card, pageHost: facts.pageHost, enteredBlocked: this.entered(s), role: probe.role, file: { name: stat.name, size: stat.size } } } as BrowserReply
+  }
+
+  private async upload(s: Session, acting: PageActions, snapshotId: string, id: number, probe: ControlProbe): Promise<BrowserReply> {
+    const snapshot = this.takeSnapshot(s, snapshotId, 'upload', id, probe)
+    if (!snapshot?.path) return fail('page-changed')
+    s.actions++
+    s.page.setStatus('browser.status.upload')
+    const path = snapshot.path
+    const done = await this.send(s, async (signal) => {
+      if (signal.aborted) throw new Error(CANCELLED)
+      await acting.setFiles(id, path)
+    })
+    this.deps.audit({ action: 'browser.upload', actor: 'agent', target: hostOf(s.page.currentUrl()), outcome: 'code' in done ? 'error' : 'ok', detail: { host: hostOf(s.page.currentUrl()), kind: 'upload', size: snapshot.size ?? 0 } })
+    return 'code' in done ? fail(done.code) : this.result(s, true)
+  }
+
+  /** A download the engine allowed: judged on its bytes and saved to the attachment store, or cancelled with the reason (037 AC-5.1, AC-5.4). */
+  private async downloaded(s: Session, file: { name: string; bytes: Uint8Array } | { name: string; tooBig: number }): Promise<void> {
+    const host = hostOf(s.page.currentUrl())
+    const verdict = 'bytes' in file ? decideDownload(file) : ({ save: false, why: 'size' } as const)
+    if (!verdict.save || !('bytes' in file) || !this.deps.attachments) {
+      s.notes.push('download-refused')
+      const size = 'bytes' in file ? file.bytes.length : file.tooBig
+      this.deps.audit({ action: 'browser.download', actor: 'agent', target: host, outcome: 'denied', detail: { host, kind: 'download', size, outcome: verdict.save ? 'no-store' : verdict.why } })
+      return
+    }
+    const saved = await this.deps.attachments.save(s.run.threadId, file)
+    s.downloads.push(saved)
+    s.page.setStatus('browser.status.downloaded', { name: saved.name, size: sizeLabel(saved.size) })
+    this.deps.audit({ action: 'browser.download', actor: 'agent', target: host, outcome: 'ok', detail: { host, kind: 'download', size: saved.size, outcome: 'ok' } })
+  }
+
+  // ---------------------------------------------------------------------------------------------
+
   private async create(run: BrowserRun): Promise<Session> {
-    const partition = `alma-browser-${this.deps.now()}-${++this.counter}`
+    const config = this.deps.settings().browser
+    // Only an attended run, with «Keep logins» on, in a build that encrypts cookies, gets the persistent session (037 AC-4.1, AC-4.2, AC-4.6, AC-4.10).
+    const persistent = run.kind === 'attended' && config.keepLogins && canKeepLogins(this.deps.buildFacts?.() ?? { cookieEncryption: false }) && this.deps.engine.persistentStorage !== undefined
+    const partition = persistent ? PERSISTENT_PARTITION : `alma-browser-${this.deps.now()}-${++this.counter}`
     const live: { s?: Session } = {}
     const rules: EngineRules = {
       current: () => {
@@ -283,25 +906,62 @@ export class BrowserManager {
           s.refusal = { reason, host }
           s.page.setStatus('browser.status.blocked', { reason })
         }
+      },
+      submitting: () => live.s?.submitting === true,
+      downloadsOn: () => run.kind === 'attended' && this.deps.settings().browser.actions,
+      downloaded: async (file) => {
+        if (live.s) await this.downloaded(live.s, file)
       }
     }
-    const page = await this.deps.engine.create(partition, rules, run.kind === 'attended')
-    const s: Session = { run, page, partition, pages: 0, entered: new Set(), notes: [], hasPage: false, pageGen: 0 }
+    const page = await this.deps.engine.create(partition, rules, run.kind === 'attended', persistent)
+    const s: Session = {
+      run,
+      page,
+      partition,
+      persistent,
+      pages: 0,
+      entered: new Set(),
+      notes: [],
+      hasPage: false,
+      pageGen: 0,
+      actions: 0,
+      typed: new Map(),
+      typedUrl: '',
+      snapshots: new Map(),
+      submitting: false,
+      handoff: { kind: 'idle' },
+      handoffHosts: new Set(),
+      sinks: new Set(),
+      downloads: [],
+      usedLogin: new Set(),
+      keepAsked: new Set(),
+      keepProviders: new Set(),
+      hiddenIds: new Set()
+    }
     live.s = s
+    const closeSinks = (): void => {
+      for (const sink of s.sinks) sink.close()
+      s.sinks.clear()
+    }
     page.onStop(() => {
+      closeSinks()
       if (s.inflight) {
         s.inflight.reason = 'stop'
         s.inflight.controller.abort()
       }
+      this.transition(s, { type: 'stop' })
       this.deps.stopRun?.(run.threadId)
     })
     page.onClosedByPerson(() => {
+      closeSinks()
       if (s.inflight) {
         s.inflight.reason = 'closed'
         s.inflight.controller.abort()
       }
       this.destroy(s)
     })
+    page.onTakeControl?.(() => this.transition(s, { type: 'person-takes', now: this.deps.now() }))
+    page.onGiveBack?.(() => this.transition(s, { type: 'give-back' }))
     this.session = s
     this.touch(s)
     return s
@@ -309,13 +969,28 @@ export class BrowserManager {
 
   private touch(s: Session): void {
     s.cancelIdle?.()
+    // The person's time with the browser has its own limit (037 AC-3.7).
+    if (s.handoff.kind === 'person') return
     s.cancelIdle = this.deps.after(BROWSER_LIMITS.idleMs, () => this.destroy(s))
   }
 
   private destroy(s: Session): void {
     s.cancelIdle?.()
+    s.cancelHandoffTimer?.()
+    for (const sink of s.sinks) sink.close()
+    s.sinks.clear()
+    s.personResolve?.('cancelled')
     if (this.session === s) this.session = undefined
     s.page.destroy()
+    // What was not saved goes with the run (037 AC-4.2); the rest of the persistent session stays.
+    if (s.persistent) void this.clean(s)
+  }
+
+  private async clean(s: Session): Promise<void> {
+    const storage = this.deps.engine.persistentStorage?.()
+    if (!storage) return
+    const plan = cleaningPlan({ hosts: await storage.hosts() }, this.deps.settings().browser.saved, { keepProviders: [...s.keepProviders], enteredBlocked: [...s.entered] })
+    if (plan.delete.length) await storage.deleteHosts(plan.delete)
   }
 
   private writeAudit(request: BrowserHostRequest, reply: BrowserReply): void {
@@ -329,4 +1004,20 @@ export class BrowserManager {
       detail: { host, outcome, kind: request.run.kind }
     })
   }
+}
+
+const secretIds = (tree: AxNode[]): Set<number> => {
+  const ids = new Set<number>()
+  const walk = (node: AxNode): void => {
+    if (node.secret && node.id !== undefined) ids.add(node.id)
+    for (const child of node.children) walk(child)
+  }
+  for (const root of tree) walk(root)
+  return ids
+}
+
+const CANCELLED = 'cancelled'
+const ACTIONS = new Set(['browser.click', 'browser.type', 'browser.press', 'browser.select', 'browser.handoff', 'browser.secret.begin', 'browser.submit.snapshot', 'browser.submit', 'browser.upload.snapshot', 'browser.upload'])
+function isActionRequest(request: AnyBrowserRequest): request is Exclude<BrowserActionRequest, { action: 'browser.session.erase' | 'browser.window' }> {
+  return ACTIONS.has(request.action)
 }

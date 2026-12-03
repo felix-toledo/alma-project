@@ -93,6 +93,7 @@ What is built, from the code. The desktop composer and, since spec 031, the pair
 - **Screenshots.** `browser_look` sends a picture of the visible part of a page to the vision provider the person chose, after the same one-time notice as for an attached picture (spec 030). The picture is never written to disk.
 - **Nothing is kept.** Each run has an in-memory session; cookies, storage and cache are gone when the run ends. The person's own accounts, cookies and files are not reachable from it.
 - **Pages in the conversation.** Page text read by an agent is stored in the conversation like any tool result, framed as external data.
+- **Acting and logins (spec [037](../../.specify/specs/037-alma-browser-session-and-actions/spec.md)).** What Alma types or sends goes to the site the person approved. A secret typed through a hand-over or a secret card goes only to that page: it is not stored, logged or sent to the model. When the person chooses «Keep», the site's cookies stay on this PC (a partition of its own) until the person forgets them, the run ends without the site on the saved list, or «Borrar mi historial» erases them; nothing is kept in this build while cookie encryption is off. Downloads and uploads use the attachment store of spec 030 (30 days). The audit keeps hosts, roles, counts and sizes, never a value or a file name.
 
 ### Files from the paired phone (spec 031): what is different
 

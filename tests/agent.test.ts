@@ -702,3 +702,69 @@ describe('browser end of run (spec 036)', () => {
     expect(thread.messages.at(-1)!.content[0]).toMatchObject({ text: 'done' })
   })
 })
+
+describe('browser action tools in the agent (spec 037)', () => {
+  const actionNames = ['browser_click', 'browser_type', 'browser_press', 'browser_select', 'browser_handoff', 'browser_type_secret', 'browser_submit', 'browser_upload']
+  const windowReply = (open: boolean, visible: boolean) => JSON.stringify({ ok: true, url: '', title: '', outline: '', notes: [], window: { open, visible } })
+  async function firstTurn(extra: Record<string, unknown> = {}, actions = true) {
+    settings.browser.actions = actions
+    let captured: { names: string[]; system: string } | undefined
+    script = (request) => {
+      captured ??= { names: request.tools.map((t) => t.name), system: request.system }
+      return turn([text('ok')])
+    }
+    thread.messages.push({ role: 'user', content: [text('hola')], ts: Date.now() })
+    await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, { ...context(), ...extra })
+    return captured!
+  }
+
+  it('AC-1.9 eight tools are offered with actions on and only 036\'s with it off', async () => {
+    const on = await firstTurn()
+    expect(actionNames.every((n) => on.names.includes(n))).toBe(true)
+    const off = await firstTurn({}, false)
+    expect(actionNames.some((n) => off.names.includes(n))).toBe(false)
+    expect(off.names).toContain('browser_open')
+  })
+
+  it('AC-1.10 the owner\'s Telegram turn gets them with the window visible; a contact, WhatsApp, voice, phone, company, sub-agent and unattended runs never', async () => {
+    const host = (open: boolean, visible: boolean) => ({ request: async () => ({ ok: true, message: windowReply(open, visible) }) })
+    const withChannel = (channel: string, extra: Record<string, unknown> = {}) => ({ thread: { ...thread, channel }, host: host(true, true), ...extra })
+    const got = async (extra: Record<string, unknown>) => (await firstTurn(extra)).names.some((n) => actionNames.includes(n))
+    expect(await got(withChannel('telegram'))).toBe(true)
+    expect(await got({ thread: { ...thread, channel: 'telegram' }, host: host(true, false) })).toBe(false)
+    expect(await got({ thread: { ...thread, channel: 'telegram' }, host: host(false, false) })).toBe(false)
+    expect(await got(withChannel('telegram', { ownerTurn: false }))).toBe(false)
+    for (const channel of ['whatsapp', 'voice', 'phone']) expect(await got(withChannel(channel)), channel).toBe(false)
+  })
+
+  it('AC-2.6 company and unattended runs get no action tool', async () => {
+    expect((await firstTurn({ depth: 1 })).names.some((n) => actionNames.includes(n))).toBe(false)
+    expect((await firstTurn({ unattended: true, runKind: { kind: 'unattended', asked: true } })).names.some((n) => actionNames.includes(n))).toBe(false)
+  })
+
+  it('AC-1.6 a run with the action tools gets 300 model turns and every other run 80', async () => {
+    const turns = async (actions: boolean) => {
+      settings.browser.actions = actions
+      let count = 0
+      script = () => (count++, turn([toolUse(`x${count}`, 'no_such_tool', {})]))
+      thread.messages.push({ role: 'user', content: [text('loop')], ts: Date.now() })
+      await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, context())
+      return count
+    }
+    expect(await turns(true)).toBe(300)
+    expect(await turns(false)).toBe(80)
+  })
+
+  it('AC-3.9 AC-6.8 AC-7.3 the prompt of a run with the action tools has the hand-over first sentence, browse only if needed, the anti-robot sentence and prefer browser_*', async () => {
+    const { BROWSE_ONLY_IF_NEEDED_SENTENCE, CAPTCHA_SENTENCE, HANDOFF_FIRST_SENTENCE, PREFER_BROWSER_TOOLS_SENTENCE } = await import('../src/shared/browser/frame')
+    const on = await firstTurn()
+    for (const sentence of [HANDOFF_FIRST_SENTENCE, BROWSE_ONLY_IF_NEEDED_SENTENCE, CAPTCHA_SENTENCE]) expect(on.system).toContain(sentence)
+    const off = await firstTurn({}, false)
+    for (const sentence of [HANDOFF_FIRST_SENTENCE, CAPTCHA_SENTENCE]) expect(off.system).not.toContain(sentence)
+    // the add-on prefer line only when the Chrome add-on is configured too
+    const both = await firstTurn({}, true)
+    expect(both.system.includes(PREFER_BROWSER_TOOLS_SENTENCE)).toBe(false)
+    settings.mcpServers = { 'chrome-devtools': { command: 'npx', args: [] } } as never
+    expect((await firstTurn()).system).toContain(PREFER_BROWSER_TOOLS_SENTENCE)
+  })
+})

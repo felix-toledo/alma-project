@@ -20,6 +20,7 @@ import {
 } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, realpathSync, statSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type {
@@ -41,8 +42,9 @@ import { IDLE_POLL_MS } from '../shared/presence'
 import { planRemoteChange, stripRemotePatch } from '../shared/remote/confirmations'
 import { Grants, inspectGranted, openableAttachment, pickPaths, readGranted, touchesAttachmentStore } from './attach'
 import { electronEngine } from './browser/engine'
+import { fileAttachments } from './browser/attachments'
 import { BrowserManager } from './browser/manager'
-import type { BrowserHostRequest } from '../shared/browser/host'
+import type { AnyBrowserRequest } from '../shared/browser/host'
 import { newCommands } from './guard'
 import { confirmationsOwed, decideAgentChange, decideSettingsChange, settingsReply } from '../shared/settings-policy'
 import { UiPrefsPatchSchema } from '../shared/settings-registry'
@@ -52,7 +54,7 @@ import { createCredentialStore } from './oauth/credentials'
 import { createOAuthHostHandler, isOAuthRequest } from './oauth/host'
 import { createLoopback } from './oauth/loopback'
 import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, mcpRemoteLines, REMOTE_OPEN_URLS, remoteDialog, securityDialog, settingsOwedLines, trayMenu, trayState } from './messages'
-import { deliver, discard } from './input-sinks'
+import { deliver, discard, registerSink } from './input-sinks'
 import { movedExclusions } from './remote-exclusions'
 import { type TrackerInput, type TrackerState, trackPresence } from './presence'
 import { renderSvgToPng } from './render'
@@ -411,6 +413,7 @@ async function applySettingsChanges(request: Extract<HostRequest, { action: 'set
 }
 
 /** Alma's own browser (spec 036): created at the first use, destroyed with the run, after five idle minutes or when the app quits. */
+const BUILD_FACTS = { cookieEncryption: false }
 let browser: BrowserManager | undefined
 function browserManager(): BrowserManager {
   browser ??= new BrowserManager({
@@ -428,12 +431,29 @@ function browserManager(): BrowserManager {
       return () => clearTimeout(timer)
     },
     // Stop in the window cancels the run exactly as the chat's Stop does (AC-2.2).
-    stopRun: (threadId) => postToCoordinator({ type: 'run.stop', threadId })
+    stopRun: (threadId) => postToCoordinator({ type: 'run.stop', threadId }),
+    // Spec 037: cookie encryption is not on in any build yet (T80), so «Keep logins» stays off.
+    buildFacts: () => BUILD_FACTS,
+    registerSink,
+    newId: () => randomUUID(),
+    saveLogin: (entry) => {
+      settings.addSavedLogin(entry)
+      audit({ action: 'browser.session.save', actor: 'user', target: entry.host, outcome: 'ok', detail: { host: entry.host } })
+      pushSettings(settings.get())
+      mainWindow?.webContents.send('settings:changed')
+    },
+    clearSensitive: () => {
+      settings.clearBrowserSensitive()
+      pushSettings(settings.get())
+      mainWindow?.webContents.send('settings:changed')
+    },
+    attachments: fileAttachments(attachmentRoot()),
+    realPath: (path) => realpath(path)
   })
   return browser
 }
 
-const isBrowserRequest = (request: HostRequest): request is BrowserHostRequest => request.action.startsWith('browser.')
+const isBrowserRequest = (request: HostRequest): request is AnyBrowserRequest => request.action.startsWith('browser.')
 
 async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; message: string }> {
   if (isBrowserRequest(request)) return browserManager().handle(request)
@@ -561,6 +581,14 @@ function startCoordinator(): void {
   postToCoordinator({ type: 'init', dataDir: app.getPath('userData'), settings: settings.get(), packaged: app.isPackaged, defaultVaultPath: defaultVaultPath() })
   coordinator.on('message', (message: CoordinatorToParent) => {
     switch (message.type) {
+      case 'browser.siteAllow': {
+        // The person chose «Always allow on <site>» on a card (spec 037 AC-2.9); only the desktop's answer reaches here.
+        settings.addSiteAllow({ host: message.host, kind: message.kind })
+        audit({ action: 'browser.siteAllow.add', actor: 'user', target: message.host, outcome: 'ok', detail: { host: message.host, kind: message.kind } })
+        pushSettings(settings.get())
+        mainWindow?.webContents.send('settings:changed')
+        break
+      }
       case 'alwaysAllow': {
         const current = settings.get().alwaysAllowTools
         if (!current.includes(message.toolName)) {
@@ -856,6 +884,16 @@ function registerIpc(): void {
 
   handle('vault:defaultPath', defaultVaultPath)
 
+  // «Forget» in Settings (spec 037 AC-4.4): checked here, because the window is not trusted with a shape.
+  handle('browser:forget', async (_event, target: unknown): Promise<void> => {
+    const entry = target as { host?: unknown; provider?: unknown } | null
+    if (target === 'all') await browserManager().forget('all')
+    else if (entry && typeof entry === 'object' && typeof entry.host === 'string' && entry.host.length > 0 && entry.host.length < 254 && (entry.provider === undefined || typeof entry.provider === 'string')) {
+      await browserManager().forget({ host: entry.host, ...(entry.provider ? { provider: entry.provider } : {}) })
+    }
+    audit({ action: 'browser.session.forget', actor: 'user', target: target === 'all' ? 'all' : (entry as { host: string }).host, outcome: 'ok' })
+  })
+
   // A folder renamed in Alma's own vault view keeps its remote exclusion: no dialog, only existing entries move (spec 028 AC-1.11).
   handle('remote:moveExclusions', (_event, args: unknown): void => {
     const vault = settings.get().activeVault
@@ -876,11 +914,13 @@ app.on('second-instance', showWindow)
 app.whenReady().then(() => {
   // Windows shows notifications only for apps with an identity.
   app.setAppUserModelId('com.alma.app')
-  settings = new SettingsStore(app.getPreferredSystemLanguages())
+  settings = new SettingsStore(app.getPreferredSystemLanguages(), undefined, () => BUILD_FACTS)
   initAudit(app.getPath('userData'), 'main')
   audit({ action: 'app.start', actor: 'system', outcome: 'ok', detail: { version: app.getVersion(), packaged: app.isPackaged } })
   lockDownPermissions()
   registerIpc()
+  // What a crash left in the persistent session goes now (spec 037 AC-4.2); nothing happens when it was never used.
+  void browserManager().cleanOnStart().catch(() => {})
   registerVaultProtocol()
   startCoordinator()
   // Alma started; a later restart of a crashed coordinator is not (plan 034 §9.1).

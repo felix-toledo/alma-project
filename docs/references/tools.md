@@ -157,6 +157,14 @@ Availability: **profile** = needs the name in `profile.tools`; **app** = offered
 | `browser_look` | browser | `read` | never asks | A picture of the visible part goes to the vision model; only its text answer returns | `tools/browser.ts` |
 | `browser_scroll` | browser | `read` | never asks | Scroll the page and report the position | `tools/browser.ts` |
 | `browser_close` | browser | `read` | never asks | Close the browser and throw away its session | `tools/browser.ts` |
+| `browser_click` | browser | `browse` | never asks | Click a link or control by reference; a submit button or a commit word is refused (use `browser_submit`). Offered by `offersBrowserActions` only (spec 037) | `tools/browser-actions.ts` |
+| `browser_type` | browser | `browse` | never asks | Type a text into a text field; passwords, card numbers, codes and any held secret are refused | `tools/browser-actions.ts` |
+| `browser_press` | browser | `browse` | never asks | Press one key from a short list (Tab, Escape, arrows, Home, End, PageUp, PageDown, Backspace, Delete, Space); never Enter | `tools/browser-actions.ts` |
+| `browser_select` | browser | `browse` | never asks | Choose an option of a select by its visible label | `tools/browser-actions.ts` |
+| `browser_handoff` | browser | `browse` | never asks | Hand the browser to the person (a password, a code, an anti-robot check); returns when it is given back or after 10 minutes | `tools/browser-actions.ts` |
+| `browser_type_secret` | browser | `browse` | never asks | Ask the person for a secret in a card Alma cannot read; the value goes window or Telegram to main to the page and never reaches the model (spec 054) | `tools/browser-actions.ts` |
+| `browser_submit` | browser | `publish` | always asks | Send a form or commit an action by clicking one control once; the card shows the site, the control and every value. Exception: the per-site «Always allow» (`standingAllow`), never for money words, another destination or a site entered under 036's exception | `tools/browser-actions.ts` |
+| `browser_upload` | browser | `publish` | always asks | Put an attachment or a file of the working folder in a file field; the card shows the file, its size and the site. Same exception as `browser_submit` | `tools/browser-actions.ts` |
 
 ### Mail (app tools, standalone, only when mail is configured)
 

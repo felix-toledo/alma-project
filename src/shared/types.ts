@@ -12,8 +12,9 @@ import type { MessageAttachment } from './attach/compose'
 import type { RefusalReason } from './attach/rules'
 import type { PresenceEvent } from './presence'
 import type { ChatSettings } from './chat/toolActivity'
-import type { BrowserHostRequest } from './browser/host'
+import type { BrowserActionRequest, BrowserHostRequest } from './browser/host'
 import type { BrowserSettings } from './browser/settings'
+import type { BrowserSubmitView } from './browser/submit'
 import type { DreamSettings, DreamStatusView } from './dream/settings'
 import type { FailureKind, KeyedProvider } from './search/rules'
 import type { SearchSettings } from './search/settings'
@@ -756,7 +757,11 @@ export interface PendingApproval {
     mcpServer?: McpServerView
     /** What `update_settings` would change, old to new, and whether it is a change that always asks (spec 041). */
     settings?: SettingsPreview
+    /** What a browser submission or upload would send, every value masked when secret-like (spec 037 AC-2.2). */
+    browserSubmit?: BrowserSubmitView
   }
+  /** Spec 037 AC-2.9: the card offers «Always allow» for this site and kind (desktop only). */
+  siteAllow?: { host: string; kind: 'submit' | 'upload' }
 }
 
 /** The card of a settings change (spec 041 AC-2.1): never a secret; `secretSlots` are the password fields to show. */
@@ -1014,6 +1019,7 @@ export type ParentToCoordinator =
 /** Things only the main process can do for the coordinator: it owns windows and the browser session. */
 export type HostRequest =
   | BrowserHostRequest
+  | BrowserActionRequest
   | { action: 'instagram.publish'; imagePath: string; caption: string; testMode: boolean }
   /** Rasterizes a composed SVG to a PNG at `outPath` (already checked to be inside the workspace). */
   | { action: 'image.render'; svg: string; width: number; height: number; outPath: string }
@@ -1069,6 +1075,8 @@ export type CoordinatorToParent =
   | { type: 'input.closed'; requestId: string; why: InputOutcome | 'answeredElsewhere' }
   /** The user picked "Siempre permitir": main persists it in settings and pushes them back. */
   | { type: 'alwaysAllow'; toolName: string }
+  /** The person chose «Always allow on <site>» on a submission or upload card (spec 037 AC-2.9): main adds one entry. */
+  | { type: 'browser.siteAllow'; host: string; kind: 'submit' | 'upload' }
   | { type: 'host.request'; reqId: number; request: HostRequest }
   /** The answer to `home.connect`: whether the engine connected; never its error text, which can hold the address. */
   | { type: 'home.connected'; reqId: number; ok: boolean }

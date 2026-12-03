@@ -19,3 +19,15 @@ export const PAGE_TEXT_SENTENCE =
 
 export const PREFER_OTHER_TOOLS_SENTENCE =
   "Prefer a connector or another tool, fetch_url and web_search over the browser. Open the browser only when those cannot read the page and the person's request calls for it."
+
+// Spec 037: what the system prompt of a run with the action tools adds (AC-3.8, AC-3.9, AC-6.8, AC-7.3).
+export const HANDOFF_FIRST_SENTENCE =
+  'When a page needs a password, a card number, a security code or a one-time code, your first step is browser_handoff so the person types it themself, or browser_type_secret for a field they would rather fill in a card you cannot read. Do not ask the person to tell you the secret in the chat unless the person says otherwise.'
+
+export const BROWSE_ONLY_IF_NEEDED_SENTENCE = `${PREFER_OTHER_TOOLS_SENTENCE} Click, type and submit only when the person's request calls for it.`
+
+export const PREFER_BROWSER_TOOLS_SENTENCE =
+  "For the web prefer the browser_* tools: use the Chrome add-on's tools only when the person asks for them by name, because they are not covered by the blocked sites or by the approval of a submission."
+
+export const CAPTCHA_SENTENCE =
+  'If a page asks for an anti-robot check, try it with the ordinary tools (look at it with browser_look, then click and type like on any other control); when you cannot pass it, call browser_handoff.'

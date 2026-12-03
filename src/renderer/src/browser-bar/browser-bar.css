@@ -30,3 +30,9 @@ body,
   color: var(--text-secondary);
   white-space: nowrap;
 }
+.browser-bar .status.handoff {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  color: var(--text-primary);
+}

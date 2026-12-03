@@ -223,3 +223,19 @@ describe('AC-2.3 the dictionary files', () => {
     }
   })
 })
+
+describe('spec 037 AC-7.1 the Chrome card says what the add-on is not covered by', () => {
+  it('AC-7.1 both languages say it drives the person\'s own Chrome and that blocked sites, the submission approval and the visible window do not cover it', async () => {
+    const { translate } = await import('../src/shared/i18n/messages')
+    const en = translate('en', 'mcp.chrome.text')
+    expect(en).toMatch(/your own Chrome/)
+    expect(en).toMatch(/blocked sites/)
+    expect(en).toMatch(/approval of a submission/)
+    expect(en).toMatch(/visible window/)
+    const es = translate('es', 'mcp.chrome.text')
+    expect(es).toMatch(/tu propio Chrome/)
+    expect(es).toMatch(/sitios bloqueados/)
+    expect(es).toMatch(/aprobación de un envío/)
+    expect(es).toMatch(/ventana visible/)
+  })
+})

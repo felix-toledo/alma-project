@@ -90,6 +90,9 @@ const api: DesktopApi = {
     connect: (): Promise<InstagramStatus> => ipcRenderer.invoke('instagram:connect'),
     disconnect: (): Promise<InstagramStatus> => ipcRenderer.invoke('instagram:disconnect')
   },
+  browser: {
+    forget: (target: { host: string; provider?: string } | 'all'): Promise<void> => ipcRenderer.invoke('browser:forget', target)
+  },
   remote: {
     moveExclusions: (from: string, to: string): Promise<void> => ipcRenderer.invoke('remote:moveExclusions', { from, to })
   },

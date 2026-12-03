@@ -10,6 +10,9 @@ const api: BrowserBarApi = {
     return () => void ipcRenderer.removeListener('browserbar:state', handler)
   },
   stop: () => ipcRenderer.send('browserbar:stop'),
-  answerEntry: (allow) => ipcRenderer.send('browserbar:answer', allow)
+  answerEntry: (allow) => ipcRenderer.send('browserbar:answer', allow),
+  takeControl: () => ipcRenderer.send('browserbar:take'),
+  giveBack: () => ipcRenderer.send('browserbar:give'),
+  answerKeep: (keep) => ipcRenderer.send('browserbar:keep', keep)
 }
 contextBridge.exposeInMainWorld('browserBar', api)

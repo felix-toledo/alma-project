@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import * as z from 'zod/v4'
 import { sanitizeAttachmentSettings } from '../shared/attach/settings'
 import { acceptChatPatch, sanitizeChatSettings } from '../shared/chat/toolActivity'
-import { acceptBrowserPatch, sanitizeBrowserSettings } from '../shared/browser/settings'
+import { acceptBrowserPatch, type BuildFacts, sanitizeBrowserSettings, sanitizeSaved, withSiteAllow } from '../shared/browser/settings'
+import type { AlwaysAllowEntry } from '../shared/browser/submit'
 import { acceptDreamPatch, sanitizeDreamSettings } from '../shared/dream/settings'
 import { acceptSearchPatch, sanitizeSearchSettings } from '../shared/search/settings'
 import { acceptInitiativePatch, sanitizeInitiativeSettings } from '../shared/initiative/settings'
@@ -79,7 +80,9 @@ export class SettingsStore {
 
   constructor(
     private readonly systemLocales: readonly string[],
-    private readonly newId: () => string = randomUUID
+    private readonly newId: () => string = randomUUID,
+    /** What this build can do (spec 037 AC-4.10): «Keep logins» needs encrypted cookies, which no build has yet. */
+    private readonly buildFacts: () => BuildFacts = () => ({ cookieEncryption: false })
   ) {
     this.settings = this.load()
     this.settings.language = resolveLanguage(this.explicitLanguage, this.systemLocales)
@@ -157,7 +160,7 @@ export class SettingsStore {
         attachments: sanitizeAttachmentSettings(stored.attachments),
         chat: sanitizeChatSettings(stored.chat),
         dream: sanitizeDreamSettings(stored.dream),
-        browser: sanitizeBrowserSettings(stored.browser),
+        browser: sanitizeBrowserSettings(stored.browser, this.buildFacts()),
         search: sanitizeSearchSettings(stored.search),
         initiatives: sanitizeInitiativeSettings(stored.initiatives),
         // A file with no section is from before the onboarding: those people are not interrupted (spec 042 AC-1.2).
@@ -283,6 +286,24 @@ export class SettingsStore {
     }
   }
 
+  /** «Always allow» on a submission or upload card (spec 037 AC-2.9): one entry for that site and kind, once. */
+  addSiteAllow(entry: AlwaysAllowEntry): void {
+    this.settings.browser = withSiteAllow(this.settings.browser, entry)
+    this.save()
+  }
+
+  /** The person chose «Keep» on a login card (spec 037 AC-4.3, AC-4.7): the site or provider joins the saved list, once. */
+  addSavedLogin(entry: { host: string; provider?: string }): void {
+    this.settings.browser = { ...this.settings.browser, saved: sanitizeSaved([...this.settings.browser.saved, entry]) }
+    this.save()
+  }
+
+  /** «Borrar mi historial» (spec 037 AC-4.8): the saved logins and the «Always allow» list go. */
+  clearBrowserSensitive(): void {
+    this.settings.browser = { ...this.settings.browser, saved: [], alwaysAllow: [] }
+    this.save()
+  }
+
   /** Applies a partial update from the renderer. Provider secrets are changed only through setApiKey. */
   update(patch: Partial<PublicSettings>): Settings {
     // The account list and its passwords change only through the mail channels (spec 049 AC-7.2).
@@ -303,7 +324,7 @@ export class SettingsStore {
     // A bad cap or switch keeps the previous value (spec 033 AC-1.3).
     if (dream !== undefined) this.settings.dream = acceptDreamPatch(this.settings.dream, dream)
     // A bad switch or entry keeps the previous value (spec 036 AC-4.6).
-    if (browser !== undefined) this.settings.browser = acceptBrowserPatch(this.settings.browser, browser)
+    if (browser !== undefined) this.settings.browser = acceptBrowserPatch(this.settings.browser, browser, this.buildFacts())
     // Same for web search: a bad cap or switch keeps the previous value (spec 044).
     if (search !== undefined) this.settings.search = acceptSearchPatch(this.settings.search, search)
     // Same for the initiatives (spec 035 AC-1.3).

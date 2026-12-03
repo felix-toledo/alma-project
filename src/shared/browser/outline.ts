@@ -10,6 +10,8 @@ export interface AxNode {
   children: AxNode[]
   /** No field value is part of the type (BR-8). */
   value?: never
+  /** A password, card or one-time-code field: the outline says (hidden) (037 AC-3.3). */
+  secret?: boolean
 }
 
 export interface OutlineItem {
@@ -55,7 +57,8 @@ function cut(text: string, max: number): { text: string; omitted: number } {
   return { text: `${text.slice(0, half)}\n… [${omitted} characters omitted] …\n${text.slice(text.length - half)}`, omitted }
 }
 
-export function buildOutline(tree: AxNode[], opts: { maxChars: number; generation: number }): Outline {
+/** `typed`: what Alma typed in this run, by node id, already masked for display (037 AC-3.3); no other field value is ever shown. */
+export function buildOutline(tree: AxNode[], opts: { maxChars: number; generation: number; typed?: ReadonlyMap<number, string> }): Outline {
   const refs = new Map<string, number>()
   const items: OutlineItem[] = []
   const walk = (node: AxNode, depth: number): string[] => {
@@ -65,7 +68,9 @@ export function buildOutline(tree: AxNode[], opts: { maxChars: number; generatio
       const ref = `e${refs.size + 1}`
       refs.set(ref, node.id ?? refs.size + 1)
       const target = node.role === 'link' ? webAddress(node.href) : undefined
-      const line = `[${ref}] ${node.role} "${name}"${target ? ` -> ${target}` : ''}`
+      const typed = node.id === undefined ? undefined : opts.typed?.get(node.id)
+      const value = node.secret ? ' (hidden)' : typed === undefined ? '' : ` = "${oneLine(typed)}"`
+      const line = `[${ref}] ${node.role} "${name}"${value}${target ? ` -> ${target}` : ''}`
       items.push({ role: node.role, name, ref, line })
       return [line]
     }

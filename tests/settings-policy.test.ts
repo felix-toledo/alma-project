@@ -275,7 +275,7 @@ describe('secrets in a settings change', () => {
 })
 
 describe('browser settings (spec 036)', () => {
-  const now = (browser: Partial<Settings['browser']> = {}): Settings => ({ ...defaultSettings(), browser: { enabled: true, blocked: ['a.example'], allowed: [], ...browser } })
+  const now = (browser: Partial<Settings['browser']> = {}): Settings => ({ ...defaultSettings(), browser: { ...defaultSettings().browser, blocked: ['a.example'], ...browser } })
   const reasons = (before: Settings, after: Settings) => sensitiveReasons(before, after)
 
   it('AC-7.4 adding a blocked site and switching the browser off are ordinary; removing a block, adding to Always allowed and switching on are sensitive', () => {
@@ -304,5 +304,31 @@ describe('browser settings (spec 036)', () => {
     expect(decideSettingsChange(current, { changes: [{ setting: 'browser.blocked', value: [] }] })).toMatchObject({ ok: true, owed: [{ kind: 'browserUnblock' }] })
     expect(decideSettingsChange(current, { changes: [{ setting: 'browser.enabled', value: 'yes' }] })).toEqual({ ok: false, reason: 'invalid' })
     for (const id of ['browser.enabled', 'browser.blocked', 'browser.allowed']) expect(SETTINGS_REGISTRY.some((def) => def.id === id), id).toBe(true)
+  })
+})
+
+describe('browser actions settings (spec 037)', () => {
+  const now = (browser: Partial<Settings['browser']> = {}): Settings => ({ ...defaultSettings(), browser: { ...defaultSettings().browser, ...browser } })
+
+  it('AC-6.6 switching actions on, Keep logins on and adding an alwaysAllow entry are sensitive; switching them off, forgetting a site and removing an entry are ordinary', () => {
+    const entry = { host: 'shop.example', kind: 'submit' as const }
+    expect(sensitiveReasons(now(), now({ actions: true }))).toEqual(['browserActions'])
+    expect(sensitiveReasons(now(), now({ keepLogins: true }))).toEqual(['browserKeepLogins'])
+    expect(sensitiveReasons(now(), now({ alwaysAllow: [entry] }))).toEqual(['browserSiteAllow'])
+    expect(confirmationsOwed(now(), now({ alwaysAllow: [entry] }), 'agent')).toEqual([{ kind: 'browserSiteAllow', names: ['shop.example (submit)'] }])
+    expect(sensitiveReasons(now({ actions: true }), now())).toEqual([])
+    expect(sensitiveReasons(now({ keepLogins: true }), now())).toEqual([])
+    expect(sensitiveReasons(now({ alwaysAllow: [entry] }), now())).toEqual([])
+    expect(sensitiveReasons(now({ saved: [{ host: 'news.example' }] }), now())).toEqual([])
+    expect(sensitiveReasons(now({ alwaysAllow: [entry] }), now({ alwaysAllow: [entry] }))).toEqual([])
+  })
+
+  it('AC-6.6 a settings change through the registry reaches the three switches and the list, and a bad value is refused', () => {
+    const current = now()
+    expect(decideSettingsChange(current, { changes: [{ setting: 'browser.actions', value: true }] })).toMatchObject({ ok: true, owed: [{ kind: 'browserActions' }] })
+    expect(decideSettingsChange(current, { changes: [{ setting: 'browser.keepLogins', value: true }] })).toMatchObject({ ok: true, owed: [{ kind: 'browserKeepLogins' }] })
+    expect(decideSettingsChange(current, { changes: [{ setting: 'browser.alwaysAllow', value: [{ host: 'shop.example', kind: 'submit' }] }] })).toMatchObject({ ok: true, owed: [{ kind: 'browserSiteAllow' }] })
+    expect(decideSettingsChange(current, { changes: [{ setting: 'browser.actions', value: 'yes' }] })).toEqual({ ok: false, reason: 'invalid' })
+    expect(decideSettingsChange(current, { changes: [{ setting: 'browser.alwaysAllow', value: [{ host: 'x', kind: 'delete' }] }] })).toEqual({ ok: false, reason: 'invalid' })
   })
 })

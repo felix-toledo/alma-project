@@ -180,3 +180,33 @@ describe('browser session rules', () => {
     expect(files()).toBe(2)
   })
 })
+
+describe('browser session rules for acting (spec 037)', () => {
+  it('AC-2.5 a top-level data navigation passes only while browser_submit is clicking; every other rule still applies', async () => {
+    let submitting = false
+    const { session, refused } = build({ submitting: () => submitting })
+    const run = (url: string, resourceType = 'mainFrame', method = 'GET') =>
+      new Promise<{ cancel?: boolean }>((resolve) => session.beforeRequest({ url, method, resourceType }, resolve))
+    expect(await run('https://example.com/form', 'mainFrame', 'POST')).toEqual({ cancel: true })
+    submitting = true
+    expect(await run('https://example.com/form', 'mainFrame', 'POST')).toEqual({})
+    expect(await run('https://secure.chase.com/pay', 'mainFrame', 'POST')).toEqual({ cancel: true })
+    expect(await run('http://127.0.0.1/', 'mainFrame', 'POST')).toEqual({ cancel: true })
+    submitting = false
+    expect(await run('https://example.com/form', 'mainFrame', 'POST')).toEqual({ cancel: true })
+    expect(refused.map(([reason]) => reason)).toEqual(['non-get-navigation', 'category', 'private', 'non-get-navigation'])
+  })
+
+  it('AC-5.1 a download is taken by the engine only when the run may have it; otherwise it is cancelled as before', () => {
+    let taken = 0
+    let on = true
+    const { session, notes } = build({ download: { on: () => on, take: () => void taken++ } })
+    let prevented = 0
+    let cancelled = 0
+    session.events.get('will-download')?.({ preventDefault: () => prevented++ }, { cancel: () => cancelled++ })
+    expect([taken, prevented, cancelled, notes]).toEqual([1, 0, 0, []])
+    on = false
+    session.events.get('will-download')?.({ preventDefault: () => prevented++ }, { cancel: () => cancelled++ })
+    expect([taken, prevented, cancelled, notes]).toEqual([1, 1, 1, ['download']])
+  })
+})

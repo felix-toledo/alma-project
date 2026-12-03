@@ -31,3 +31,10 @@ export function runKindOf(options: { unattended?: boolean; asked?: boolean; chan
   const unattended = options.unattended === true
   return { kind: unattended ? 'unattended' : 'attended', asked: unattended ? options.asked === true : true, ...(options.channel ? { channel: options.channel } : {}) }
 }
+
+/** Spec 037 BR-9: the action tools go to the desktop chat and to the owner's own Telegram turn while the window is open and visible; nobody else. */
+export function offersBrowserActions(run: BrowserRunFacts & { actionsOn: boolean; windowOpen: boolean; windowVisible: boolean }): boolean {
+  if (!run.actionsOn || !run.switchOn || run.depth > 0 || run.hasSeat || run.unattended || !run.ownerTurn) return false
+  if (run.channel === undefined) return true
+  return run.channel === 'telegram' && run.windowOpen && run.windowVisible
+}

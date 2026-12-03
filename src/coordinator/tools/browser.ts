@@ -1,7 +1,7 @@
 // Alma's own browser, read-only (spec 036): six tools that reach the browser in main only through `Host.request`.
 // They validate, ask main, frame what a page said as data and map error codes to dictionary keys. No rule lives here that `shared/browser` or the manager decides.
 import * as z from 'zod/v4'
-import type { BrowserHostRequest, BrowserRun } from '../../shared/browser/host'
+import type { AnyBrowserRequest, BrowserRun } from '../../shared/browser/host'
 import { BROWSER_LIMITS } from '../../shared/browser/limits'
 import { frameBrowserText } from '../../shared/browser/frame'
 import { type BrowserReply, browserReply } from '../../shared/browser/reply'
@@ -17,12 +17,12 @@ const maxChars = z.number().int().min(BROWSER_LIMITS.outlineMin).max(BROWSER_LIM
 const RESULT_CHARS = BROWSER_LIMITS.outlineMax + 2_000
 const CATEGORY_WORDS: Record<string, string> = { bank: 'banking', health: 'health', mail: 'mail' }
 
-const runOf = (ctx: ToolContext): BrowserRun => {
+export const runOf = (ctx: ToolContext): BrowserRun => {
   const channel = ctx.runKind?.channel
   return { threadId: ctx.threadId ?? '', kind: ctx.runKind?.kind ?? 'attended', origin: channel === 'telegram' || channel === 'whatsapp' || channel === 'voice' || channel === 'remote' ? channel : 'desktop' }
 }
 
-const en = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>): string => (translate as (language: 'en', key: string, params?: unknown) => string)('en', key, params)
+export const en = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>): string => (translate as (language: 'en', key: string, params?: unknown) => string)('en', key, params)
 
 function errorOf(reply: Extract<BrowserReply, { ok: false }>): ToolError {
   switch (reply.code) {
@@ -67,11 +67,51 @@ function errorOf(reply: Extract<BrowserReply, { ok: false }>): ToolError {
       return new ToolError('tool.browser.entryDenied')
     case 'needs-address':
       return new ToolError('tool.browser.needsAddress')
+    case 'not-found':
+      return new ToolError('tool.browser.act.gone')
+    case 'hidden':
+      return new ToolError('tool.browser.act.hidden')
+    case 'covered':
+      return new ToolError('tool.browser.act.covered')
+    case 'disabled':
+      return new ToolError('tool.browser.act.disabled')
+    case 'not-text':
+      return new ToolError('tool.browser.act.notText')
+    case 'key-refused':
+      return new ToolError('tool.browser.act.keyRefused')
+    case 'no-option':
+      return new ToolError('tool.browser.act.noOption', { options: (reply.options ?? []).join(', ') })
+    case 'action-limit':
+      return new ToolError('tool.browser.act.limit', { count: reply.limit ?? 150 })
+    case 'window-hidden':
+      return new ToolError('tool.browser.act.windowHidden')
+    case 'use-submit':
+      return new ToolError('tool.browser.act.useSubmit')
+    case 'page-changed':
+      return new ToolError('tool.browser.act.pageChanged')
+    case 'handoff-timeout':
+      return new ToolError('tool.browser.handoff.timeout')
+    case 'secret-field':
+      return new ToolError('tool.browser.type.secretField')
+    case 'not-secret-field':
+      return new ToolError('tool.browser.type.notSecretField')
+    case 'upload-outside':
+      return new ToolError('tool.browser.upload.outside')
+    case 'upload-secret-name':
+      return new ToolError('tool.browser.upload.secretName')
+    case 'upload-executable':
+      return new ToolError('tool.browser.upload.executable')
+    case 'upload-missing':
+      return new ToolError('tool.browser.upload.missing')
+    case 'no-actions':
+      return new ToolError('tool.browser.act.notAllowed')
+    case 'act-failed':
+      return new ToolError('tool.browser.failed')
   }
 }
 
 /** Asks main; anything that is not a well-formed reply is a plain failure, and an error reply a `ToolError` (BR-2). */
-async function ask(ctx: ToolContext, request: BrowserHostRequest): Promise<Extract<BrowserReply, { ok: true }>> {
+export async function ask(ctx: ToolContext, request: AnyBrowserRequest): Promise<Extract<BrowserReply, { ok: true }>> {
   let reply: BrowserReply
   try {
     reply = browserReply.parse(JSON.parse((await ctx.host.request(request)).message))
@@ -83,15 +123,16 @@ async function ask(ctx: ToolContext, request: BrowserHostRequest): Promise<Extra
 }
 
 /** What the session reported plus, for a run that did not start on the PC, the line that says where the window is. */
-function trailer(ctx: ToolContext, reply: Extract<BrowserReply, { ok: true }>): string[] {
-  const lines = reply.notes.map((note) => en(`tool.browser.note.${note === 'non-get' ? 'nonGet' : note}`))
+export function trailer(ctx: ToolContext, reply: Extract<BrowserReply, { ok: true }>): string[] {
+  const noteKey = { 'non-get': 'nonGet', 'download-refused': 'downloadRefused' } as const
+  const lines = reply.notes.map((note) => en(`tool.browser.note.${note === 'non-get' || note === 'download-refused' ? noteKey[note] : note}`))
   if (ctx.runKind?.channel && ctx.runKind.channel !== 'company') lines.push(en('tool.browser.onPc'))
   return lines
 }
 
 // Address and title are the page's words too: they sit inside the data frame with the outline.
-const framed = (reply: Extract<BrowserReply, { ok: true }>, body: string): string => frameBrowserText(reply.url, `${en('tool.browser.header', { url: reply.url, title: reply.title })}\n\n${body}`)
-const joinLines = (parts: string[]): string => parts.filter(Boolean).join('\n')
+export const framed = (reply: Extract<BrowserReply, { ok: true }>, body: string): string => frameBrowserText(reply.url, `${en('tool.browser.header', { url: reply.url, title: reply.title })}\n\n${body}`)
+export const joinLines = (parts: string[]): string => parts.filter(Boolean).join('\n')
 
 function noteRead(ctx: ToolContext, reply: Extract<BrowserReply, { ok: true }>): void {
   if (!ctx.browserLog) return

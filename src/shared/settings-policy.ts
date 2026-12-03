@@ -35,7 +35,7 @@ function newRemotes(before: Servers, after: Servers): string[] {
     .map(([name]) => name)
 }
 
-export type SensitiveReason = 'stdio' | 'mcpRemote' | 'alwaysAllowMode' | 'alwaysAllowTools' | 'autoApprove' | 'runCommand' | 'allowMcp' | 'autoReview' | 'leaveReadOnly' | 'providerAddress' | 'homeAddress' | 'homeEngine' | 'mailConnection' | 'browserUnblock' | 'browserAllow' | 'browserOn'
+export type SensitiveReason = 'stdio' | 'mcpRemote' | 'alwaysAllowMode' | 'alwaysAllowTools' | 'autoApprove' | 'runCommand' | 'allowMcp' | 'autoReview' | 'leaveReadOnly' | 'providerAddress' | 'homeAddress' | 'homeEngine' | 'mailConnection' | 'browserUnblock' | 'browserAllow' | 'browserOn' | 'browserActions' | 'browserKeepLogins' | 'browserSiteAllow'
 type Detailed = { reason: SensitiveReason; names: string[] }
 
 const added = (before: readonly string[] = [], after: readonly string[] = []): string[] => after.filter((item) => !before.includes(item))
@@ -94,6 +94,11 @@ function sensitiveDetails(before: Pick<Settings, 'mcpServers'> & Partial<Setting
     const allowed = added(before.browser.allowed, after.browser.allowed)
     if (allowed.length) out.push({ reason: 'browserAllow', names: allowed })
     if (!before.browser.enabled && after.browser.enabled) out.push({ reason: 'browserOn', names: [] })
+    // Spec 037 AC-6.6: letting Alma click and type, keeping logins and a standing «Always allow» widen what she may do; the opposite is ordinary.
+    if (!before.browser.actions && after.browser.actions) out.push({ reason: 'browserActions', names: [] })
+    if (!before.browser.keepLogins && after.browser.keepLogins) out.push({ reason: 'browserKeepLogins', names: [] })
+    const sites = (after.browser.alwaysAllow ?? []).filter((entry) => !(before.browser?.alwaysAllow ?? []).some((old) => old.host === entry.host && old.kind === entry.kind))
+    if (sites.length) out.push({ reason: 'browserSiteAllow', names: sites.map((entry) => `${entry.host} (${entry.kind})`) })
   }
   return out
 }

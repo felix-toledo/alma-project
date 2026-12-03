@@ -5,7 +5,7 @@ import { formatDateTime } from '../shared/i18n/format'
 import { ATTACHMENTS_SYSTEM_SENTENCE } from '../shared/attach/compose'
 import { translate, translateText } from '../shared/i18n/messages'
 import type { AgentProfile, Block, ChatMessage, EventScope, Language, LiveEvent, ProviderId, Routine, Settings, SubagentRun, Thread, ToolState, ToolText, Usage } from '../shared/types'
-import { authorize, type ApprovalBroker } from './approval'
+import { authorize, standingOf, type ApprovalBroker } from './approval'
 import { expandAttachments } from './attachments/expand'
 import { readAttachmentTool } from './attachments/read-tool'
 import type { AttachmentReader } from './attachments/store'
@@ -29,8 +29,12 @@ import { homeTools, lookAtImageTool } from './tools/home'
 import type { HomeService } from './home'
 import { followUpTool, offersFollowups } from './tools/followup'
 import { browserTools } from './tools/browser'
-import { offersBrowser, type RunKind } from '../shared/browser/offers'
-import { PAGE_TEXT_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE } from '../shared/browser/frame'
+import { browserActionTools } from './tools/browser-actions'
+import { offersBrowser, offersBrowserActions, type RunKind } from '../shared/browser/offers'
+import { BROWSE_ONLY_IF_NEEDED_SENTENCE, CAPTCHA_SENTENCE, HANDOFF_FIRST_SENTENCE, PAGE_TEXT_SENTENCE, PREFER_BROWSER_TOOLS_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE } from '../shared/browser/frame'
+import { CHROME_MCP } from '../shared/browser/chrome-preset'
+import { browserReply } from '../shared/browser/reply'
+import { BROWSER_MAX_TURNS } from '../shared/browser/limits'
 import { personTextsOf } from '../shared/browser/person-texts'
 import { hostsNote } from '../shared/browser/hosts-note'
 import { OFFICE_GUIDE } from './tools/office'
@@ -70,6 +74,8 @@ export interface RunContext {
   emit(event: LiveEvent): void
   persist(): void
   rememberAlwaysAllow(toolName: string): void
+  /** The person chose «Always allow on <site>» on a submission card (spec 037 AC-2.9). */
+  rememberSiteAllow?(entry: { host: string; kind: 'submit' | 'upload' }): void
   /** Persists routines created or deleted by an agent. */
   saveRoutines(routines: Routine[]): void
   /** Sends a message to the user's bound Telegram chat; false if Telegram isn't connected. */
@@ -106,6 +112,35 @@ export interface RunContext {
 const browserOffered = (ctx: RunContext): boolean =>
   offersBrowser({ depth: ctx.depth, unattended: !!ctx.unattended, unattendedAsked: ctx.runKind?.asked ?? false, hasSeat: !!ctx.company, channel: ctx.thread.channel, ownerTurn: ctx.ownerTurn ?? true, switchOn: ctx.getSettings().browser.enabled })
 
+/** Whether the owner's Telegram turn has the window open and visible, asked once at the start of the run (spec 037 AC-1.10). */
+const windowStates = new WeakMap<RunContext, { open: boolean; visible: boolean }>()
+
+const browserActionsOffered = (ctx: RunContext): boolean => {
+  const window = windowStates.get(ctx)
+  return offersBrowserActions({
+    depth: ctx.depth,
+    unattended: !!ctx.unattended,
+    unattendedAsked: ctx.runKind?.asked ?? false,
+    hasSeat: !!ctx.company,
+    channel: ctx.thread.channel,
+    ownerTurn: ctx.ownerTurn ?? true,
+    switchOn: ctx.getSettings().browser.enabled,
+    actionsOn: ctx.getSettings().browser.actions,
+    windowOpen: window?.open ?? false,
+    windowVisible: window?.visible ?? false
+  })
+}
+
+async function learnWindow(ctx: RunContext): Promise<void> {
+  if (ctx.thread.channel !== 'telegram' || !ctx.getSettings().browser.actions) return
+  try {
+    const reply = browserReply.parse(JSON.parse((await ctx.host.request({ action: 'browser.window' })).message))
+    if (reply.ok && reply.window) windowStates.set(ctx, reply.window)
+  } catch {
+    // no window state: no action tools
+  }
+}
+
 /** What the browser tools of one run did (spec 036), kept per run. */
 const browserLogs = new WeakMap<RunContext, BrowserLog>()
 const browserLogOf = (ctx: RunContext): BrowserLog => {
@@ -133,7 +168,8 @@ export function appTools(ctx: RunContext): ToolDefinition[] {
     ...(offersSettingsTools({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? [updateSettingsTool] : []),
     ...(offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups }) ? [followUpTool] : []),
     ...(ctx.depth === 0 && ctx.thread.channel === 'voice' ? [endVoiceConversationTool] : []),
-    ...(browserOffered(ctx) ? browserTools : [])
+    ...(browserOffered(ctx) ? browserTools : []),
+    ...(browserActionsOffered(ctx) ? browserActionTools : [])
   ]
 }
 
@@ -189,6 +225,10 @@ function systemPrompt(profile: AgentProfile, ctx: RunContext, canDelegate: boole
   // Present only with the tool (spec 035 AC-8.1): in English, whatever the app language.
   if (offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups })) parts.push(FOLLOWUP_RULE)
   if (browserOffered(ctx)) parts.push(PAGE_TEXT_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE)
+  if (browserActionsOffered(ctx)) {
+    parts.push(HANDOFF_FIRST_SENTENCE, BROWSE_ONLY_IF_NEEDED_SENTENCE, CAPTCHA_SENTENCE)
+    if (CHROME_MCP in ctx.getSettings().mcpServers) parts.push(PREFER_BROWSER_TOOLS_SENTENCE)
+  }
   const channel = ctx.depth === 0 && ctx.thread.channel ? CHANNEL_GUIDES[ctx.thread.channel] : ''
   if (channel) parts.push(channel)
   if (ctx.company) parts.push(companyContext(ctx.company, ctx.getSettings()))
@@ -304,6 +344,8 @@ async function finishBrowser(ctx: RunContext, messages: ChatMessage[]): Promise<
 }
 
 async function runLoop(profile: AgentProfile, messages: ChatMessage[], ctx: RunContext): Promise<string> {
+  await learnWindow(ctx)
+  const maxIterations = browserActionsOffered(ctx) ? BROWSER_MAX_TURNS : MAX_ITERATIONS
   const builtins = profile.tools.map((name) => builtinToolsByName.get(name)).filter((t): t is ToolDefinition => !!t)
   // Company agents work for their company only: the user's own agents don't delegate to them.
   const delegates = ctx.getSettings().agents.filter((a) => a.id !== profile.id && !a.companyId)
@@ -322,7 +364,7 @@ async function runLoop(profile: AgentProfile, messages: ChatMessage[], ctx: RunC
   // Retrieved once per user message: the system prompt then stays fixed across tool iterations (prompt cache).
   const system = systemPrompt(profile, ctx, canDelegate, await knowledgeContext(ctx, lastUserText(messages)))
 
-  for (let iteration = 0; iteration < MAX_ITERATIONS && !ctx.signal.aborted; iteration++) {
+  for (let iteration = 0; iteration < maxIterations && !ctx.signal.aborted; iteration++) {
     const turn = await provider.streamTurn({
       model: profile.model,
       // In a spoken conversation every second of thinking is dead air: answer fast, think little.
@@ -472,6 +514,8 @@ async function executeTool(
     autoApprove: [...(ctx.company ? [...(profile.autoApproveTools ?? []), ...COMPANY_AUTO_APPROVE] : (profile.autoApproveTools ?? [])), ...(ctx.autoApprove ?? [])],
     preview,
     alwaysAsk: builtin?.alwaysAsk?.(input, toolContext) ?? false,
+    standing: standingOf(builtin, input, toolContext, preview),
+    rememberSiteAllow: ctx.rememberSiteAllow,
     webRead: browserLogOf(ctx).read,
     signal: ctx.signal,
     broker: ctx.approvals,

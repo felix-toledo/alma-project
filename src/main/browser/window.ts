@@ -14,6 +14,9 @@ export interface WatchWindow {
   setBar(state: BrowserBarState): void
   onStop(cb: () => void): void
   onAnswer(cb: (allow: boolean) => void): void
+  onTake(cb: () => void): void
+  onGive(cb: () => void): void
+  onKeep(cb: (keep: boolean) => void): void
   onClosed(cb: () => void): void
   destroy(): void
 }
@@ -29,7 +32,7 @@ export function createWatchWindow(options: { session: Session; show: boolean; in
   let last = options.initial
   const layout = (): void => {
     const { width, height } = window.getContentBounds()
-    const top = last.entry ? CARD_HEIGHT : BAR_HEIGHT
+    const top = last.entry || last.keep ? CARD_HEIGHT : BAR_HEIGHT
     bar.setBounds({ x: 0, y: 0, width, height: top })
     page.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) })
   }
@@ -42,6 +45,9 @@ export function createWatchWindow(options: { session: Session; show: boolean; in
   let stop: () => void = () => {}
   let answer: (allow: boolean) => void = () => {}
   let closed: () => void = () => {}
+  let take: () => void = () => {}
+  let give: () => void = () => {}
+  let keep: (keep: boolean) => void = () => {}
   let destroyed = false
   // Only the bar's own contents may press Stop or answer the card: a page cannot (it has no preload and another sender).
   const fromBar = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean => event.sender === bar.webContents
@@ -51,16 +57,31 @@ export function createWatchWindow(options: { session: Session; show: boolean; in
   const onAnswer = (event: Electron.IpcMainEvent, allow: unknown): void => {
     if (fromBar(event) && typeof allow === 'boolean') answer(allow)
   }
+  const onTake = (event: Electron.IpcMainEvent): void => {
+    if (fromBar(event)) take()
+  }
+  const onGive = (event: Electron.IpcMainEvent): void => {
+    if (fromBar(event)) give()
+  }
+  const onKeep = (event: Electron.IpcMainEvent, answer: unknown): void => {
+    if (fromBar(event) && typeof answer === 'boolean') keep(answer)
+  }
   const onState = (event: Electron.IpcMainInvokeEvent): BrowserBarState => {
     if (!fromBar(event)) throw new TypeError('rejected')
     return last
   }
   ipcMain.on('browserbar:stop', onStop)
   ipcMain.on('browserbar:answer', onAnswer)
+  ipcMain.on('browserbar:take', onTake)
+  ipcMain.on('browserbar:give', onGive)
+  ipcMain.on('browserbar:keep', onKeep)
   ipcMain.handle('browserbar:state', onState)
   const release = (): void => {
     ipcMain.removeListener('browserbar:stop', onStop)
     ipcMain.removeListener('browserbar:answer', onAnswer)
+    ipcMain.removeListener('browserbar:take', onTake)
+    ipcMain.removeListener('browserbar:give', onGive)
+    ipcMain.removeListener('browserbar:keep', onKeep)
     ipcMain.removeHandler('browserbar:state')
   }
   window.on('closed', () => {
@@ -84,6 +105,15 @@ export function createWatchWindow(options: { session: Session; show: boolean; in
     },
     onClosed(cb) {
       closed = cb
+    },
+    onTake(cb) {
+      take = cb
+    },
+    onGive(cb) {
+      give = cb
+    },
+    onKeep(cb) {
+      keep = cb
     },
     destroy() {
       destroyed = true

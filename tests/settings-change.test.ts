@@ -17,7 +17,7 @@ const setPath = (root: Record<string, unknown>, path: string[], value: unknown):
   if (rest.length) setPath(root[head] as Record<string, unknown>, rest, value)
   else root[head] = value
 }
-const CANDIDATES: unknown[] = ['https://example.org', 'external', true, false, 'x', 'es', 'en', 'meta', 'xai', '', '07:30', 0.5, 0.9, 1, 2, 3, 30, 1000, 1500, ['a'], 'local', 'off', 'needs-approval', 'blocked', 'whisper-small', 'windows', 'eleven_flash_v2_5', 'openai', 'high']
+const CANDIDATES: unknown[] = ['https://example.org', 'external', true, false, 'x', 'es', 'en', 'meta', 'xai', '', '07:30', 0.5, 0.9, 1, 2, 3, 30, 1000, 1500, ['a'], 'local', 'off', 'needs-approval', 'blocked', 'whisper-small', 'windows', 'eleven_flash_v2_5', 'openai', 'high', [{ host: 'shop.example', kind: 'submit' }]]
 
 describe('applyChanges', () => {
   it('AC-2.4 one field keeps the rest of its section', () => {

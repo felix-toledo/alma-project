@@ -1,12 +1,20 @@
 // The Electron shell of Alma's browser (spec 036, ADR 0026): an in-memory session, a view in a window, the page driven through `webContents.debugger`.
 // Thin on purpose: every rule is in shared/browser and main/browser/{manager,session}.ts; this file is checked by hand against real pages (tasks T62, T67).
-import { app, session as electronSession, type WebContents } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { app, session as electronSession, type DownloadItem, type WebContents } from 'electron'
+import { ATTACH_LIMITS } from '../../shared/attach/rules'
 import type { BrowserBarState } from '../../shared/browser/bar'
+import type { AxNode } from '../../shared/browser/outline'
+import { hostMatches } from '../../shared/browser/url'
 import { browserUserAgent, explainLoadError } from '../../shared/browser/url'
 import type { Language } from '../../shared/i18n/language'
 import { axNodesToTree, type CdpAxNode } from './ax'
 import type { Engine, EnginePage, EngineRules } from './manager'
-import { configureContents, configureSession, ownPartition, type ContentsLike, type SessionLike } from './session'
+import { pageActions } from './page-actions'
+import { configureContents, configureSession, ownPartition, PERSISTENT_PARTITION, type ContentsLike, type SessionLike } from './session'
 import { createWatchWindow } from './window'
 
 export interface EngineDeps {
@@ -24,11 +32,65 @@ const SCROLL = {
 } as const
 const POSITION = '(() => { const h = document.documentElement.scrollHeight; const y = window.scrollY + window.innerHeight; return { percent: h ? Math.min(100, Math.round((y / h) * 100)) : 100, more: y < h - 2 } })()'
 
+const FIELDS = new Set(['textbox', 'searchbox', 'combobox'])
+
+/** The nodes of text fields the page marks as taking a secret: the outline reads them as hidden and the manager refuses to type into them (037 AC-3.2). */
+async function markSecrets(tree: AxNode[], isSecret: (id: number) => Promise<boolean>): Promise<void> {
+  const fields: AxNode[] = []
+  const walk = (node: AxNode): void => {
+    if (FIELDS.has(node.role) && node.id !== undefined && !node.hidden) fields.push(node)
+    for (const child of node.children) walk(child)
+  }
+  for (const root of tree) walk(root)
+  // ponytail: the first 150 fields; a page with more shows the rest as ordinary fields, and main still refuses password-typed ones at typing time.
+  for (const node of fields.slice(0, 150)) if (await isSecret(node.id as number)) node.secret = true
+}
+
+/** A download goes to a temporary file, is read back and removed; the manager judges the bytes and saves them to the attachment store (037 AC-5.1). Over the limit it is cancelled unread. */
+function keepDownload(item: DownloadItem, rules: EngineRules): void {
+  const name = item.getFilename()
+  const total = item.getTotalBytes()
+  if (total > ATTACH_LIMITS.maxFileBytes) {
+    item.cancel()
+    void rules.downloaded?.({ name, tooBig: total })
+    return
+  }
+  const path = join(tmpdir(), `alma-dl-${randomUUID()}`)
+  item.setSavePath(path)
+  item.once('done', (_event, state) => {
+    if (state !== 'completed') return void rm(path, { force: true })
+    void readFile(path)
+      .then((bytes) => (bytes.length > ATTACH_LIMITS.maxFileBytes ? rules.downloaded?.({ name, tooBig: bytes.length }) : rules.downloaded?.({ name, bytes })))
+      .catch(() => {})
+      .finally(() => void rm(path, { force: true }))
+  })
+}
+
 export function electronEngine(deps: EngineDeps): Engine {
+  const persistentSession = () => electronSession.fromPartition(PERSISTENT_PARTITION)
   return {
-    async create(partitionName: string, rules: EngineRules, showWindow: boolean): Promise<EnginePage> {
-      // Not `persist:`: the session lives in memory and goes with the run (AC-3.1, AC-3.2).
-      const ses = electronSession.fromPartition(ownPartition(partitionName))
+    persistentStorage: () => ({
+      async hosts() {
+        const cookies = await persistentSession().cookies.get({})
+        return [...new Set(cookies.map((cookie) => (cookie.domain ?? '').replace(/^[.]/, '')).filter(Boolean))]
+      },
+      async deleteHosts(hosts) {
+        const ses = persistentSession()
+        for (const cookie of await ses.cookies.get({})) {
+          const domain = (cookie.domain ?? '').replace(/^[.]/, '')
+          if (hosts.some((host) => hostMatches(host, domain))) await ses.cookies.remove(`https://${domain}${cookie.path ?? '/'}`, cookie.name).catch(() => {})
+        }
+        for (const host of hosts) await ses.clearStorageData({ origin: `https://${host}` }).catch(() => {})
+      },
+      async eraseAll() {
+        const ses = persistentSession()
+        await ses.clearStorageData().catch(() => {})
+        await ses.clearCache().catch(() => {})
+      }
+    }),
+    async create(partitionName: string, rules: EngineRules, showWindow: boolean, persistent = false): Promise<EnginePage> {
+      // A run's session lives in memory and goes with it (AC-3.1, AC-3.2); only the persistent one of 037 has `persist:` and a name of its own.
+      const ses = electronSession.fromPartition(persistent ? PERSISTENT_PARTITION : ownPartition(partitionName))
       let fileAnswer = false
       configureSession(ses as unknown as SessionLike, {
         rules: rules.current,
@@ -39,9 +101,12 @@ export function electronEngine(deps: EngineDeps): Engine {
         refused: rules.refused,
         file: () => {
           fileAnswer = true
-        }
+        },
+        submitting: rules.submitting,
+        download: { on: rules.downloadsOn, take: (item) => void keepDownload(item as DownloadItem, rules) }
       })
-      let bar: BrowserBarState = { address: '', status: { key: 'browser.status.idle' }, language: deps.language(), busy: false }
+      // An attended run with the actions on may hand the browser over; the manager decides whether it is one.
+      let bar: BrowserBarState = { address: '', status: { key: 'browser.status.idle' }, language: deps.language(), busy: false, canTakeControl: true }
       const watch = createWatchWindow({ session: ses, show: showWindow, initial: bar, barUrl: deps.barUrl, barPreload: deps.barPreload, icon: deps.icon })
       const contents: WebContents = watch.page.webContents
       const push = (change: Partial<BrowserBarState>): void => {
@@ -66,7 +131,14 @@ export function electronEngine(deps: EngineDeps): Engine {
         } else if (method === 'Page.fileChooserOpened') rules.note('chooser')
       })
 
+      const acting = pageActions(contents, watch.window, send)
       let destroyed = false
+      let keep: ((answer: 'keep' | 'not-now') => void) | undefined
+      watch.onKeep((answer) => {
+        keep?.(answer ? 'keep' : 'not-now')
+        keep = undefined
+        push({ keep: undefined })
+      })
       let entry: ((answer: 'allow' | 'deny') => void) | undefined
       watch.onAnswer((allow) => {
         entry?.(allow ? 'allow' : 'deny')
@@ -94,7 +166,9 @@ export function electronEngine(deps: EngineDeps): Engine {
         },
         async tree() {
           const { nodes } = await send<{ nodes: CdpAxNode[] }>('Accessibility.getFullAXTree')
-          return axNodesToTree(nodes)
+          const tree = axNodesToTree(nodes)
+          await markSecrets(tree, acting.isSecretField)
+          return tree
         },
         async screenshot() {
           const { data } = await send<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality: 70 })
@@ -117,6 +191,16 @@ export function electronEngine(deps: EngineDeps): Engine {
             push({ entry: { host, category } })
           })
         },
+        acting,
+        askKeep(question) {
+          return new Promise((resolve) => {
+            keep = resolve
+            push({ keep: question })
+          })
+        },
+        setHandoff: (reason) => push({ handoff: reason === null ? undefined : { reason }, status: { key: reason === null ? 'browser.status.idle' : 'browser.status.handoff' } }),
+        onTakeControl: (cb) => watch.onTake(cb),
+        onGiveBack: (cb) => watch.onGive(cb),
         onClosedByPerson: (cb) => watch.onClosed(cb),
         onStop: (cb) => watch.onStop(cb),
         destroy() {
@@ -124,8 +208,11 @@ export function electronEngine(deps: EngineDeps): Engine {
           destroyed = true
           if (!contents.isDestroyed()) contents.debugger.detach()
           watch.destroy()
-          void ses.clearStorageData().catch(() => {})
-          void ses.clearCache().catch(() => {})
+          // The persistent session is cleaned by the manager, site by site (037 AC-4.2).
+          if (!persistent) {
+            void ses.clearStorageData().catch(() => {})
+            void ses.clearCache().catch(() => {})
+          }
         }
       }
     }
