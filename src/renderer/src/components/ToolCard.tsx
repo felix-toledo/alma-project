@@ -8,6 +8,7 @@ import { toolLabel, toolSummary } from '../lib/format'
 import { openNote } from '../vault/vaultLib'
 import type { Draft } from '../lib/state'
 import { CompanyProposalCard } from './CompanyProposalCard'
+import { McpServerCard } from './McpServerCard'
 // biome-ignore lint/suspicious/noImportCycles: tool cards render nested message lists (sub-agent runs)
 import { MessageList } from './MessageList'
 import { WorkspaceImage } from './WorkspaceImage'
@@ -112,8 +113,17 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
   const status = approval ? 'pending-approval' : state?.status
   const generatedPath = (use.name === 'generate_image' || use.name === 'compose_image') && result && !result.is_error ? generatedImagePath(result.content) : undefined
   const notePath = result && !result.is_error ? knowledgeNotePath(use.name, use.input, result.content, language) : undefined
+  // The password fields of an MCP proposal (spec 052): sent to main before the answer, so they are there when the apply asks.
+  const [secrets, setSecrets] = useState<Record<string, string>>({})
   const respond = (decision: 'allow' | 'deny' | 'always'): void => {
-    if (approval) void request({ method: 'approval.respond', approvalId: approval.approvalId, decision })
+    if (!approval) return
+    const server = approval.preview?.mcpServer?.name
+    const answer = (): void => void request({ method: 'approval.respond', approvalId: approval.approvalId, decision })
+    if (!server) return answer()
+    const typed = Object.fromEntries(Object.entries(secrets).filter(([, value]) => value))
+    const staged = decision === 'allow' && Object.keys(typed).length ? window.desktop.mcp.stageSecrets(approval.threadId, server, typed) : window.desktop.mcp.dropSecrets(approval.threadId, server)
+    setSecrets({})
+    void staged.finally(answer)
   }
 
   return (
@@ -152,6 +162,8 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
           </div>
           {approval.preview?.company ? (
             <CompanyProposalCard proposal={approval.preview.company} />
+          ) : approval.preview?.mcpServer ? (
+            <McpServerCard view={approval.preview.mcpServer} values={secrets} onValues={setSecrets} />
           ) : approval.preview ? (
             <PostPreview
               image={approval.preview.imageDataUrl ? <img className="post-image" src={approval.preview.imageDataUrl} alt={t('toolcard.postImage')} /> : undefined}

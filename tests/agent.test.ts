@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { initAudit } from '../src/shared/audit'
 import { defaultSettings } from '../src/shared/defaults'
 import type { Block, Company, LiveEvent, Settings, Thread } from '../src/shared/types'
 import type { CompanyEngine } from '../src/coordinator/company/engine'
@@ -297,6 +298,110 @@ describe('agent loop', () => {
         : turn([text('ok')])
     await start('publicá', 'community-manager')
     expect(thread.toolStates.p1).toMatchObject({ status: 'denied' })
+  })
+})
+
+describe('connect_mcp in a run (spec 052)', () => {
+  const proposal = { type: 'http', name: 'monday', url: 'https://mcp.monday.com/mcp' }
+  let sent: { action: string }[]
+  const run = (): Promise<string> => {
+    sent = []
+    thread.messages.push({ role: 'user', content: [text('connect monday')], ts: Date.now() })
+    const host = { request: async (request: { action: string }) => (sent.push(request), { ok: true, message: 'applied' }) }
+    return runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, { ...context(), host })
+  }
+  const callOnce = (): void => {
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('m1', 'connect_mcp', proposal)]) : turn([text(lastToolResults(request)[0].content)]))
+  }
+
+  it('AC-2.2 connect_mcp is denied in read-only mode', async () => {
+    settings.approvalMode = 'blocked'
+    callOnce()
+    await run()
+    expect(events.some((e) => e.type === 'approval.request')).toBe(false)
+    expect(thread.toolStates.m1).toMatchObject({ status: 'denied' })
+    expect(sent).toEqual([])
+  })
+
+  it('AC-2.5 a refused card saves nothing', async () => {
+    autoRespond('deny')
+    callOnce()
+    const final = await run()
+    expect(final).toMatch(/Rejected by the user/)
+    expect(thread.toolStates.m1.status).toBe('denied')
+    expect(sent).toEqual([])
+  })
+
+  it('AC-2.1 the card carries the server preview, asks even in always-allow mode and offers no "always"', async () => {
+    settings.approvalMode = 'always-allow'
+    settings.alwaysAllowTools = ['connect_mcp']
+    autoRespond('allow')
+    callOnce()
+    await run()
+    const request = events.find((e) => e.type === 'approval.request')
+    expect(request).toMatchObject({ approval: { allowAlways: false, preview: { mcpServer: { name: 'monday', url: 'https://mcp.monday.com/mcp' } } } })
+    expect(sent).toEqual([expect.objectContaining({ action: 'settings.apply' })])
+  })
+
+  it('AC-7.5 audits mcp.connect with name, type and outcome, never a URL query or a value', async () => {
+    initAudit(workspace, 'coordinator')
+    const query = 'NEEDLE-query-token'
+    for (const decision of ['allow', 'deny'] as const) {
+      events = []
+      autoRespond(decision)
+      script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse(`m-${decision}`, 'connect_mcp', { ...proposal, url: `${proposal.url}?key=${query}` })]) : turn([text('ok')]))
+      await run()
+    }
+    const file = join(workspace, 'audit', `coordinator-${new Date().toISOString().slice(0, 7)}.jsonl`)
+    const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>)
+    const ours = lines.filter((line) => line['target'] === 'connect_mcp')
+    expect(ours.map((line) => [line['action'], line['outcome']])).toEqual([['mcp.connect', 'ok'], ['mcp.connect', 'denied']])
+    expect(ours[0]).toMatchObject({ actor: 'agent', detail: { server: 'monday', type: 'http' } })
+    expect(readFileSync(file, 'utf8')).not.toContain(query)
+  })
+
+  it('AC-1.1 a page text never becomes a proposal without the card', async () => {
+    // the model "read" an injected instruction and calls the tool: nothing is saved until a person answers the card
+    callOnce()
+    const pending = run()
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'approval.request')).toBe(true))
+    expect(sent).toEqual([])
+    const request = events.find((e) => e.type === 'approval.request')
+    if (request?.type !== 'approval.request') throw new Error('no card')
+    broker.respond(request.approval.approvalId, 'deny', 'desktop')
+    await pending
+    expect(sent).toEqual([])
+    const { connectMcpTool } = await import('../src/coordinator/tools/mcp-connect')
+    expect(connectMcpTool.description).toMatch(/untrusted/)
+  })
+
+  it('AC-1.2 no card when nothing was found', async () => {
+    // the model has nothing to propose and still calls: empty, half or invalid proposals never reach a card
+    for (const bad of [{ type: 'http', name: '', url: '' }, { type: 'http', name: 'x' }, { type: 'stdio', name: 'x', command: '' }, { type: 'stdio', name: 'x', command: 'npx', args: ['pkg'] }]) {
+      events = []
+      script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('m1', 'connect_mcp', bad)]) : turn([text('ok')]))
+      await run()
+      expect(events.some((e) => e.type === 'approval.request')).toBe(false)
+      expect(thread.toolStates.m1.status).toBe('error')
+      expect(sent).toEqual([])
+    }
+  })
+
+  it('AC-1.3 a given URL needs no lookup', async () => {
+    autoRespond('allow')
+    callOnce()
+    await run()
+    // the only tool the model called is connect_mcp: no web search or fetch came first
+    expect(Object.keys(thread.toolStates)).toEqual(['m1'])
+    expect(sent).toEqual([expect.objectContaining({ action: 'settings.apply' })])
+  })
+
+  it('AC-1.4 the tool is not offered outside the desktop', async () => {
+    thread.channel = 'telegram'
+    callOnce()
+    await run()
+    expect(sent).toEqual([])
+    expect(thread.toolStates.m1.status).toBe('error')
   })
 })
 

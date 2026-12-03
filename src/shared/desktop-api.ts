@@ -31,6 +31,11 @@ export interface DesktopApi {
     setDefault(id: string): Promise<PublicSettings>
     setPassword(id: string, password: string): Promise<PublicSettings>
   }
+  /** The password fields of a connect card (spec 052): the values go to main's memory and are used once by the apply, never to the coordinator. */
+  mcp: {
+    stageSecrets(threadId: string, server: string, values: Record<string, string>): Promise<void>
+    dropSecrets(threadId: string, server: string): Promise<void>
+  }
   settings: {
     get(): Promise<PublicSettings>
     update(patch: Partial<PublicSettings>): Promise<PublicSettings>

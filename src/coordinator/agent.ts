@@ -22,6 +22,7 @@ import type { ToolSpec } from './providers/types'
 import { builtinToolsByName } from './tools'
 import { companyTools } from './tools/company'
 import { companyAuthoringTools, offersCompanyAuthoring } from './tools/company-authoring'
+import { connectMcpTool, offersMcpConnect } from './tools/mcp-connect'
 import { homeTools, lookAtImageTool } from './tools/home'
 import type { HomeService } from './home'
 import { followUpTool, offersFollowups } from './tools/followup'
@@ -32,7 +33,7 @@ import { sendTelegramTool } from './tools/telegram'
 import { endVoiceConversationTool } from './tools/voice'
 import { webTools } from './tools/web'
 import { whatsAppTools } from './tools/whatsapp'
-import { jsonSchemaOf, ToolError, truncateMiddle, type AuditDetail, type CompanyAuthoringHost, type Host, type ToolContext, type ToolDefinition } from './tools/types'
+import { jsonSchemaOf, ToolError, truncateMiddle, type AuditDetail, type CompanyAuthoringHost, type Host, type McpConnectPort, type ToolContext, type ToolDefinition } from './tools/types'
 import type { SearchHost } from './tools/search/types'
 
 const MAX_ITERATIONS = 80
@@ -50,6 +51,8 @@ export interface RunContext {
   depth: number
   approvals: ApprovalBroker
   mcp: McpToolPort
+  /** Only for `connect_mcp` (spec 052); absent in tests that do not need the state of a saved server. */
+  mcpConnect?: McpConnectPort
   host: Host
   /** The active vault: its memories and relevant notes go into the prompt, and its tools are offered. */
   knowledge: KnowledgeBase | null
@@ -99,6 +102,7 @@ export function appTools(ctx: RunContext): ToolDefinition[] {
     ...(ctx.whatsapp ? whatsAppTools : []),
     ...(ctx.company ? companyTools : []),
     ...(ctx.authoring && offersCompanyAuthoring({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? companyAuthoringTools : []),
+    ...(offersMcpConnect({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? [connectMcpTool] : []),
     ...(offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups }) ? [followUpTool] : []),
     ...(ctx.depth === 0 && ctx.thread.channel === 'voice' ? [endVoiceConversationTool] : [])
   ]
@@ -372,6 +376,7 @@ async function executeTool(
     inboxDir: ctx.inboxDir,
     attachments: ctx.attachments,
     search: ctx.search,
+    mcp: ctx.mcpConnect,
     followups: ctx.followups ?? undefined,
     sendTelegramPhoto: ctx.sendTelegramPhoto
   }

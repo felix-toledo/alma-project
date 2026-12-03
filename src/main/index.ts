@@ -31,6 +31,7 @@ import type {
   Settings
 } from '../shared/types'
 import { audit, initAudit } from '../shared/audit'
+import { createSecretStage, fillSecrets, StagedSecrets } from '../shared/mcp-connect'
 import { unmaskMcp } from '../shared/mcp-secrets'
 import { translate } from '../shared/i18n/messages'
 import { OAUTH_LOGIN_TIMEOUT_MS } from '../shared/oauth'
@@ -39,12 +40,13 @@ import { IDLE_POLL_MS } from '../shared/presence'
 import { planRemoteChange, stripRemotePatch } from '../shared/remote/confirmations'
 import { Grants, inspectGranted, openableAttachment, pickPaths, readGranted, touchesAttachmentStore } from './attach'
 import { newCommands } from './guard'
+import { confirmationsOwed, decideAgentChange } from '../shared/settings-policy'
 import { connectInstagram, disconnectInstagram, instagramStatus, publishToInstagram } from './instagram'
 import { mailChannels } from './mail-channels'
 import { createCredentialStore } from './oauth/credentials'
 import { createOAuthHostHandler, isOAuthRequest } from './oauth/host'
 import { createLoopback } from './oauth/loopback'
-import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, REMOTE_OPEN_URLS, remoteDialog, securityDialog, trayMenu, trayState } from './messages'
+import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, mcpRemoteLines, REMOTE_OPEN_URLS, remoteDialog, securityDialog, trayMenu, trayState } from './messages'
 import { movedExclusions } from './remote-exclusions'
 import { type TrackerInput, type TrackerState, trackPresence } from './presence'
 import { renderSvgToPng } from './render'
@@ -118,7 +120,8 @@ function pushSettings(updated: Settings): void {
 }
 
 /** The settings save behind both the window and the tray kill switch (spec 026 T34). */
-function updateSettings(patch: Partial<PublicSettings>): PublicSettings {
+function updateSettings(patch: Partial<PublicSettings>, origin: 'window' | 'agent' = 'window'): PublicSettings {
+  const actor = origin === 'agent' ? 'agent' : 'user'
   // The two changes that hand an agent more power than the person gave it get a native confirmation first.
   const commands = patch.mcpServers ? newCommands(settings.get().mcpServers, unmaskMcp(patch.mcpServers, settings.get().mcpServers)) : []
   const unlocking = patch.approvalMode === 'always-allow' && settings.get().approvalMode !== 'always-allow'
@@ -134,8 +137,21 @@ function updateSettings(patch: Partial<PublicSettings>): PublicSettings {
       detail: text.detail
     })
     if (answer !== 0) {
-      audit({ action: 'settings.update', actor: 'user', target: commands.length ? 'mcpServers' : 'approvalMode', outcome: 'denied' })
-      throw new Error(mainError(settings.get().language, 'cancelled'))
+      audit({ action: 'settings.update', actor, target: commands.length ? 'mcpServers' : 'approvalMode', outcome: 'denied' })
+      throw new CancelledError(mainError(settings.get().language, 'cancelled'))
+    }
+  }
+  // A remote server an agent proposed owes its own native confirmation as well (spec 052 AC-3.2); the window's own edits do not (AC-3.4).
+  const remotes =
+    origin === 'agent' && patch.mcpServers
+      ? confirmationsOwed(settings.get(), { mcpServers: unmaskMcp(patch.mcpServers, settings.get().mcpServers) }, 'agent').flatMap((owed) => (owed.kind === 'mcpRemote' ? owed.names : []))
+      : []
+  if (remotes.length) {
+    const text = securityDialog(settings.get().language, 'mcp-remote', mcpRemoteLines(settings.get().language, unmaskMcp(patch.mcpServers!, settings.get().mcpServers), remotes))
+    const answer = dialog.showMessageBoxSync(mainWindow!, { type: 'warning', buttons: [text.allow, text.cancel], defaultId: 1, cancelId: 1, title: text.title, message: text.message, detail: text.detail })
+    if (answer !== 0) {
+      audit({ action: 'settings.update', actor, target: 'mcpServers', outcome: 'denied' })
+      throw new CancelledError(mainError(settings.get().language, 'cancelled'))
     }
   }
   // Remote access widenings get one native confirmation each; a refusal saves nothing (spec 026 BR-29, AC-1.4).
@@ -171,7 +187,7 @@ function updateSettings(patch: Partial<PublicSettings>): PublicSettings {
   pushSettings(settings.update(effective))
   // The ones that widen what agents may do get their new value in the trail; the rest, just the name.
   if (changed.length) {
-    audit({ action: 'settings.update', actor: 'user', target: changed.join(','), outcome: 'ok', ...(changed.includes('approvalMode') ? { detail: { approvalMode: settings.get().approvalMode } } : {}) })
+    audit({ action: 'settings.update', actor, target: changed.join(','), outcome: 'ok', ...(changed.includes('approvalMode') ? { detail: { approvalMode: settings.get().approvalMode } } : {}) })
   }
   return settings.getPublic()
 }
@@ -249,9 +265,46 @@ function oauthHandler(): ReturnType<typeof createOAuthHostHandler> {
   return oauthHost
 }
 
+/** The person's own refusal in a native dialog, told apart from a failure so a host request can answer `cancelled`. */
+class CancelledError extends Error {}
+
+/** What the person typed in the password fields of a connect card, by thread and server name: in memory only, from the window straight to here (spec 052 AC-6.1). */
+const stagedSecrets = createSecretStage(Date.now, 15 * 60_000)
+const stagedKey = (threadId: string, server: string): string => `${threadId}|${server}`
+
+/** A settings change an agent proposed and the person allowed on a card (spec 052): decided again here, from the settings of this moment. */
+function applyAgentSettings(request: Extract<HostRequest, { action: 'settings.apply' }>): { ok: boolean; message: string } {
+  if (!mainWindow) return { ok: false, message: 'noWindow' }
+  const empty: string[] = []
+  let decided: ReturnType<typeof decideAgentChange>
+  try {
+    // The typed values join the entry here, so the coordinator and the model never hold them; a refusal below still drops them.
+    const mcpServers = Object.fromEntries(
+      Object.entries(request.patch.mcpServers).map(([name, config]) => {
+        const filled = fillSecrets(config, stagedSecrets.take(stagedKey(request.origin.threadId, name)))
+        empty.push(...filled.empty)
+        return [name, filled.config]
+      })
+    )
+    decided = decideAgentChange(settings.get(), { mcpServers })
+  } catch {
+    return { ok: false, message: 'invalid' }
+  }
+  if (!decided.ok) return { ok: false, message: 'invalid' }
+  try {
+    updateSettings(decided.patch, 'agent')
+    mainWindow.webContents.send('settings:changed')
+    return { ok: true, message: empty.length ? `applied:${empty.join(',')}` : 'applied' }
+  } catch (error) {
+    return { ok: false, message: error instanceof CancelledError ? 'cancelled' : 'invalid' }
+  }
+}
+
 async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; message: string }> {
   if (isOAuthRequest(request)) return oauthHandler()(request)
   switch (request.action) {
+    case 'settings.apply':
+      return applyAgentSettings(request)
     case 'instagram.publish':
       return publishToInstagram(request, settings.get().language).then((result) => {
         audit({ action: 'instagram.publish', actor: 'agent', outcome: result.ok ? 'ok' : 'error' })
@@ -557,6 +610,14 @@ function registerIpc(): void {
     event.sender.postMessage('coordinator:port', null, [port2])
   })
 
+  // The password fields of a connect card (spec 052 AC-6.1): values go from the window to memory in main, never to the coordinator.
+  handle('mcp:stageSecrets', (_event, threadId: unknown, server: unknown, values: unknown) => {
+    const parsed = StagedSecrets.safeParse({ threadId, server, values })
+    if (parsed.success) stagedSecrets.put(stagedKey(parsed.data.threadId, parsed.data.server), parsed.data.values)
+  })
+  handle('mcp:dropSecrets', (_event, threadId: unknown, server: unknown) => {
+    if (typeof threadId === 'string' && typeof server === 'string') stagedSecrets.drop(stagedKey(threadId, server))
+  })
   handle('settings:get', (): PublicSettings => settings.getPublic())
 
   handle('settings:update', (_event, patch: Partial<PublicSettings>): PublicSettings => updateSettings(patch))

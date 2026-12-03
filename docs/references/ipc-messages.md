@@ -44,7 +44,8 @@ Defined in `src/shared/desktop-api.ts`, built in `src/preload/index.ts`, exposed
 | `settings.update(patch)` | `Promise<PublicSettings>` | `invoke('settings:update', patch)` | No |
 | `settings.setApiKey(provider, apiKey)` | `Promise<PublicSettings>` | `invoke('settings:setApiKey', …)` | Provider id against a list |
 | `settings.setCompanySecret(companyId, secret)` | `Promise<PublicSettings>` | `invoke('settings:setCompanySecret', …)` | Company must exist |
-| `settings.onChanged(listener)` | returns unsubscribe | `on('settings:changed')` | n/a |
+| `mcp.stageSecrets(threadId, server, values)` / `mcp.dropSecrets(threadId, server)` | `Promise<void>` | `invoke('mcp:stageSecrets' \| 'mcp:dropSecrets', …)` | `StagedSecrets` (Zod): plain slot names, values up to 8 KB, up to 32 slots (spec 052) |
+| `settings.onChanged(listener)` | `on('settings:changed')` | n/a |
 | `instagram.status()` / `connect()` / `disconnect()` | `Promise<InstagramStatus>` | `invoke('instagram:status' \| 'instagram:connect' \| 'instagram:disconnect')` | No arguments |
 | `onOpenThread(listener)` | `(threadId) => void` | `on('app:openThread')` | n/a |
 | `onReminder(listener)` | `({ title, body }) => void` | `on('app:reminder')` | n/a |
@@ -69,6 +70,8 @@ All `ipcMain.handle` channels go through `handle()` in `src/main/index.ts`, whic
 | Channel | Payload | Returns | What it does | Notes |
 |---|---|---|---|---|
 | `settings:get` | none | `PublicSettings` | Settings without any key or company password | |
+| `mcp:stageSecrets` | `threadId, server, values` | `void` | Holds the values typed in the password fields of a connect card in main's memory, for one apply of that server in that thread (15 minutes at most); invalid input is ignored | `StagedSecrets` (Zod) |
+| `mcp:dropSecrets` | `threadId, server` | `void` | Drops what was staged (a refused card) | Strings only |
 | `settings:update` | `Partial<PublicSettings>` | `PublicSettings` | Merges the patch, saves, pushes the full settings to the coordinator, applies tray, login item and voice hotkey. Native confirmation dialog first if the patch adds/changes/re-enables a stdio MCP command or moves `approvalMode` to `always-allow`; "Cancelar" throws "Cambio cancelado." and audits `settings.update` denied. Audits changed key names | Only `providers.xai.baseUrl` is honored under `providers` |
 | `settings:setApiKey` | `(provider: SecretProviderId, apiKey: string)` | `PublicSettings` | Trims, seals and saves one key; audits `secret.set` / `secret.clear` | Unknown id throws "Proveedor desconocido" |
 | `settings:setCompanySecret` | `(companyId: string, secret: string)` | `PublicSettings` | Saves or forgets a company mailbox password | Unknown company throws "Empresa desconocida" |
@@ -317,6 +320,7 @@ The coordinator wraps these in `host.request(...)` (`Host` in `src/coordinator/t
 | `trash` | `path` | Vault delete (`src/coordinator/index.ts`, for the active vault and company vaults) | Moves to the recycle bin; audits `vault.trash` | Refuses a path outside the active vault or the vault root ("Ruta fuera del vault.") |
 | `secret.seal` | `text` | Home engine (`home/index.ts`) | `encrypt(text)` with `safeStorage` (empty string without a secure store, unless plaintext is allowed) | none |
 | `secret.open` | `text` | Home engine | `decrypt(text)` | none |
+| `settings.apply` | `patch: { mcpServers }`, `origin: { tool, threadId }` | `connect_mcp` tool (`tools/mcp-connect.ts`, spec 052) | Validates the patch again (`decideAgentChange`), adds the values typed on the card (`fillSecrets`), runs the same guard as `settings:update` with actor `agent` plus a native dialog for a remote address; replies `applied` (or `applied:<empty slot names>`), `cancelled`, `invalid` or `noWindow` | Only `mcpServers` entries; never `remote`; merged over the current servers, so it cannot remove one |
 | `attachment.open` | `path` | `attachments.open` (`attachments/service.ts`) | Opens a stored chat attachment with the system app; audits `attachment.open` | Re-checks that the real path (links resolved) is `inbox/attachments/<id>/<name>` and that the extension is on the open list; the coordinator checked the same |
 
 Reply: `{ ok: boolean, message: string }`; for `secret.*` the result text is in `message`, so an error text and a secret travel in the same field.

@@ -1075,6 +1075,32 @@ pre.code.diff-add {
   margin-top: 8px;
 }
 
+/* MCP server proposal on the approval card: model-written text wraps, the old and new entries sit side by side. */
+.mcp-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mcp-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-secret {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mcp-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
 .tab-content.single {
   flex: 1;
 }

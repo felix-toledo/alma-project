@@ -51,6 +51,8 @@ export interface McpDeps {
   now?: () => number
   /** One line in the audit trail: the server name and an outcome, never a URL, code, state or token (AC-8.1). */
   audit?: (event: AuditEvent) => void
+  /** How long `startLogin` watches for a login that fails right away (browser or listener); tests shorten it. */
+  loginStartMs?: number
 }
 
 const originOf = (config: McpServerConfig): string | undefined => {
@@ -91,6 +93,37 @@ export class McpManager {
 
   statuses(): McpServerStatus[] {
     return [...this.servers.values()].map((entry) => entry.status)
+  }
+
+  private waiters = new Set<() => void>()
+
+  /**
+   * The state a server reaches after it was saved (spec 052 AC-7.3): the first one that is not `connecting`, or while the
+   * entry is not there yet, or is the closing of the one it replaces. After `ms` or an abort, whatever it is (a server
+   * still connecting reads as `connecting`). A login is never waited for: `needs-login` is already final.
+   */
+  waitFor(name: string, signal: AbortSignal, ms: number): Promise<McpServerStatus> {
+    const current = (): McpServerStatus => this.servers.get(name)?.status ?? { name, state: 'connecting', tools: [] }
+    const settled = (): boolean => {
+      const state = this.servers.get(name)?.status.state
+      return state !== undefined && state !== 'connecting' && state !== 'disabled'
+    }
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const finish = (): void => {
+        if (timer) clearTimeout(timer)
+        this.waiters.delete(check)
+        signal.removeEventListener('abort', finish)
+        resolve(current())
+      }
+      const check = (): void => {
+        if (settled()) finish()
+      }
+      if (signal.aborted || settled()) return resolve(current())
+      this.waiters.add(check)
+      signal.addEventListener('abort', finish)
+      timer = setTimeout(finish, ms)
+    })
   }
 
   toolSpecs(): ToolSpec[] {
@@ -252,6 +285,22 @@ export class McpManager {
   /** The login waiting for each server, by name. */
   private logins = new Map<string, string>()
 
+  /**
+   * The login `connect_mcp` hands off to once the person allowed its card (spec 052 AC-7.1; the card is the person's action,
+   * 051 BR-3). `started` while the browser is waiting; `unavailable` when this server cannot log in or the login ended
+   * at once without success (no browser, the listener failed). It never waits for the person to finish.
+   */
+  async startLogin(name: string): Promise<'started' | 'unavailable'> {
+    const entry = this.servers.get(name)
+    if (!entry || !this.deps.host || entry.config.type !== 'http' || hasAuthHeader(entry.config) || entry.status.state !== 'needs-login') return 'unavailable'
+    const ended = this.login(name).then(() => 'ended' as const)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const early = await Promise.race([ended, new Promise<'waiting'>((resolve) => (timer = setTimeout(() => resolve('waiting'), this.deps.loginStartMs ?? 1_500)))])
+    clearTimeout(timer)
+    const status = this.servers.get(name)?.status
+    return early === 'ended' && status?.state !== 'connected' ? 'unavailable' : 'started'
+  }
+
   cancelLogin(name: string): void {
     const id = this.logins.get(name)
     if (id) this.deps.host?.cancel(id)
@@ -350,5 +399,6 @@ export class McpManager {
 
   private emit(): void {
     this.onStatus(this.statuses())
+    for (const check of [...this.waiters]) check()
   }
 }

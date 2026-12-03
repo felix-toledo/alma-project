@@ -1,6 +1,6 @@
 import * as z from 'zod/v4'
 import { translateText, type MessageKey, type ParamsArg } from '../../shared/i18n/messages'
-import type { AgentProfile, HostRequest, Language, PendingApproval, Routine, Settings, ToolText } from '../../shared/types'
+import type { AgentProfile, HostRequest, Language, McpServerStatus, PendingApproval, Routine, Settings, ToolText } from '../../shared/types'
 import type { AttachmentReader } from '../attachments/store'
 import type { RecentMessage } from '../channels/whatsapp'
 import type { CompanyEngine } from '../company/engine'
@@ -42,6 +42,13 @@ export interface CompanyAuthoringHost {
   calls: { create: number }
 }
 
+/** What `connect_mcp` needs from the MCP manager (spec 052). Not part of `McpToolPort`: no other tool may reach it. */
+export interface McpConnectPort {
+  waitFor(name: string, signal: AbortSignal, ms: number): Promise<McpServerStatus>
+  /** Starts the browser login of a server that answered 401 (spec 051 AC-3.12: the allowed card is the person's action). */
+  startLogin?(name: string): Promise<'started' | 'unavailable'>
+}
+
 export interface ToolContext {
   workspace: string
   signal: AbortSignal
@@ -78,6 +85,8 @@ export interface ToolContext {
   search?: SearchHost
   /** Spec 035: the follow-ups, present only in an attended run (plan §12 O-7). */
   followups?: FollowupHost
+  /** What `connect_mcp` needs from the MCP manager (spec 052): the state a server reaches after it was saved. */
+  mcp?: McpConnectPort
   /** The mail network seam (spec 049); absent means the real one. Tests pass a fake. */
   mail?: MailGateway
   /** The user's linked WhatsApp, when it's turned on. */

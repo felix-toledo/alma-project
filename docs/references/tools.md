@@ -212,6 +212,14 @@ it is offered to every agent, with or without the house.
 | `escalate` | companies | `memory` | never asks | Pass a decision, problem or approval request to the boss (or to the user, if there is no boss) | `tools/company.ts:103` |
 | `schedule_meeting` | companies | `memory` | never asks | Schedule a meeting among members | `tools/company.ts:115` |
 
+### Connect an MCP server (app tool, standalone, desktop chat of a top-level, non-company agent only)
+
+| name | module | risk | approval | purpose | source file |
+|---|---|---|---|---|---|
+| `connect_mcp` | MCP | `publish` | always asks, in every mode but read-only (denied there); the card has no "Always allow"; then Windows asks again (a program, or a remote address) | Adds one MCP server (remote URL, or a local program through `npx` with an exact version) after the person allows the card; names of headers and variables only, values are typed on the card (spec 052) | `tools/mcp-connect.ts` |
+
+It is not counted in the totals of section 4 (like `create_company`).
+
 ### MCP tools (dynamic)
 
 | name | module | risk | approval | purpose | source file |

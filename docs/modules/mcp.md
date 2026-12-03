@@ -71,9 +71,14 @@ MCP adds tools dynamically, one per exposed tool of each connected server. They 
 
 | Name | Risk | Asks approval | Purpose |
 |---|---|---|---|
+| `connect_mcp` | `publish` | always, in every mode but read-only (denied there); no "Always allow" | Adds one server from the chat after the person allows a card and confirms in Windows (spec 052). Desktop chat, top-level non-company agents only. |
 | `mcp__<server>__<tool>` | `exec` (assigned by the agent loop) | per approval mode: asks in «Pedir aprobación», blocked in "Solo lectura", runs in "Siempre permitir"; "always allow" and per-agent auto-approve lists match on the qualified name | Whatever the server's tool does. |
 
 The audit trail records each call with the qualified name, risk `exec` and the decision. See [approvals.md](approvals.md) and [tools.md](../references/tools.md).
+
+### Connecting a server from the chat (spec 052)
+
+The person asks Alma to connect an MCP server. If Alma does not know its configuration it looks it up with the web tools (what it reads is untrusted) and calls `connect_mcp`. A proposal that breaks a rule (empty name, bad URL, a command that is not `npx`, an `npx` package without an exact version or with an option but `-y`) is refused before any card, with the problems named. Otherwise a card shows the exact command line or address, header and variable names (never values), the allowed tools, the replaced entry side by side when the name exists, and a password field for each header or variable that has no stored value. When the person allows, main decides again from the settings of that moment (`settings.apply` host request, `decideAgentChange`) and opens the same native dialog as the tab for a program, plus one naming the address and header names for a remote server. A server that answers 401 asks for the browser login (`McpManager.startLogin`, the allowed card is the person's action); the result tells the model `connected` with its tool names, `needs-login` or `error`, after at most 30 seconds. The tool never changes `allowMcp`; if the asking agent has no MCP access the result says so.
 
 ## Settings and data
 
@@ -121,11 +126,11 @@ Server stderr is piped and not shown. `StdioClientTransport` spawns the command 
 ## Known limits
 
 1. ~~Tokens in plain text~~ (fixed, F6): sealed on disk and masked in the window.
-2. **Remote servers are barely guarded.** The form says "Remoto (HTTPS)" but any URL is accepted (including `http://` and local addresses); adding or changing one asks for no confirmation; no SSE fallback, no OAuth..
+2. **Remote servers are barely guarded.** The form says "Remoto (HTTPS)" but any URL is accepted (including `http://` and local addresses); adding or changing one asks for no confirmation; no SSE fallback, no OAuth.. From the chat (`connect_mcp`, spec 052) a remote server does ask for a native confirmation; the tab still does not.
 3. **The confirmation can look identical to the last one.** A change of only `env` or `cwd` shows just command and arguments.
 4. **Name collisions.** Sanitizing and the 64-character cut can map two different servers or tools to one name; the first wins silently.
 5. **No retry.** A dropped server stays in `error` until "Reconectar" or a settings change.
-6. **"Quitar" has no confirmation** and removes env and headers with it; adding a server with an existing name silently overwrites it.
+6. **"Quitar" has no confirmation** and removes env and headers with it; adding a server with an existing name silently overwrites it. From the chat the card shows the old and the new entry side by side first (spec 052).
 7. **Every MCP tool counts as `exec`.** A harmless read-only tool still asks in «Pedir aprobación»..
 8. **Inconsistent `allowMcp` defaults.** Some seeded agents have it on and others off; policy or accident of the seed data is not documented.
 9. Rationale for these choices is not documented beyond the spec's questions.

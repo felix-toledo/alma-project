@@ -102,6 +102,21 @@ export type McpServerConfig = (
   tools?: string[]
 }
 
+/** What the chat card shows of an MCP server an agent proposes (spec 052): names and addresses, never a value. */
+export interface McpServerView {
+  name: string
+  kind: 'stdio' | 'http'
+  commandLine?: string
+  url?: string
+  headerNames: string[]
+  envKeys: string[]
+  tools: string[]
+  npx?: { pkg: string; version: string }
+  replaces?: McpServerView
+  keptValueNames: string[]
+  removedValueNames: string[]
+}
+
 export interface ProviderSecrets {
   anthropic: { apiKey: string }
   xai: { apiKey: string; baseUrl: string }
@@ -725,6 +740,8 @@ export interface PendingApproval {
     note?: string
     /** What a company the person is asked to approve would contain (spec 029). */
     company?: CompanyProposalView
+    /** The MCP server `connect_mcp` would save, and the entry it replaces (spec 052). */
+    mcpServer?: McpServerView
   }
 }
 
@@ -989,6 +1006,8 @@ export type HostRequest =
   | { action: 'credential.set'; slot: string; value: string }
   | { action: 'credential.delete'; slot: string }
   | { action: 'credential.deleteWhere'; prefix: string }
+  /** A settings change an agent proposed and the person allowed on a card (spec 052). Main validates it again and asks its own native confirmations; the reply `message` is `applied`, `cancelled`, `invalid` or `noWindow`. */
+  | { action: 'settings.apply'; patch: { mcpServers: Record<string, McpServerConfig> }; origin: { tool: string; threadId: string } }
 
 /** The JSON inside the host reply `message` of `oauth.listen` and `oauth.authorize`. */
 export type OAuthHostReply =

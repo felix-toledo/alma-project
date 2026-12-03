@@ -87,7 +87,7 @@ import { conversationEnded } from './voice/speech'
 import { KnowledgeBase } from './knowledge/base'
 import { WorkerEmbedder } from './knowledge/embedder'
 import { McpManager } from './mcp'
-import { hostOAuthPort, mcpToolPort } from './mcp-oauth'
+import { hostOAuthPort, mcpConnectPort, mcpToolPort } from './mcp-oauth'
 import { getProvider } from './providers'
 import { RoutineRunner } from './routines'
 import { isUntitled, ThreadStore, summarize, untitledTitle } from './store'
@@ -290,6 +290,7 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     depth: 0,
     approvals,
     mcp: mcpToolPort(mcp),
+    mcpConnect: mcpConnectPort(mcp),
     host,
     knowledge: company ? vaultFor(company.vault) : knowledge,
     emit: broadcast,

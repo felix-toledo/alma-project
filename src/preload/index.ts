@@ -60,6 +60,10 @@ const api: DesktopApi = {
     setDefault: (id: string): Promise<PublicSettings> => ipcRenderer.invoke('mail:setDefault', id),
     setPassword: (id: string, password: string): Promise<PublicSettings> => ipcRenderer.invoke('mail:setPassword', id, password)
   },
+  mcp: {
+    stageSecrets: (threadId: string, server: string, values: Record<string, string>): Promise<void> => ipcRenderer.invoke('mcp:stageSecrets', threadId, server, values),
+    dropSecrets: (threadId: string, server: string): Promise<void> => ipcRenderer.invoke('mcp:dropSecrets', threadId, server)
+  },
   settings: {
     get: (): Promise<PublicSettings> => ipcRenderer.invoke('settings:get'),
     update: (patch: Partial<PublicSettings>): Promise<PublicSettings> => ipcRenderer.invoke('settings:update', patch),

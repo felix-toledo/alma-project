@@ -6,6 +6,8 @@ export const main = {
   'main.security.allow': 'Allow',
   'main.security.cancel': 'Cancel',
   'main.security.mcp': 'Alma is going to run these programs on your computer:',
+  'main.security.mcpRemote': 'Alma will connect to this remote server:',
+  'main.security.mcpRemoteHeaders': 'Headers: {names}',
   'main.security.alwaysAllow': 'Agents are going to run everything without asking you for approval.',
   'main.security.alwaysAllowDetail': 'This is the “Always allow” mode. Publishing still asks for approval.',
   'main.error.rejectedOrigin': 'Unauthorized origin',

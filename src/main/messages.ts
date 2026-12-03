@@ -3,7 +3,7 @@ import { PROVIDER_NAMES } from '../shared/defaults'
 import type { Language } from '../shared/i18n/language'
 import { type MessageKey, translate } from '../shared/i18n/messages'
 import type { RemoteConfirmation } from '../shared/remote/confirmations'
-import type { ProviderId, Settings } from '../shared/types'
+import type { McpServerConfig, ProviderId, Settings } from '../shared/types'
 
 export function trayMenu(language: Language): { open: string; quit: string; tooltip: string; remoteOff: string } {
   return {
@@ -25,16 +25,26 @@ export function trayState(settings: Settings): { icon: boolean; remoteOff: boole
 /** The native confirmation for the two changes that give an agent more power than the person gave it. */
 export function securityDialog(
   language: Language,
-  kind: 'mcp' | 'always-allow',
+  kind: 'mcp' | 'mcp-remote' | 'always-allow',
   programs: string[]
 ): { title: string; message: string; detail: string; allow: string; cancel: string } {
   return {
     title: translate(language, 'main.security.title'),
-    message: translate(language, kind === 'mcp' ? 'main.security.mcp' : 'main.security.alwaysAllow'),
-    detail: kind === 'mcp' ? programs.join('\n') : translate(language, 'main.security.alwaysAllowDetail'),
+    message: translate(language, kind === 'mcp' ? 'main.security.mcp' : kind === 'mcp-remote' ? 'main.security.mcpRemote' : 'main.security.alwaysAllow'),
+    detail: kind === 'always-allow' ? translate(language, 'main.security.alwaysAllowDetail') : programs.join('\n'),
     allow: translate(language, 'main.security.allow'),
     cancel: translate(language, 'main.security.cancel')
   }
+}
+
+/** What the remote-server dialog lists for each name: the exact address and the header names (never their values, spec 052 AC-3.2). */
+export function mcpRemoteLines(language: Language, servers: Record<string, McpServerConfig>, names: string[]): string[] {
+  return names.map((name) => {
+    const config = servers[name]
+    if (config?.type !== 'http') return name
+    const headers = Object.keys(config.headers ?? {})
+    return `${name}: ${config.url}` + (headers.length ? `\n${translate(language, 'main.security.mcpRemoteHeaders', { names: headers.join(', ') })}` : '')
+  })
 }
 
 /** The native confirmation for each remote-access widening (spec 026 BR-29). Cancel is always the default. */

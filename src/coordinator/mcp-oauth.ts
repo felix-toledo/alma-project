@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { auth, discoverOAuthServerInfo, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import type { OAuthClientInformationMixed, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { McpManager } from './mcp'
+import type { McpConnectPort } from './tools/types'
 import { translate } from '../shared/i18n/messages'
 import { type AuthorizeResult, type ListenResult, OAUTH_FIXED_PORT, classifyMcpFailure, credentialSlot, isAllowedOAuthUrl } from '../shared/oauth'
 import type { HostRequest, McpLoginReason, OAuthHostReply } from '../shared/types'
@@ -224,6 +225,14 @@ export function mcpToolPort(manager: McpToolPort): McpToolPort {
     has: (name) => manager.has(name),
     call: (name, input, signal) => manager.call(name, input, signal)
   }
+}
+
+/**
+ * What only `connect_mcp` gets besides the tool port (spec 052): the state a saved server reached. It is a second object on
+ * purpose: `McpToolPort` stays free of any login method (051 AC-3.12), and this one is handed to one tool whose card the person allowed.
+ */
+export function mcpConnectPort(manager: Pick<McpManager, 'waitFor' | 'startLogin'>): McpConnectPort {
+  return { waitFor: (name, signal, ms) => manager.waitFor(name, signal, ms), startLogin: (name) => manager.startLogin(name) }
 }
 
 const REASONS = { denied: 'denied', 'timed-out': 'timed-out', cancelled: 'cancelled', 'browser-failed': 'browser-failed', 'bad-url': 'browser-failed' } as const
