@@ -214,7 +214,8 @@ export class McpManager {
                   }
                 : {})
             })
-      await client.connect(transport, { timeout: 30_000 })
+      // A cold `npx` install of a big package (monday-api-mcp) takes ~40 s on this machine: 30 s timed it out every time.
+      await client.connect(transport, { timeout: config.type === 'stdio' ? 120_000 : 30_000 })
       const allow = config.tools?.length ? new Set(config.tools) : undefined
       const tools = (await client.listTools()).tools.filter((tool) => !allow || allow.has(tool.name))
       if (this.servers.get(name) !== entry) {

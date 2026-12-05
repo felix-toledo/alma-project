@@ -770,6 +770,43 @@ function McpAdvanced({ clientId, clientSecret, redirectUrl, open, onCommit }: { 
   )
 }
 
+/** Password fields for the env vars (stdio) or headers (http) of a server already added; an empty field keeps the stored value. */
+function McpSecrets({ config, onSave }: { config: McpServerConfig; onSave(next: McpServerConfig): void }): React.JSX.Element {
+  const t = useT()
+  const field = config.type === 'stdio' ? 'env' : 'headers'
+  const current = (config.type === 'stdio' ? config.env : config.headers) ?? {}
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const [newName, setNewName] = useState('')
+  const [newValue, setNewValue] = useState('')
+  const save = (): void => {
+    const next = { ...current }
+    for (const [key, value] of Object.entries(typed)) if (value) next[key] = value
+    if (newName.trim() && newValue) next[newName.trim()] = newValue
+    onSave({ ...config, [field]: next })
+    setTyped({})
+    setNewName('')
+    setNewValue('')
+  }
+  return (
+    <details className="mcp-secrets">
+      <summary>{t('mcp.secrets.title')}</summary>
+      {Object.keys(current).map((key) => (
+        <label key={key} className="field">
+          <span className="mono">{key}</span>
+          <input type="password" autoComplete="off" value={typed[key] ?? ''} placeholder="••••••••" onChange={(e) => setTyped({ ...typed, [key]: e.target.value })} />
+        </label>
+      ))}
+      <div className="row">
+        <input autoComplete="off" value={newName} placeholder={t('mcp.secrets.newName')} onChange={(e) => setNewName(e.target.value)} />
+        <input type="password" autoComplete="off" value={newValue} placeholder={t('mcp.secrets.newValue')} onChange={(e) => setNewValue(e.target.value)} />
+      </div>
+      <button className="primary small" onClick={save}>
+        {t('mcp.secrets.save')}
+      </button>
+    </details>
+  )
+}
+
 function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
   const t = useT()
   const [adding, setAdding] = useState(false)
@@ -870,6 +907,7 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
                 </div>
               </div>
               {status?.error && <div className="text-danger small">{status.error}</div>}
+              <McpSecrets config={config} onSave={(next) => void save({ ...settings.mcpServers, [name]: next })} />
               {status?.login && <McpLoginRow name={name} status={status} login={status.login} />}
               {config.type === 'http' && !Object.keys(config.headers ?? {}).some((key) => key.toLowerCase() === 'authorization') && (
                 <McpAdvanced
