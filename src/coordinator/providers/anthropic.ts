@@ -12,6 +12,9 @@ import { ProviderConfigError, type Provider, type ReviewVerdict, type StopReason
 /** Models that accept the server-side refusal fallback in its `"default"` form. */
 const FALLBACK_MODELS = new Set(['claude-fable-5-1', 'claude-fable-5', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5'])
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01'
+// The system prompt changes between user messages (it carries the local time), so a replayed thinking block can stop
+// matching the prefix it was signed under: ask the API to drop such a block instead of refusing the request.
+const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01'
 
 const ReviewSchema = z.object({
   verdict: z.enum(['allow', 'flag']),
@@ -79,6 +82,15 @@ function mapStopReason(reason: string | null): StopReason {
   }
 }
 
+/** The conversation without Claude's earlier thinking blocks, for a turn resent without thinking. */
+export function withoutThinking(messages: Anthropic.Beta.BetaMessageParam[]): Anthropic.Beta.BetaMessageParam[] {
+  return messages.map((m) => {
+    if (m.role !== 'assistant' || !Array.isArray(m.content)) return m
+    const content = m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking')
+    return { ...m, content: content.length > 0 ? content : [{ type: 'text', text: '…' }] }
+  })
+}
+
 export class AnthropicProvider implements Provider {
   readonly id = 'anthropic' as const
   private client: Anthropic
@@ -119,10 +131,17 @@ export class AnthropicProvider implements Provider {
       // Automatic prompt caching: the growing conversation prefix is reused across agent-loop turns.
       cache_control: { type: 'ephemeral' },
       ...(adaptive
-        ? { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: request.effort } }
+        ? {
+            // block_binding is newer than the SDK types.
+            thinking: { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'drop_block' } } as Anthropic.Beta.BetaThinkingConfigParam,
+            output_config: { effort: request.effort }
+          }
         : {}),
-      ...(FALLBACK_MODELS.has(model) ? { betas: [FALLBACK_BETA], fallbacks: 'default' } : {})
+      ...(FALLBACK_MODELS.has(model) ? { fallbacks: 'default' } : {})
     }
+    const betas = [...(adaptive ? [THINKING_BINDING_BETA] : []), ...(FALLBACK_MODELS.has(model) ? [FALLBACK_BETA] : [])]
+    if (betas.length > 0) params.betas = betas
+    let droppedThinking = false
 
     // With eager input streaming a tool input that isn't valid JSON rejects the stream; re-issue that turn.
     for (let attempt = 0; ; attempt++) {
@@ -156,6 +175,15 @@ export class AnthropicProvider implements Provider {
       } catch (error) {
         if (error instanceof Anthropic.AuthenticationError) {
           throw new ProviderConfigError(translate(this.language, 'provider.rejected', { name: 'Anthropic' }))
+        }
+        // A stale thinking block the API still refuses: resend the turn once without thinking, as a fresh turn.
+        if (error instanceof Anthropic.BadRequestError && !droppedThinking && /`?signature`? in `?thinking`? block/i.test(error.message)) {
+          droppedThinking = true
+          delete params.thinking
+          params.betas = params.betas?.filter((b) => b !== THINKING_BINDING_BETA)
+          if (params.betas?.length === 0) delete params.betas
+          params.messages = withoutThinking(params.messages)
+          continue
         }
         if (error instanceof Anthropic.APIError || request.signal.aborted || attempt >= 2) throw error
       }

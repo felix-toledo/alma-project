@@ -210,11 +210,11 @@ describe('connect_mcp', () => {
   })
 
   it('AC-6.1 a secret is never a tool input', () => {
-    const schema = jsonSchemaOf(connectMcpTool.schema) as { oneOf?: { properties: Record<string, unknown> }[]; anyOf?: { properties: Record<string, unknown> }[] }
-    const branches = schema.oneOf ?? schema.anyOf ?? []
-    expect(branches).toHaveLength(2)
-    const properties = new Set(branches.flatMap((branch) => Object.keys(branch.properties)))
-    expect([...properties].sort()).toEqual(['args', 'command', 'envKeys', 'headerNames', 'name', 'tools', 'type', 'url'])
+    // The two variants (stdio, http) reach the model merged into one object schema: every field either has.
+    const schema = jsonSchemaOf(connectMcpTool.schema) as { type: string; properties: Record<string, { enum?: string[] }> }
+    expect(schema.type).toBe('object')
+    expect(schema.properties.type.enum?.sort()).toEqual(['http', 'stdio'])
+    expect(Object.keys(schema.properties).sort()).toEqual(['args', 'command', 'envKeys', 'headerNames', 'name', 'tools', 'type', 'url'])
   })
 })
 

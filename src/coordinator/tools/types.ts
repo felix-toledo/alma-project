@@ -207,7 +207,39 @@ export function defineTool<S extends z.ZodType>(tool: {
 /** JSON Schema for a tool's input, as both providers expect it. */
 export function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
   const { $schema: _ignored, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>
-  return rest
+  return asObjectSchema(rest)
+}
+
+/**
+ * Providers want a tool's input as a JSON object schema (Claude rejects one without a top-level `type`), but a Zod
+ * union serializes as a bare anyOf/oneOf. Merge its variants into one object: every field any variant has, required
+ * only if every variant requires it. The tool still validates the real input with its own Zod schema when it runs.
+ */
+export function asObjectSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  if (schema.type === 'object') return schema
+  const variants = (schema.anyOf ?? schema.oneOf) as Record<string, unknown>[] | undefined
+  if (!Array.isArray(variants)) return { ...schema, type: 'object', properties: schema.properties ?? {} }
+  const properties: Record<string, Record<string, unknown>> = {}
+  let required: string[] | undefined
+  for (const variant of variants) {
+    for (const [key, prop] of Object.entries((variant.properties ?? {}) as Record<string, Record<string, unknown>>)) {
+      const prev = properties[key]
+      if (!prev) properties[key] = prop
+      else if ('const' in prop) {
+        const { const: first, ...rest } = prev
+        const values = new Set([...((prev.enum as unknown[] | undefined) ?? ('const' in prev ? [first] : [])), prop.const])
+        properties[key] = { ...rest, enum: [...values] }
+      }
+    }
+    const req = (variant.required as string[] | undefined) ?? []
+    required = required === undefined ? [...req] : required.filter((k) => req.includes(k))
+  }
+  return {
+    type: 'object',
+    ...(schema.description ? { description: schema.description } : {}),
+    properties,
+    ...(required?.length ? { required } : {})
+  }
 }
 
 const MAX_RESULT_CHARS = 24_000
