@@ -46,6 +46,7 @@ import { isComplete, MAIL_ACCOUNT_LIMIT } from '../../../shared/mail/accounts'
 import { mailHelpAfterTest, mailProviderOf } from '../../../shared/mail/presets'
 import { MailAccountForm } from './MailAccountForm'
 import { AmbienceSettings } from '../umbra/AmbienceControls'
+import { RobotSettings } from '../robot/RobotSettings'
 import { SeeProviderDialog } from './AttachDialogs'
 import { Icon } from '../umbra/Icon'
 import { TeamsSettings } from '../companies/TeamsSettings'
@@ -122,7 +123,12 @@ export function SettingsDialog(props: Props): React.JSX.Element {
             {tab === 'skills' && <SkillsSettings settings={props.settings} />}
             {tab === 'calendars' && <CalendarsSettings settings={props.settings} />}
             {tab === 'general' && <GeneralTab {...props} />}
-            {tab === 'ambience' && <AmbienceSettings />}
+            {tab === 'ambience' && (
+              <>
+                <AmbienceSettings />
+                <RobotSettings />
+              </>
+            )}
           </section>
         </div>
       </div>

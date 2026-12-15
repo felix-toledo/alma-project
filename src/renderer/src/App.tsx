@@ -5,6 +5,7 @@ import { firstChatNotice, reopen } from '../../shared/onboarding/flow'
 import type { LinkTarget } from '../../shared/onboarding/screens'
 import type { KnowledgeStatus, McpServerStatus, PendingApproval, PublicSettings, RoutineState, TelegramStatus, WhatsAppStatus, Thread, ThreadSummary, VoiceStatus } from '../../shared/types'
 import { VoiceLayer } from './voice/VoiceLayer'
+import { RobotDock } from './robot/RobotDock'
 import { useLanguageSync } from './i18n/I18nProvider'
 import { useT } from './i18n/useT'
 import { AlarmClock, MessageSquarePlus, X } from 'lucide-react'
@@ -534,6 +535,7 @@ export function App(): React.JSX.Element {
       )}
       <BrowserDock panel={panel} />
       {settings && <VoiceLayer settings={settings} status={state.voice} />}
+      <RobotDock voice={state.voice.state} running={state.running.length > 0} />
       <InputRequests />
       {reminders.length > 0 && (
         <div className="reminder-stack" role="status" aria-live="assertive">
