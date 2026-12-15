@@ -2,6 +2,7 @@
 // They validate, ask main through `Host.request` and frame what a page said as data. Every rule is decided in `shared/browser` or the manager; a page's text never reaches a call (AC-6.4).
 import * as z from 'zod/v4'
 import { standingAllowed, type BrowserSubmitView } from '../../shared/browser/submit'
+import { doActCard, hostOfOrigin } from '../../shared/recommendation/browser'
 import { heldSecretsOf, lastResortAllowed, refusesText } from '../../shared/browser/typing'
 import type { PendingApproval } from '../../shared/types'
 import { ask, en, framed, joinLines, runOf, trailer } from './browser'
@@ -17,14 +18,50 @@ function acted(ctx: ToolContext, reply: OkReply, said: string): string {
   return joinLines([framed(reply, joinLines([said, changed])), ...downloads, ...trailer(ctx, reply)])
 }
 
+/**
+ * Spec 057 AC-6.17: in a Do run each acting call is first shown to the person. `validate` takes the card's snapshot from main (nothing reaches the page), `preview`
+ * builds the card from it and `run` carries its id, so main sends nothing to a page that is no longer the one shown. In any other run these do nothing.
+ */
+const acts = new WeakMap<object, { snapshot: Snapshot; value?: string }>()
+
+function actCard(act: 'click' | 'type' | 'press' | 'select', value: (input: never) => string | undefined) {
+  return {
+    doAuditAction: 'browser.act',
+    async validate(input: object, ctx: ToolContext): Promise<void> {
+      if (!ctx.runKind?.do) return
+      const ref = (input as { ref?: string }).ref
+      const reply = await ask(ctx, { action: 'browser.act.snapshot', run: runOf(ctx), act, ...(ref ? { ref } : {}) })
+      if (!reply.snapshot) throw new ToolError('tool.browser.failed')
+      const text = value(input as never)
+      acts.set(input, { snapshot: reply.snapshot, ...(text !== undefined ? { value: text } : {}) })
+      // The host and the control's role, never its name or a typed value (AC-6.18).
+      ctx.reportAudit?.({ host: hostOfOrigin(reply.snapshot.card.origin), role: reply.snapshot.role })
+    },
+    async preview(input: object, ctx: ToolContext): Promise<PendingApproval['preview']> {
+      const taken = acts.get(input)
+      if (!taken || !ctx.runKind?.do) return undefined
+      const { card } = taken.snapshot
+      return { browserAct: doActCard({ origin: card.origin, pageTitle: card.pageTitle, control: card.control, ...(taken.value !== undefined ? { value: taken.value } : {}), signedIn: taken.snapshot.signedIn === true }, heldSecretsOf(ctx.settings)) }
+    }
+  }
+}
+
+/** The id of the card an acting call was shown with: sent with the call in a Do run, absent in every other. */
+const withCard = (input: object): { snapshotId?: string } => {
+  const taken = acts.get(input)
+  return taken ? { snapshotId: taken.snapshot.id } : {}
+}
+
 export const browserClickTool = defineTool({
   name: 'browser_click',
   description: 'Clicks a link, button or other control of the page now open in the browser, by its reference from the last outline or browser_find. A control that sends a form or commits something (a submit button, or a name like Send, Buy, Pay, Book, Delete) is not clicked: use browser_submit. Read the page again afterwards.',
   risk: 'browse',
   standalone: true,
   schema: z.object({ ref: z.string().min(1) }),
-  async run({ ref }, ctx) {
-    const reply = await ask(ctx, { action: 'browser.click', run: runOf(ctx), ref })
+  ...actCard('click', () => undefined),
+  async run(input, ctx) {
+    const { ref } = input
+    const reply = await ask(ctx, { action: 'browser.click', run: runOf(ctx), ref, ...withCard(input) })
     return acted(ctx, reply, en('tool.browser.click.ok'))
   }
 })
@@ -35,7 +72,9 @@ export const browserTypeTool = defineTool({
   risk: 'browse',
   standalone: true,
   schema: z.object({ ref: z.string().min(1), text: z.string().max(5_000), replace: z.boolean().optional() }),
-  async run({ ref, text, replace }, ctx) {
+  ...actCard('type', (input: { text: string }) => input.text),
+  async run(input, ctx) {
+    const { ref, text, replace } = input
     const log = ctx.browserLog
     const last = lastResortAllowed({
       text,
@@ -48,7 +87,7 @@ export const browserTypeTool = defineTool({
     // The error never repeats the text (AC-3.1).
     if (refusesText(text, heldSecretsOf(ctx.settings)) && !last) throw new ToolError('tool.browser.type.secretText')
     try {
-      const reply = await ask(ctx, { action: 'browser.type', run: runOf(ctx), ref, text, ...(replace ? { replace: true } : {}), ...(last ? { lastResort: true } : {}) })
+      const reply = await ask(ctx, { action: 'browser.type', run: runOf(ctx), ref, text, ...(replace ? { replace: true } : {}), ...(last ? { lastResort: true } : {}), ...withCard(input) })
       return acted(ctx, reply, last ? en('tool.browser.type.lastResort') : en('tool.browser.type.ok'))
     } catch (error) {
       // The first refusal of a secret field points to the hand-over; only after it may the person's insistence count (AC-3.13).
@@ -68,8 +107,10 @@ export const browserPressTool = defineTool({
   risk: 'browse',
   standalone: true,
   schema: z.object({ key: z.string().min(1) }),
-  async run({ key }, ctx) {
-    const reply = await ask(ctx, { action: 'browser.press', run: runOf(ctx), key })
+  ...actCard('press', () => undefined),
+  async run(input, ctx) {
+    const { key } = input
+    const reply = await ask(ctx, { action: 'browser.press', run: runOf(ctx), key, ...withCard(input) })
     return acted(ctx, reply, en('tool.browser.press.ok'))
   }
 })
@@ -80,8 +121,10 @@ export const browserSelectTool = defineTool({
   risk: 'browse',
   standalone: true,
   schema: z.object({ ref: z.string().min(1), option: z.string().min(1) }),
-  async run({ ref, option }, ctx) {
-    const reply = await ask(ctx, { action: 'browser.select', run: runOf(ctx), ref, label: option })
+  ...actCard('select', (input: { option: string }) => input.option),
+  async run(input, ctx) {
+    const { ref, option } = input
+    const reply = await ask(ctx, { action: 'browser.select', run: runOf(ctx), ref, label: option, ...withCard(input) })
     return acted(ctx, reply, en('tool.browser.select.ok'))
   }
 })
@@ -94,6 +137,7 @@ export const browserHandoffTool = defineTool({
   standalone: true,
   schema: z.object({ reason: z.string().min(1).max(200) }),
   async run({ reason }, ctx) {
+    if (ctx.doNeedsPerson?.()) return en('tool.browser.doNeedsPerson')
     if (ctx.browserLog) ctx.browserLog.handoffOffered = true
     const reply = await ask(ctx, { action: 'browser.handoff', run: runOf(ctx), reason })
     if (ctx.browserLog) {
@@ -113,6 +157,7 @@ export const browserTypeSecretTool = defineTool({
   schema: z.object({ ref: z.string().min(1), label: z.string().min(1).max(100) }),
   async run({ ref, label }, ctx) {
     if (!ctx.inputs) throw new ToolError('tool.browser.act.notAllowed')
+    if (ctx.doNeedsPerson?.()) return en('tool.browser.doNeedsPerson')
     const begun = await ask(ctx, { action: 'browser.secret.begin', run: runOf(ctx), ref, label })
     if (!begun.secret) throw new ToolError('tool.browser.failed')
     // The card names the page's origin as main saw it; the value goes window or Telegram -> main -> the page (054, 037 AC-3.10, AC-3.12).
