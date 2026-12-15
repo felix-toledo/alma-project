@@ -99,7 +99,7 @@ Not obvious:
 
 ## The nightly dream (spec 033)
 
-Spec: [033 · Nightly dream and morning greeting](../../.specify/specs/033-nightly-dream-and-morning-greeting/spec.md), [ADR 0023](../adr/0023-nightly-dream-unreviewed-memory-consolidation.md). Off by default; turned on with «Soñar de noche» in the «Sueño» card of «Ajustes → General», which also holds the nightly cost cap (USD 0.01 to 5, default 0.25), the provider and model it would use now, and a status line.
+Spec: [033 · Nightly dream and morning greeting](../../.specify/specs/033-nightly-dream-and-morning-greeting/spec.md), [ADR 0023](../adr/0023-nightly-dream-unreviewed-memory-consolidation.md). On by default (owner, 2026-12-14); turned off with «Soñar de noche» in the «Sueño» card of «Ajustes → General», which also holds the nightly cost cap (USD 0.01 to 5, default 0.25), the provider and model it would use now, and a status line.
 
 **What it does.** Once a night, Alma rereads the conversations it has not dreamt yet with the cheapest economy model among the providers that have a key, and **without asking** adds, replaces and removes lines of `Alma/Recuerdos.md`. It writes a journal note for that day and a short morning greeting, delivered at the person's first wake signal.
 
@@ -124,7 +124,7 @@ Spec: [033 · Nightly dream and morning greeting](../../.specify/specs/033-night
 
 **The morning greeting.** A successful dream with a greeting creates one new conversation of the main agent (`defaultAgentId`), titled by the key `dream.greeting.title` («Buen día · <date>»), with the greeting as its one assistant message; the state keeps only its id. Wake signals: the person's first message (from `startRun`, not routines, house rules or company conversations) and the wake signal of spec 034. A signal delivers today's undelivered greeting once, with no model call: a desktop notification sent with `always` (a click opens the conversation), the pending landing for the desktop and each paired phone, the content-free phone push ([remote access](remote-access.md)) and, when Telegram is connected and bound, the text to the bound chat, appended to the Telegram conversation ([Telegram](telegram.md)). It is marked delivered before any channel is tried; a failing channel is logged by error name and not retried. A signal while a catch-up dream runs waits for it; a signal before the greeting exists is not used up. A greeting not delivered by the next 02:00 is dropped; its conversation stays. The next opening of the window lands in the greeting conversation once.
 
-**Not working yet.** `ECONOMY_MODELS` is empty until the economy models' list prices are confirmed (spec 033 T5, plan §9 B-1), so no provider is ever chosen: the card says no model and a due dream stops with «no key».
+**Economy-model table.** `ECONOMY_MODELS` holds one row per provider (anthropic `claude-haiku-5-5`, deepseek `deepseek-flash`, xai `grok-4.3`, meta `muse-spark-1.3`; spec 033 T5, prices checked 2026-12-14, Meta's only by third parties). `pickDreamModel` takes the keyed row with the lowest input price, ties going to table order; with no keyed provider the card says no model and a due dream stops with «no key». Re-check the prices against the providers' pages when they change.
 
 ## Tools for agents
 
@@ -183,7 +183,7 @@ There is no UI to remove a vault from the list. Details in [data reference](../r
 - Recalled text is framed as data, but a note can still contain text that tries to steer a model.
 - **Memory writes do not ask** (`memory` risk) in any mode except read-only ("Solo lectura"), where they are denied. They are audited with risk `memory`; the memory guide tells the model not to store sensitive data it was not asked to store.
 - `Alma/Recuerdos.md` and the knowledge notes live in the vault, outside erase. Since spec 033 «Exportar mis datos» copies `Recuerdos.md` and the dream journal folder of the active vault; the knowledge notes are still not exported.
-- **The nightly dream** (spec 033, opt-in) re-sends the conversations to the dream's provider and writes `Recuerdos.md` without review; third-party text is framed as data, the pipeline has no tools, every change is recorded with its source and the old line verbatim in the journal, and the journal is out of automatic recall. Deleting a conversation does not delete what the dream derived from it. Risk: [RISKS](../security/RISKS.md) R‑17; data: [PRIVACY](../security/PRIVACY.md).
+- **The nightly dream** (spec 033, on by default, can be turned off) re-sends the conversations to the dream's provider and writes `Recuerdos.md` without review; third-party text is framed as data, the pipeline has no tools, every change is recorded with its source and the old line verbatim in the journal, and the journal is out of automatic recall. Deleting a conversation does not delete what the dream derived from it. Risk: [RISKS](../security/RISKS.md) R‑17; data: [PRIVACY](../security/PRIVACY.md).
 
 ## How it is tested
 

@@ -114,3 +114,11 @@ Only `tests/integrations.test.ts` › "keeps only the digits of a phone number" 
 ## See also
 
 [Telegram](telegram.md) · [Voz](voice.md) · [Aprobaciones](approvals.md) · [Empresas](companies.md) · [Seguridad](security.md) · [Herramientas](../references/tools.md) · [Ajustes](../references/settings.md) · [Architecture](../architecture.md)
+
+## Other senders (spec 043, part A)
+
+Every `WhatsAppChannel` has a `space` (`whatsapp:personal` or `whatsapp:company:<id>`) and hands each private message that is not the owner's to `ContactsService.inbound` (`src/coordinator/contacts/service.ts`). The owner is only the account's own JID or LID in its self chat. Anyone else is never answered: the message goes to the in-memory external inbox. Groups stay in `recent` only. `whatsapp_recent` frames each message with `spotlight`. `notifyOwner` writes to the owner's own self chat (used by the initiative engine's `whatsapp` channel). `paced-sender.ts` is the read, wait, composing, send machinery for part B's replies.
+
+## Trusted contacts (spec 043, part B)
+
+A listed contact of a number is answered by the contact agent (`src/coordinator/contacts/agent.ts`): its own thread (`Thread.contact`, skipped by the dream), the three tools only, a fixed English prompt, the contact's text framed with `spotlight`. The reply is composed by `composeReply` (capped, no tool text, no link in the first reply, robot mark, first-contact disclosure) and goes out through the paced sender. Media from a contact gets a fixed "text only" line; a quiet window, the daily cap and a failure leave an entry in the external inbox. `sendToContact` serves the owner's "send" on a drafted answer. A bare yes or no in the self chat answers a contact's request only when it is the single thing pending.

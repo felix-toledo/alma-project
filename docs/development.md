@@ -108,6 +108,8 @@ For per-feature detail see the module guides in [modules/](modules/): [chat](mod
 
 Start with `/feature <idea>` (or `/fix <bug>`); the `router` agent picks the path by size. A feature goes Specify, Clarify, Plan, Tasks, Implement, Verify, PR, CI. Humans approve the spec (`status: ready`) and the merge. Logic is written test-first; a spec with an unchecked Open Question cannot go past Clarify (`tests/specs.test.ts`). Chores (docs, deps, renames with no behavior change) go straight to a PR. Full detail, gates and definition of done: [pipeline.md](pipeline.md). Branches are `feat/…` or `fix/…`.
 
+**Release step (spec 056 BR-30):** the MCP catalog (`resources/mcp-catalog.json`) is checked by hand on the day of the release (addresses, sign-in methods, package names and exact versions), then `verifiedOn` is moved and `pnpm run check` is run.
+
 ## 8. Adding things
 
 The table of where each kind of change goes is [architecture.md](architecture.md) section 4. Practical details checked in the code:

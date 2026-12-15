@@ -145,3 +145,11 @@ Spec: [010](../../.specify/specs/010-telegram/spec.md).
 ## See also
 
 [WhatsApp](whatsapp.md) (the other chat channel) · [Voz](voice.md) (transcription of voice notes) · [Aprobaciones](approvals.md) · [Rutinas](routines.md) (reminders delivered here) · [Casa](home.md) · [Seguridad](security.md) · [Herramientas](../references/tools.md) · [Ajustes](../references/settings.md) · [Architecture](../architecture.md)
+
+## Owner identity and strangers (spec 043, part A)
+
+The owner is the bound chat id **and** the numeric `from.id` (`settings.telegram.ownerUserId`, written only by the coordinator: at bind, or filled once for an older bind with a `channel.bind` audit entry). A username alone never identifies anyone. Private chats that are not the owner get **no reply** (`tg.denied` is no longer sent): their messages go to the external inbox. `/start <code>` with a one-time code made on the desktop (`contacts.bindCode`) re-binds the bot; a plain `/start` does not.
+
+## Trusted contacts (spec 043, part B)
+
+`/start <invite code>` from an unknown private chat adds that numeric id to the Telegram contact list (a wrong code gets nothing). A listed contact is answered by the contact agent in plain text (no mark). A contact's request reaches the bound chat with Allow and Refuse buttons (`cr:<id>:allow|refuse`), checked against the bound chat id and `from.id`.

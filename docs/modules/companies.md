@@ -46,7 +46,7 @@ One board detail: dragging a card to another column changes its status with no v
 
 **Ask Alma in chat.** You run the company from the view; in chat you can talk to the head ("Hablar con…") and ask for work in natural language, for example «armá el plan de contenidos de noviembre y repartilo con el equipo» ("build the November content plan and split it among the team"). The company tools are visible only to agents that belong to a company, not to your personal agents.
 
-**Alma creates a company** (spec 029, a second path next to Equipos). In an ordinary chat on the desktop, Telegram or the paired phone, ask Alma to set up a company: she designs the positions (any titles and reporting lines, with their tools) and calls `create_company`. A card shows everything that would be created and nothing exists until you press Permitir. Then the vault folder is initialised, the company and one agent per position are saved and it appears in Empresas and Equipos without restarting, like one made by hand. To change anything before answering, say so in the chat and Alma proposes again. Alma cannot delete a company or anything in it. Status: **creation is implemented and covered by tests; the manual end-to-end run has not been done; editing (`edit_company`) is not implemented yet**, and the fixed brief header in front of each position's instructions (AC-6.5) is not applied yet, so the instructions are saved exactly as written.
+**Alma creates a company** (spec 029, a second path next to Equipos). In an ordinary chat on the desktop, Telegram or the paired phone, ask Alma to set up a company: she designs the positions (any titles and reporting lines, with their tools) and calls `create_company`. A card shows everything that would be created and nothing exists until you press Permitir. Then the vault folder is initialised, the company and one agent per position are saved and it appears in Empresas and Equipos without restarting, like one made by hand. To change anything before answering, say so in the chat and Alma proposes again. Alma cannot delete a company or anything in it. **Alma edits a company** with `edit_company`: say which company (by name) and what changes. The call is a patch: company name, mission, goals, colour and budget, and positions to change, add or remove (positions are named by title). One card shows every change as before and after, and one Permitir applies the whole patch. Removing a position hands its reports to its boss and removes its agent and routines; the vault files are never touched; the vault folder, mailbox, WhatsApp, secrets and dotted lines cannot be set by Alma. A wrong company or position name is refused with the list of the ones that exist. Every position Alma writes or rewrites is saved behind a fixed brief header (the text is the person's brief and cannot override approvals or tool rules). Status: **creation and editing are implemented and covered by tests; the manual end-to-end run has not been done.**
 
 ## How it works
 
@@ -60,7 +60,7 @@ Pieces, all under `src/`:
 | Tools | `coordinator/tools/company.ts` | the seven agent tools |
 | Creation shared by the form and Alma | `shared/company.ts` (`buildCompany`, `defaultCompanyVault`, `COMPANY_COLORS`), used by `TeamsSettings.tsx` and by the tool | one pure builder, so the two paths cannot drift (spec 029 BR-2) |
 | Rules for Alma's companies | `shared/companyAuthoring.ts` | `COMPANY_LIMITS`, `companyIssues`, `vaultIssues`, `proposalOfCreation`, `canAnswerFrom` |
-| Alma's tools | `coordinator/tools/company-authoring.ts` | `create_company`, the `edit_company` placeholder, `offersCompanyAuthoring` |
+| Alma's tools | `coordinator/tools/company-authoring.ts` | `create_company`, `edit_company`, `offersCompanyAuthoring` |
 | Alma's host | `coordinator/index.ts` (`companyAuthoring()`) | `initVault`, `folderHasFiles`, `save` (a settings patch of companies, agents and vaults) |
 | Card | `renderer/src/components/CompanyProposalCard.tsx` | the read-only approval card |
 | Wiring | `coordinator/index.ts`, `agent.ts`, `approval.ts` | engine start, company-agent context, boss review |
@@ -115,7 +115,7 @@ Because `memory` and `read` never ask in any approval mode, a company agent can 
 | Name | Risk | Asks approval | Purpose |
 |---|---|---|---|
 | `create_company` | `publish` | always, in every mode but «Solo lectura» (denied); never «Siempre» | Create a company: name, optional mission, goals, colour, budget and vault folder, and 1 to 8 positions (key, title, boss, description, instructions, tools, auto-approved tools, delegation, MCP, optional budget). One creation per run: a proposal refused by validation does not count, one that reached the card (approved or denied) does. |
-| `edit_company` | `publish` | would be; **not built** | Placeholder with an empty schema that always fails; its patch, rules and card wait for the human's answer to spec gap G-1. |
+| `edit_company` | `publish` | asks every time; card shows before and after | A patch (`company`, company fields, `update` / `add` / `remove` of positions) applied by the pure `applyCompanyPatch`; ceilings apply to the result and to what the edit touches. |
 
 Created agents use the `memberAgent` defaults whatever Alma writes (provider `meta`, effort `medium`); agent names come from the fixed list through `pickName`. Alma never sets a provider, a model, a mailbox, a WhatsApp number or a secret, and has no way to delete anything.
 
@@ -191,7 +191,7 @@ Ordered by how likely they are to bite. Spec: [007](../../.specify/specs/007-com
 9. **The 80 % warning can arrive after the 100 % one** when a single usage jumps both thresholds.
 10. **Every keystroke in the editor saves**, a change of boss or budget applies without confirmation, and deleting a running task leaves no trace (the agent then fails with «No existe la tarea»).
 11. Budget and meeting alerts also go to Telegram even if you did not ask for them.
-12. **Alma's companies (spec 029), not done yet:** `edit_company` is only a placeholder (gap G-1); the fixed brief header is not applied (G-2, AC-6.5 unmet); a denial or an error after the card was shown uses up the single `create_company` of the run (G-5, amended), while a call rejected by validation before any card does not (Alma fixes it and calls again in the same run) and is audited as an error; a position's key, title and tool lists have no size cap; the vault check does not resolve junctions or reject Windows reserved names (those fail at creation, nothing saved); no deletion exists for Alma by design, so removing a company stays manual (Borrar empresa).
+12. **Alma's companies (spec 029):** a denial or an error after the card was shown uses up the single `create_company` of the run (G-5, amended), while a call rejected by validation before any card does not (Alma fixes it and calls again in the same run) and is audited as an error; a position's key, title and tool lists have no size cap; the vault check does not resolve junctions or reject Windows reserved names (those fail at creation, nothing saved); no deletion exists for Alma by design, so removing a company stays manual (Borrar empresa).
 
 Rationale not documented: why a subordinate's `done` still goes through review unless that subordinate created the task (the code treats it as a review rule).
 
@@ -200,3 +200,7 @@ Rationale not documented: why a subordinate's `done` still goes through review u
 - [Agents](agents.md) · [Approvals](approvals.md) · [Routines](routines.md) (a position's routines) · [Vault and knowledge](vault-and-knowledge.md) (each company's vault) · [WhatsApp](whatsapp.md) · [Web and mail](web-and-mail.md) · [Office and drawings](office-and-drawings.md) · [Security](security.md)
 - References: [tools](../references/tools.md), [data](../references/data.md), [limits](../references/limits.md).
 - Design note: the feature was built as the last MVP piece after looking at Paperclip, CrewAI, MetaGPT, ChatDev and AutoGen. Owner decisions: agents work very little on their own and wake only for a concrete trigger (cost); each company has its own vault and accounts; outgoing actions go through the boss and then the person; budgets warn at 80 % and pause at 100 %.
+
+## The company number and its contacts (spec 043, part B)
+
+Each company number has its own contact list, block list, FAQ folder (inside the company vault), model, daily cap and quiet window (`settings.contacts.spaces['whatsapp:company:<id>']`). Contact runs check `overBudget(company, 'contact-agent')` first and record their cost with `recordSpendUsd`. Deleting a company deletes the contacts' conversations, requests and counters (`ContactsService.prune`, every 30 s and at settings change); turning its WhatsApp off keeps them.

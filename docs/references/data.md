@@ -39,6 +39,9 @@ Every folder and file Alma writes, inside and outside the user-data folder. Grou
 | `Partitions/instagram/` (Chromium partition `persist:instagram`) | Instagram session cookies; the password is typed on Instagram's own page and never stored by Alma | Electron (`session.fromPartition`, `src/main/instagram.ts`) | Removed by "Desconectar" (`instagram:disconnect`) | **Yes**: session | No | No |
 | Electron/Chromium files (`Cookies`, `Local Storage/`, `Session Storage/`, `Network/`, caches…) | The renderer's `localStorage` keys (`umbra.prefs`, `alma.*`, see [settings.md](settings.md)) live here | Electron | Not managed by Alma | Low | No | No |
 
+
+Calendars (spec 050) add no file: the registry is in `settings.json` (`calendars`), each secret address is a slot of `oauth-credentials.json` and events live in memory only. The export gets `calendars.json` (labels, colors, kinds, switches; never an address).
+
 Notes:
 
 - A folder from the previous app name, `%APPDATA%\MultiAgente`, is copied recursively into the user-data folder once when `ALMA_USER_DATA` is unset and the new folder has no `settings.json`, skipping `lockfile`, `Singleton*`, `Cache`, `Code Cache`, `GPUCache`, `DawnCache`, `Crashpad`. The original is left in place (`src/main/index.ts`).
@@ -96,3 +99,13 @@ What the code does for each request:
 - `PRIVACY.md` mentions audio in `inbox/`; the code stores pictures only.
 
 Written by hand from the code; when you add a row, verify the name in the code
+
+### `contacts-state.json` (spec 043)
+
+In the data folder, mode 0600, atomic write: `salt`, `codes` (hashes, kind, expiry, spent), `replies` (send times per number), `lastReply`. Each section is validated on its own; a bad one is reset. The external inbox is **not** in it (memory only).
+
+`contacts-state.json` also holds (part B) per-space daily spend, the contact threads' ids and the owner requests with the contact's words. It is in the data export and erased with the history.
+
+### `recommendations.json` (spec 057)
+
+In the data folder, atomic write: the `cards` (title, reason, task, kind, state, thread id, result line) and a 90-day `history`, plus the day's spend. Each section is validated on its own. In the data export and erased with the history.

@@ -79,10 +79,16 @@ Available to every agent in every conversation (including voice, Telegram and Wh
 |---|---|---|---|
 | `create_reminder` | `memory` | no | Save a reminder (notify only). Message of at least 2 characters. A long message is named with its first 57 characters plus "…". |
 | `create_routine` | `write` | yes in modes that ask for writes | Save a task for an agent (the caller by default) in a folder (the conversation's folder by default). Name at least 3, task at least 10 characters; the task must stand alone because the routine's agent does not see the creating conversation. |
+| `update_reminder` | `memory` | no | Change a reminder's message or time by id (spec 058). A field not given stays; the id, creation time and run state are kept. Unknown id, or the id of a routine: it fails naming the right tool. |
+| `update_routine` | `write` | yes in modes that ask for writes | Change a routine by id: name, task, time, agent, working folder, enabled (spec 058). An update that would make it the same as another entry is refused naming it. |
 | `list_routines` | `read` | no | List reminders and routines; paused ones are marked "pausada". With none: «No hay recordatorios ni rutinas.» |
 | `delete_routine` | `memory` | no | Delete by id; unknown ids fail with «No existe la rutina <id>. Usá list_routines para ver los ids.» |
 
 Schedules in the tools: `once.at` is a local `AAAA-MM-DDTHH:MM` and must not be more than 60 s in the past («Esa fecha ya pasó (…)»); `daily.time` matches `\d{2}:\d{2}` with weekdays 0 to 6 (0 = Sunday); `interval.minutes` is an integer of at least 5. An unknown agent fails with «No existe el agente …». Ids look like `rutina-` plus 6 base-36 characters.
+
+## Duplicate check (spec 058)
+
+Before `create_reminder` and `create_routine` save, three layers look for an existing equivalent: (1) the system prompt tells the agent to call `list_routines` first; (2) a free exact check in `shared/routines/equivalence.ts` (same kind, same schedule, same normalised text; for a routine also the same agent); (3) for what the exact check does not settle, a very cheap no-tools judge (`coordinator/routines/judge.ts`, model chosen by `pickDreamModel`, cost inside the shared heartbeat day cap) answers `same`, `retime`, `similar` or `different` per candidate (at most 50, `JUDGE_CANDIDATE_CAP`). The answer is validated by a strict schema (`shared/routines/judge.ts`); the routine texts go inside the external-data frame. With no key, no network, read-only mode, the cap reached or an invalid answer, code alone asks about what is close. `same` creates nothing and names the existing entry; `similar` and `retime` create nothing and make the agent ask the person (update it, create anyway with `confirmed_new`, or leave it). Nothing is ever deleted, merged or paused because of a verdict. `confirmed_new` skips the judge and any judge-made `same`, never an exact `same`.
 
 ## Settings and data
 
@@ -115,7 +121,7 @@ Schedule text reads like `lun, mar, mié, jue, vie a las 10:00` or «todos los d
 
 ## Security and privacy
 
-- `create_routine` asks for approval (risk `write`), because it sets up a task that later runs unattended. `create_reminder` and `delete_routine` do not ask, so an agent can silently delete a routine you made by hand or create reminders freely.
+- `create_routine` asks for approval (risk `write`), because it sets up a task that later runs unattended. `create_reminder`, `update_reminder` and `delete_routine` do not ask, and `update_routine` asks like `create_routine`, so an agent can silently delete a routine you made by hand or create reminders freely.
 - A routine's own tools follow the normal approval policy. Publishing (for example the Instagram template) always asks, whatever the mode.
 - A reminder's text is sent to Telegram when connected; a routine's results are not (only reminders are).
 - A routine run sends its task and everything the agent reads to the agent's model provider, like any conversation.
@@ -148,3 +154,7 @@ Rationale not documented: why `create_reminder` and `delete_routine` are `memory
 
 - [Agents](agents.md) · [Approvals](approvals.md) · [Telegram](telegram.md) · [Instagram](instagram.md) · [Companies](companies.md) (a position's weekday routine) · [Home](home.md) (home rules are a separate mechanism) · [Settings](settings.md) · [App shell](app-shell.md)
 - References: [tools](../references/tools.md), [settings](../references/settings.md), [data](../references/data.md), [limits](../references/limits.md).
+
+## Recommended tasks
+
+A Do run (spec 057) is started through the same run entry as a routine, as a third kind of run for the browser; see [browser](browser.md) and the spec.

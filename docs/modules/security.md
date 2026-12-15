@@ -172,3 +172,11 @@ Ordered by priority:
 ## See also
 
 [settings](settings.md) · [approvals](approvals.md) · [app-shell](app-shell.md) · [files-and-commands](files-and-commands.md) · [web-and-mail](web-and-mail.md) · [mcp](mcp.md) · [telegram](telegram.md) · [whatsapp](whatsapp.md) · [vault-and-knowledge](vault-and-knowledge.md) · [limits](../references/limits.md) · [data](../references/data.md) · [CONTROLS](../security/CONTROLS.md) · [RISKS](../security/RISKS.md) · [PRIVACY](../security/PRIVACY.md)
+
+## Other people's messages (spec 043, part A)
+
+See `docs/security/CONTROLS.md` section 4b. New audit actions: `contact.unknown`, `contact.throttled`, `contact.blocked`; `channel.bind` also records the `from.id` fill and the code re-bind.
+
+## The contact agent (spec 043, part B)
+
+See `docs/security/CONTROLS.md` section 4b. New audit actions: `contact.turn`, `contact.request`, `contact.invite`. A run with `RunContext.toolset` offers exactly that list and a fixed system text; it is the only way to build a restricted run.

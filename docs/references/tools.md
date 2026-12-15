@@ -140,9 +140,11 @@ Availability: **profile** = needs the name in `profile.tools`; **app** = offered
 
 | name | module | risk | approval | purpose | source file |
 |---|---|---|---|---|---|
-| `create_reminder` | routines | `memory` | never asks | Schedule a reminder message | `tools/routines.ts:51` |
-| `create_routine` | routines | `write` | asks | Schedule a routine: at the given time an agent runs a task alone in a new conversation | `tools/routines.ts:79` |
-| `list_routines` | routines | `read` | never asks | List reminders and routines with id, schedule and state | `tools/routines.ts:111` |
+| `create_reminder` | routines | `memory` | never asks | Schedule a reminder message. Checks the saved list first: the same reminder is not created again, a close one is asked about; optional `confirmed_new` (spec 058) | `tools/routines.ts:51` |
+| `create_routine` | routines | `write` | asks | Schedule a routine: at the given time an agent runs a task alone in a new conversation. Same duplicate check and optional `confirmed_new` (spec 058) | `tools/routines.ts:79` |
+| `update_reminder` | routines | `memory` | never asks | Change the message or time of a reminder by id; a field not given stays (spec 058) | `tools/routines.ts` |
+| `update_routine` | routines | `write` | asks | Change a routine by id: name, task, time, agent, folder, enabled (spec 058) | `tools/routines.ts` |
+| `list_routines` | routines | `read` | never asks | List reminders and routines with id, schedule and state; the later of two exact duplicates is marked "probable duplicate of <id>" | `tools/routines.ts:111` |
 | `delete_routine` | routines | `memory` | never asks | Delete a reminder or routine by id | `tools/routines.ts:126` |
 
 ### Web (app tools, standalone, always offered)
@@ -233,6 +235,27 @@ it is offered to every agent, with or without the house.
 | `connect_mcp` | MCP | `publish` | always asks, in every mode but read-only (denied there); the card has no "Always allow"; then Windows asks again (a program, or a remote address) | Adds one MCP server (remote URL, or a local program through `npx` with an exact version) after the person allows the card; names of headers and variables only, values are typed on the card (spec 052) | `tools/mcp-connect.ts` |
 
 It is not counted in the totals of section 4 (like `create_company`).
+
+### Skills (spec [056](../../.specify/specs/056-instructions-skills-and-catalog/spec.md))
+
+| name | module | risk | approval | purpose | source file |
+|---|---|---|---|---|---|
+| `load_skill` | Skills | `read` | none | Loads the body of an enabled skill by name | `src/coordinator/tools/skills.ts` |
+| `read_skill_file` | Skills | `read` | none | Reads a file bundled in a skill | `src/coordinator/tools/skills.ts` |
+| `create_skill` | Skills | `publish` | always asks, no "Always allow"; audit `skill.create` | Creates a skill after the person approves its full text | `src/coordinator/tools/skills.ts` |
+| `edit_skill` | Skills | `publish` | same; audit `skill.update` | Changes a skill | `src/coordinator/tools/skills.ts` |
+| `delete_skill` | Skills | `publish` | same; audit `skill.delete` | Deletes a skill | `src/coordinator/tools/skills.ts` |
+
+`load_skill` and `read_skill_file` are offered when the agent has skills and the turn is the owner's; the three authoring tools only in the desktop chat of a top-level, non-company agent. `connect_mcp` proposes a catalog entry's pinned configuration when the name is a catalog id.
+
+### Calendar (app tool, standalone, spec [050](../../.specify/specs/050-google-calendar/spec.md))
+
+| name | module | risk | approval | purpose | source file |
+|---|---|---|---|---|---|
+| `calendar_list_events` | Calendar | `read` | never asks, works in read-only mode; offered only to the owner's own agent in the owner's conversations (not company agents, sub-agents, unattended runs or a contact's) | Events of all enabled calendars between two moments (at most 62 days, 250 events), merged and sorted, in the PC's time zone; names the calendars that could not be read | `src/coordinator/tools/calendar.ts` |
+| `calendar_create_event`, `calendar_update_event`, `calendar_delete_event` | Calendar | `publish` | spec [053](../../.specify/specs/053-google-calendar-accounts/spec.md). Always ask with a card (calendar, title, start and end in the person's zone, location; old to new on an update; occurrence or series for a recurring event), no «Always allow», denied in read-only mode; only for an account connected "Read and edit", in desktop conversations of the owner's own agent. No attendees. Audited as `calendar.create`, `calendar.update`, `calendar.delete` with ids only |
+
+Not counted in the totals of section 4. There is no tool that creates, changes or deletes an event in this stage.
 
 ### Settings (app tools, standalone, spec 041)
 

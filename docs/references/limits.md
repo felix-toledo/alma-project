@@ -197,6 +197,7 @@ Columns: **value** · **what it limits** · **module** · **file:line**.
 | value | what it limits | module | file:line |
 |---|---|---|---|
 | USD 0.01 to 5, default 0.25 | `DREAM_CAP`: the nightly cost cap (`dream.capUsd`); an invalid value keeps the previous one | [vault and knowledge](../modules/vault-and-knowledge.md) | `shared/dream/settings.ts:3` |
+| 50 candidates | `JUDGE_CANDIDATE_CAP`: the most saved routines or reminders the duplicate judge sees on one create call (spec 058); more than 50 routines is normal and not limited, the judge then sees the 50 closest. Its answer is limited to 1,000 tokens and 20 s (`JUDGE_OUTPUT_TOKENS`, `JUDGE_TIMEOUT_MS`) | routines | `shared/routines/equivalence.ts`, `coordinator/routines/judge.ts` |
 | 02:00 to 06:00 local (06:00 excluded) | `NIGHT_WINDOW`: when a scheduler tick may start a dream; fixed, not a setting. A start or a resume catches up a missed night at any hour of a day not yet dreamt | vault and knowledge | `shared/dream/schedule.ts:5` |
 | 1 dream and 1 retry a day | A failed dream is retried once at the next start, resume or tick inside the window; a second failure waits for the next day; a dream aborted by the switch is not retried | vault and knowledge | `shared/dream/schedule.ts` (`isDreamDue`) |
 | 7 days | `READ_WINDOW_MS`: no dream reads a message older than this before its start (the first dream, after a pause, or for conversations the cap left unread) | vault and knowledge | `shared/dream/input.ts:9` |
@@ -316,3 +317,15 @@ Written by hand from the code; when you add a row, verify the name in the code.
 | Idle | 5 minutes without a call destroys the browser | `idleMs` |
 | Outline | 15 000 characters by default, `max_chars` 1000 to 60 000 | `outline`, `outlineMin`, `outlineMax` |
 | Scroll | 1 to 10 screens, default 1 | `screensMin`, `screensMax` |
+
+### Spec 043 (part A)
+
+External inbox 200 entries (memory); incoming text cut at 2000 characters; 10 messages a minute per sender; one-time codes 24 hours; automatic WhatsApp replies (part B): wait 3 to 10 s, typing 40 to 60 ms per character up to 8 s, one reply per contact per 30 s, 20 an hour per number, only to a message less than 2 minutes old.
+
+### Trusted contacts (spec 043, part B)
+
+50 contacts a number, 60-character names, a daily cap of USD 0.01 to 5 (default 0.5) a number, a contact request lives 24 hours (ended ones 7 more days), a request summary 500 characters and the contact's words in it 2000, a reply to a contact 1200 characters, a FAQ answer up to 3 notes and 6000 characters.
+
+### Recommended tasks (spec 057)
+
+At most 5 cards waiting; an unanswered card expires after 7 days; a dismissed item stays away 10 days; history 90 days; 2 Do runs at once; card title 120, reason 200, task 1500 characters; result line 280; mail 20 messages of 300 characters; at most 50 notes listed and 3 excerpts of 2,000 characters; Do caps USD 0.50 a task and USD 2 a day.

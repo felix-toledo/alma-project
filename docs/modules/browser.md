@@ -46,3 +46,7 @@
 ## Limits
 
 See [limits](../references/limits.md). Controls and risks: [CONTROLS](../security/CONTROLS.md), [RISKS R-21](../security/RISKS.md).
+
+## Do runs (spec 057)
+
+A Do run (a recommended task the person started) is offered the read tools and, while the actions switch is on, the action tools, each raised to `publish` so every step asks. No Watch Mode; the browser lives while an approval is pending; a saved login only on a site flagged "also for recommended tasks". The recommendation pass itself is a no-tools call in `src/coordinator/recommendation`.

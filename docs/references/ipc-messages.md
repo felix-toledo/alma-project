@@ -246,6 +246,26 @@ Handler: `src/coordinator/home/index.ts`.
 | `home.rules` | none | `HomeRulesView` | |
 | `home.rule.toggle` / `home.rule.delete` | `kind, id, enabled?` | `null` | `kind`: `ha`, `judgment` (and `watch` for delete) |
 
+### Calendars (spec 050)
+
+| method | payload | answer |
+|---|---|---|
+| `calendar.list` | none | `CalendarView[]` (no address) |
+| `calendar.add` | `address`, optional `label` | `{ ok: true, id, sessionOnly? }` or `{ ok: false, error }` |
+| `calendar.update` | `id`, optional `label`, `color`, `enabled` | `{ ok: true }` or `{ ok: false, error }` |
+| `calendar.replaceAddress` | `id`, `address` | same as add |
+| `calendar.remove` | `id` | null |
+| `calendar.setSource` | `on` | null |
+| `calendar.google.saveClient` | `clientId`, `clientSecret` (typed once, never returned) | `{ ok: true, sessionOnly? }` or `{ ok: false, error }` |
+| `calendar.google.connect` / `reconnect` | `access` (`read` or `edit`); reconnect also `account` | `{ ok: true, account, calendars, sessionOnly? }` or `{ ok: false, error }` |
+| `calendar.google.choose` | `account`, `picks` | `{ ok: true }` or `{ ok: false, error }` |
+| `calendar.google.refreshList` / `disconnect` | `account` | the list / `{ ok, revoked }` |
+| `calendar.google.cancel` | none | null |
+
+Event `calendar.needsReconnect` (`address`): once per account until reconnect or removal.
+
+The address goes from the window to the coordinator once, when typed. Host request `credential.persistent` tells whether the sealed store writes to disk.
+
 ### Audio stream
 
 | Message | Payload | Direction | What it does |
@@ -303,6 +323,7 @@ Over the utility process `parentPort`. Types in `src/shared/types.ts`. Unvalidat
 | `host.result` | `reqId, ok, message` | Answer to a host request | Resolves the waiting promise |
 | `home.connect` | `reqId, url, token` | `settings.apply` applied a Home Assistant token the person typed on a settings card (spec 041 AC-4.3) | Runs the same `home.connectExternal` as the Home settings button and answers `home.connected` |
 | `voice.trigger` | none | The global hotkey was pressed | `voice.trigger()` |
+| `activity` | `locked: boolean`, `idleSec: number` (spec 035 T58) | The once-a-minute idle poll that main already runs | Kept in coordinator memory with its arrival time, never stored; ignored while initiatives are off; read as `away` (locked or idle over 10 minutes; stale after 3 minutes) that holds back only the desktop delivery |
 | `presence` | `event`: `{ kind: 'unlock' \| 'resume' \| 'idle-return', absenceMs: number \| null }`, `{ kind: 'start' }` or `{ kind: 'active' }` (spec 034) | Windows reported `unlock-screen` or `resume`; the once-a-minute idle poll saw a return after a period without input (`idle-return`) or input in the last minute (`active`); `start` once per app process, right after the first `init` | `presence?.receive(event)`: validated with Zod (a malformed one is dropped and logged without its payload), then the once-a-day rule. Dropped when there is no coordinator or it has not had `init` yet; main never queues or replays it |
 | `landing.used` | `threadId` | The window opened on the greeting conversation it was told to land in (spec 033 BR-29) | `dream.landingUsed(threadId)`: the desktop landing is consumed; later openings behave as today |
 | `input.answered` | `requestId, outcome: 'given' | 'cancelled'` | A request for input was answered on the desktop (spec 054); never carries the value | `InputBroker.answerFromDesktop`: closes it and the Telegram message |
@@ -362,3 +383,17 @@ See also: [settings.md](settings.md), [data.md](data.md), [docs/modules/settings
 Written by hand from the code; when you add a row, verify the name in the code
 
 Browser (spec 036): `HostRequest` gains `browser.open`, `browser.read`, `browser.find`, `browser.look`, `browser.scroll` and `browser.close` (each with a `BrowserRun`; the reply `message` is the JSON of `browserReply`, validated in the coordinator), and `ParentToCoordinator` gains `run.stop` (Stop pressed in the browser window). The window's bar has its own channels, `browserbar:state` (invoke and push), `browserbar:stop` and `browserbar:answer`, each checked against the bar's own `webContents`; the main window's `isTrusted` does not apply to them.
+
+### Spec 043
+
+Requests: `contacts.inbox` (returns the entries), `contacts.inbox.clear`, `contacts.bindCode` (returns `{ code, expiresAt }`, shown once). Event: `contacts.inbox` (the whole view).
+
+### Spec 056
+
+Requests: `skills.list` (the entries of the skills folder), `prompt.preview` (`{ agentId, channel? }`, the sections of the prompt), `chat.send` takes an optional `skill` (a name the window chose with `/name`). Host request: `skills.apply` (a `SkillChange` from a skill tool; main shows the card result, writes and audits). `init` carries `catalog` (the bundled entries). Window channels (`window.desktop`): `skills:set-enabled`, `skills:review`, `skills:confirm-import`, `skills:discard-review`, `skills:restore-starters`, `skills:restore-original`, `skills:show-new-version`, `skills:delete`; `catalog:list` (the window sends the live MCP statuses), `catalog:switch-on`, `catalog:switch-off`, `catalog:remove`.
+
+Part B adds the requests `contacts.invite` (`{ name }`, returns the code once), `contacts.inbox.promote` and `contacts.inbox.block` (`{ id }`), `contacts.requests` and `contacts.request.answer` (`{ id, answer }`), and the event `contacts.requests` (the whole list).
+
+### Spec 057 (recommended tasks)
+
+Requests: `recommendation.list` (answers the panel view), `recommendation.do` (`{ id }`), `recommendation.stop`, `recommendation.markDone`, `recommendation.answer` (`{ id, answer: 'dismiss' | 'notNow' | 'never' }`) and `recommendation.open` (`{ threadId | null }`, the conversation on screen). Live event: `recommendation.panel` (`{ view }`). Host request: `browser.approval` (`{ threadId, pending }`) pauses a Do run's browser idle timer.

@@ -83,6 +83,10 @@ IPC and messages (see [spec 023](../../.specify/specs/023-app-shell-and-ui/spec.
 | coordinator → main | `settings.patch`, `alwaysAllow`, `host.request` `secret.seal` / `secret.open` |
 | main → window | `settings:changed` |
 
+## Instructions and Skills tabs (spec [056](../../.specify/specs/056-instructions-skills-and-catalog/spec.md))
+
+Settings, Instructions: two fields (about me, how to answer, 1000 visible characters each, over the limit nothing is saved) and a read-only view of what Alma is told (`prompt.preview`). Settings, Skills: list by origin, on/off, import with a review, restore starter skills. The keys `instructions`, `skills` and `catalog` of `Settings` are excluded from the settings tool (a chat cannot edit them); only their own paths write `skills` and `catalog`. Both go to the provider like a profile's instructions.
+
 ## Settings and data
 
 Stored in `settings.json` inside Electron's `userData` folder (`%APPDATA%\Alma`). `ALMA_USER_DATA` points to another folder (also used for conversations, the audit trail and the Instagram session). The full list of keys is in [settings](../references/settings.md); defaults that matter here:

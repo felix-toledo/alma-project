@@ -29,7 +29,7 @@ The policy deciding which tool calls ask the person first (ask, auto-review, all
 _Avoid_: permissions, safety level
 
 **Tool risk**:
-The class a tool declares — `read`, `write`, `exec`, `memory`, `publish`, `home`, `browse` — which the approval policy keys on. `publish` always asks, except for the per-site «Always allow» exception of a browser submission or upload (spec 037). `browse` is the browser's acting class (click, type, hand over): never asks. Besides acting outward on the user's behalf, `publish` is also the class for a model creating or changing autonomous agents (a company, spec 029) and for connecting an MCP server from the chat (spec 052). The settings tool (spec 041) is the one `write` tool that can also force a call to ask: see **Sensitive settings change**.
+The class a tool declares — `read`, `write`, `exec`, `memory`, `publish`, `home`, `browse` — which the approval policy keys on. `publish` always asks, except for the per-site «Always allow» exception of a browser submission or upload (spec 037). A second, explicit exception (spec 043 Q17, owner decision): an automatic reply to a trusted contact, written by the contact agent within its three-tool allow-list, goes out without asking; any reply outside that path stays `publish`. `browse` is the browser's acting class (click, type, hand over): never asks. Besides acting outward on the user's behalf, `publish` is also the class for a model creating or changing autonomous agents (a company, spec 029) and for connecting an MCP server from the chat (spec 052). The settings tool (spec 041) is the one `write` tool that can also force a call to ask: see **Sensitive settings change**.
 _Avoid_: danger level, scope
 
 **Sensitive settings change**:
@@ -167,27 +167,27 @@ How Alma appears to WhatsApp: one more device of the person's own number, paired
 _Avoid_: bot account, WhatsApp bot
 
 **Contact number**:
-Spec 043 (decided 2026-12-02, not built yet). A WhatsApp number Alma is linked to, the person's own or a company's own (007), or the Telegram bot. Each has its own trusted contacts, block list, FAQ folder, contact-agent model and daily cap; a person who is a contact of one number is unknown to the others. Telegram has one list (one bot).
+Spec 043 (decided 2026-12-02; built). A WhatsApp number Alma is linked to, the person's own or a company's own (007), or the Telegram bot. Each has its own trusted contacts, block list, FAQ folder, contact-agent model and daily cap; a person who is a contact of one number is unknown to the others. Telegram has one list (one bot).
 _Avoid_: account, line
 
 **Trusted contact**:
-Spec 043 (not built yet). A person the owner listed in Settings for one contact number. Their private messages are answered by the **Contact agent**; anyone else who is not the owner is unknown (no reply) or blocked (dropped).
+Spec 043 (built). A person the owner listed in Settings for one contact number. Their private messages are answered by the **Contact agent**; anyone else who is not the owner is unknown (no reply) or blocked (dropped).
 _Avoid_: friend, whitelisted user, guest
 
 **Contact agent**:
-Spec 043 (not built yet). A built-in agent in code, not an editable profile, that answers trusted contacts with exactly three tools (`contact_faq`, `contact_leave_message`, `contact_ask_owner`), enforced in code before the approval policy. It sees only the number's FAQ folder and the owner's display name, never memories, other threads or secrets, and it has a model and a daily cap per number.
+Spec 043 (built). A built-in agent in code, not an editable profile, that answers trusted contacts with exactly three tools (`contact_faq`, `contact_leave_message`, `contact_ask_owner`), enforced in code before the approval policy. It sees only the number's FAQ folder and the owner's display name, never memories, other threads or secrets, and it has a model and a daily cap per number.
 _Avoid_: bot, assistant for contacts, restricted agent
 
 **Owner request**:
-Spec 043 (not built yet). What `contact_ask_owner` raises when a contact asks for something beyond the allow-list: a card on the desktop and a message to the owner, alive 24 hours, answered allow or refuse. The contact's words in it are third-party data shown as quoted text; only an explicit allow lets the owner's agent see it, framed.
+Spec 043 (built). What `contact_ask_owner` raises when a contact asks for something beyond the allow-list: a card on the desktop and a message to the owner, alive 24 hours, answered allow or refuse. The contact's words in it are third-party data shown as quoted text; only an explicit allow lets the owner's agent see it, framed.
 _Avoid_: approval (it is a second kind of pending decision), ticket
 
 **External inbox**:
-Spec 043 (not built yet). The desktop list called External inbox of what non-owners wrote and nobody answered: unknown senders (memory only), messages trusted contacts left, media, cap notices and failures; last 200 in total, each labelled with its number.
+Spec 043 (part A built). The desktop list called External inbox of what non-owners wrote and nobody answered: unknown senders (memory only), messages trusted contacts left, media, cap notices and failures; last 200 in total, each labelled with its number.
 _Avoid_: spam folder, mailbox
 
 **Contacts source**:
-Spec 043 (not built yet). The source of the initiative engine (035) that tells the owner what is waiting: an owner request, messages in the external inbox, a sender flooding. It has its own switch, builds its text from keys and counts (never a sender's words), counts toward the daily allowance and obeys quiet hours and de-duplication.
+Spec 043 (built: inbox, a sender burst and requests). The source of the initiative engine (035) that tells the owner what is waiting: an owner request, messages in the external inbox, a sender flooding. It has its own switch, builds its text from keys and counts (never a sender's words), counts toward the daily allowance and obeys quiet hours and de-duplication.
 _Avoid_: contact notifications
 
 **Test mode** (Instagram):
@@ -468,7 +468,7 @@ _Avoid_: pin (it is not a wall), update check, code signing (the signer is the p
 
 ## Language: dream and presence
 
-Specs [033](../.specify/specs/033-nightly-dream-and-morning-greeting/spec.md) and [034](../.specify/specs/034-presence-signals/spec.md), both `ready` and built (the owner sets `implemented`; 033's economy-model table awaits confirmed prices, so no dream runs yet). Terms below are the ones the owner decided on 2026-11-08 and 2026-11-09; neither spec has an open question.
+Specs [033](../.specify/specs/033-nightly-dream-and-morning-greeting/spec.md) and [034](../.specify/specs/034-presence-signals/spec.md), both `ready` and built (the owner sets `implemented`; 033's economy-model table was filled on 2026-12-15). Terms below are the ones the owner decided on 2026-11-08 and 2026-11-09; neither spec has an open question.
 
 **Dream** («Sueño»):
 An opt-in nightly pass, off by default. Between 02:00 and 06:00 local, or at the first start or resume after a missed window, Alma rereads the user and assistant text of the conversations it has not dreamt yet (never company-agent threads; anything not typed by the person and not written by Alma goes in as data, never as instructions) with the cheapest economy model among the providers with a key, and without asking adds, replaces and removes lines of `Alma/Recuerdos.md` (keeping it at or under 4000 characters: replacements and removals first, then additions in order while they fit, the rest skipped and listed). It never reads a message more than 7 days old. It is a fixed pipeline with no tools, governed as risk `memory`, never runs in the read-only mode, is capped per night (USD 0.25 by default, 0.01 to 5), and is all or nothing: an interrupted dream applies nothing and is retried once the same day (at a start, a resume or a check inside the night window, whichever comes first); one aborted by turning the switch off is not retried. A night with nothing new from the person is skipped and counts as dreamt. Several missed nights make one dream.
@@ -517,6 +517,14 @@ _Avoid_: watch, reminder (that is the person's own), routine (that runs a full a
 **Allowance**:
 The day's pool of things Alma starts on its own: notable messages and follow-ups it creates unasked. It is 5 until the person has 5 days of use and then follows their average prompts per day. A follow-up the person asked for does not use it.
 _Avoid_: quota, limit
+
+**Recommended task** («tarea recomendada»; spec [057](../.specify/specs/057-suggested-tasks-panel/spec.md), built; the owner's wording of 2026-12-14, renamed from "suggested task" the same day; the spec folder keeps its old name):
+A card in the person's own sidebar panel, «Tareas recomendadas» / "Recommended tasks", that Alma recommends after reading their day (conversations, notes, routines, mail), with a one-line reason and the buttons Do, Dismiss, Not now and Never this kind. It is on no list until the person accepts it with Do; until then nothing runs. A panel is read when the person opens it, so a recommended task is not an initiative and does not use the push budget or the allowance. A dismissed one stays dismissed 10 days.
+_Avoid_: suggested task, suggestion, initiative (that is something Alma tells), to-do (that is a list the person keeps)
+
+**Do run** (spec 057, built):
+The agent run that starts when the person presses Do on a recommended task: a new conversation, in the background, that works alone with the normal approval policy (`publish` always asks), whose card in the panel goes from running to ready to review. The person may open its conversation to watch, but the run does not need it open. It may act in the browser, not only read, but every acting step asks the person first like `publish` (owner, 2026-12-14); the banking, health and mail site blocks still apply. It lives outside the initiative engine, which never acts.
+_Avoid_: task run, execution (a routine's execution is a **Routine run**)
 
 ## Language: Alma's browser
 
@@ -619,5 +627,51 @@ The private link a calendar provider offers to read a calendar without signing i
 _Avoid_: public link, ICS URL (in user-facing text)
 
 **Calendar account**:
-A Google account connected to Alma through a sign-in, from which the person picks calendars; allows creating and editing events (spec 053, not built yet). Needs the person's own Google client, set up with a step-by-step guide.
+A Google account connected to Alma through a sign-in, from which the person picks calendars; allows creating and editing events when the person connects it "Read and edit" (spec 053). Each write is shown on a card and always asks. Needs the person's own Google client, set up with a step-by-step guide.
 _Avoid_: Google login (that is the sign-in step, not the account)
+
+## Language: instructions, skills and catalog
+
+**Core prompt** (spec 056):
+Everything Alma tells the model that is built into the app and that the person can read but not edit: the environment, the rules of each channel, the guides for the tools. It states that no instruction written by the person lifts a limit the code enforces (approvals, tool risk, guards, audit). It is always English; the language of the answer follows the person (spec 025).
+_Avoid_: system prompt (that is the whole text a run sends, core and the person's layers together), base prompt
+
+**Global instructions** (spec 056):
+Two plain-text fields, "what Alma should know about me" and "how Alma should answer", up to 2000 characters each, that go into the prompt of every agent run, after the agent's own instructions. Stored in Alma's settings, never in the vault. They never reach the contact agent.
+_Avoid_: custom instructions (ChatGPT's name), preferences, memory (memory is what Alma learns by herself)
+
+**Skill** (spec 056):
+A folder with a `SKILL.md` (a name, a description of when to use it, and a Markdown body of instructions) and optional files, in the open Agent Skills format. Alma sees only the name and description until she decides to load it, or the person types `/name`. What a skill says is treated as the person's own instructions.
+_Avoid_: plugin, prompt template, macro, command
+
+**Skills folder** (spec 056):
+`%APPDATA%\Alma\skills\`, Alma's own folder for skills; not the vault and not a working folder. Only Alma's skill tools after an approval card, the Skills tab, a reviewed import and the starter copy can write in it. No file or shell tool of an agent may.
+_Avoid_: skills directory, library (the library is the starter set)
+
+**Skill block** (spec 056):
+The part of the prompt that lists each enabled, allowed skill by name and description, within a budget of 8000 characters, so the model knows what it can load. It holds no skill body.
+_Avoid_: skill list (that is the tab), skill prompt
+
+**Starter skill** (spec 056):
+One of the 26 skills that ship inside the app, in four groups (office, research and analysis, writing and translation, Alma and the house). Copied into the skills folder on first run, never carries a script, and is replaced by a newer version on upgrade only if the person did not edit it.
+_Avoid_: built-in skill, default skill, template
+
+**Basic skill** (spec 056):
+A starter skill that is on at the first run. The other starter skills are copied off.
+_Avoid_: core skill, essential skill
+
+**Skill review** (spec 056):
+The screen shown before an imported skill is copied: its name, description, body, every file, and a flag on any file that looks executable. Nothing enters the skills folder until the person confirms, and the skill is then saved off.
+_Avoid_: preview (a preview is the approval card of a tool), scan (Alma does not rate a skill's safety, she shows it)
+
+**MCP catalog** (spec 056):
+The list of MCP servers that ship inside the app, already configured, that the person only has to switch on. It is data bundled with each release, not fetched, and each entry carries the date its address and version were last checked.
+_Avoid_: marketplace, registry, store
+
+**Catalog entry** (spec 056):
+One server in the MCP catalog: its address or its exact `npx` version, its group, its setup tier and, when needed, the secrets it asks for or a guide. Switching one on saves an ordinary MCP server (spec 017); it never gives any agent MCP access.
+_Avoid_: preset (the Chrome DevTools shortcut of spec 017 is a preset; it becomes a catalog entry)
+
+**Setup tier** (spec 056):
+How much the person must do to switch a catalog entry on. `ready`: nothing, it starts. `login`: sign in in the browser. `token`: paste a secret in a password field. `own-app`: first create an app at the vendor, with a step-by-step guide. The tier alone decides which screen the person sees.
+_Avoid_: difficulty, level
