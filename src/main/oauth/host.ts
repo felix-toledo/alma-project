@@ -31,6 +31,8 @@ export function createOAuthHostHandler(deps: { loopback: Loopback; store: Creden
       case 'credential.delete':
         deps.store.delete(request.slot)
         return { ok: true, message: '' }
+      case 'credential.persistent':
+        return { ok: deps.store.persistent, message: '' }
       case 'credential.deleteWhere':
         deps.store.deleteWhere(request.prefix)
         return { ok: true, message: '' }
