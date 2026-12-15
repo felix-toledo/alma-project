@@ -1,4 +1,4 @@
-// The dream's settings (spec 033): off by default (BR-1), a nightly cost cap in USD (BR-9), and the status line under them.
+// The dream's settings (spec 033): on by default (BR-1, amended by the owner 2026-12; a stored choice is never overridden), a nightly cost cap in USD (BR-9), and the status line under them.
 import * as z from 'zod/v4'
 import type { EconomyProvider } from './model'
 import { DreamFailureSchema } from './schedule'
@@ -18,7 +18,7 @@ const field = (value: unknown, key: string): unknown => (typeof value === 'objec
 export function sanitizeDreamSettings(stored: unknown): DreamSettings {
   const enabled = field(stored, 'enabled')
   const capUsd = field(stored, 'capUsd')
-  return { enabled: typeof enabled === 'boolean' ? enabled : false, capUsd: validCap(capUsd) ? capUsd : DREAM_CAP.default }
+  return { enabled: typeof enabled === 'boolean' ? enabled : true, capUsd: validCap(capUsd) ? capUsd : DREAM_CAP.default }
 }
 
 /** A change from the settings screen: an invalid field keeps its previous value (AC-1.3). */

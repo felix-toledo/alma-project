@@ -38,7 +38,7 @@ Signatures and types only.
 
 ```ts
 export const DREAM_CAP: { min: 0.01; max: 5; default: 0.25 }        // USD a night (BR-9)
-export interface DreamSettings { enabled: boolean; capUsd: number }   // Settings.dream; default { enabled: false, capUsd: 0.25 } (BR-1)
+export interface DreamSettings { enabled: boolean; capUsd: number }   // Settings.dream; default { enabled: true, capUsd: 0.25 } (BR-1, amended 2026-12-14: on by default)
 export function sanitizeDreamSettings(stored: unknown): DreamSettings                       // load: anything invalid → default field
 export function acceptDreamPatch(previous: DreamSettings, patch: unknown): DreamSettings      // AC-1.3: invalid cap → previous cap kept; enabled must be boolean
 ```
@@ -233,7 +233,7 @@ notifyGreeting(): Promise<void>                               // remote on and H
 
 ## 4. Data and persistence
 
-- **Settings:** `dream: { enabled: false, capUsd: 0.25 }` added to `defaultSettings()`; `SettingsStore.load()` runs `sanitizeDreamSettings`; `updateSettings` runs `acceptDreamPatch` (a bad cap keeps the old one; AC-1.3). Old settings files load with the default (AC-1.1).
+- **Settings:** `dream: { enabled: true, capUsd: 0.25 }` (on since the owner's 2026-12-14 amendment of BR-1) added to `defaultSettings()`; `SettingsStore.load()` runs `sanitizeDreamSettings`; `updateSettings` runs `acceptDreamPatch` (a bad cap keeps the old one; AC-1.3). Old settings files load with the default (AC-1.1).
 - **Dream state:** `<userData>/dream-state.json`, atomic write, `0o600`: `{ schedule: DreamSchedule, cursors: Record<threadId, ts>, last?, failure?, greeting?: GreetingState, landing?: { threadId, desktop: boolean, devices: string[] } }`. Identifiers, timestamps and amounts only: no message, memory or greeting text (the greeting text lives in its thread). Cursors of deleted threads are pruned on every run. Corrupt file → empty state, logged without content. Not exported (it holds nothing personal beyond ids); deleted by «Borrar mi historial» (§10 G9).
 - **Vault:** `Alma/Recuerdos.md` (existing file, new writer) and `Alma/Sueños/YYYY-MM-DD.md` / `Alma/Dreams/…` (new, plain Markdown, frontmatter `origen: ia` + `tipo: sueño` in Spanish, `origin`/`type` keys in English per ADR 0019). Indexed like any note; excluded from automatic recall only.
 - **Greeting conversation:** an ordinary thread (agent = `defaultAgentId`, no channel), title from `dream.greeting.title` with the date, one assistant message with the greeting. Retention, export and erase treat it like any thread.
@@ -322,7 +322,7 @@ Test titles carry `AC-x.y (033)`. Files: **D** `tests/dream-rules.test.ts` (sett
 
 ## 8. Rollout
 
-Off by default (BR-1). The «General» tab gains a «Sueño» card: switch, cap, the model it would use, the status line. Nothing happens until the switch is on and a provider key exists. Turning it off aborts a running dream; journals and memories already written stay (they are the person's notes). The phone needs no update to keep working: an old service worker shows the approval text for a greeting push until the PWA updates (the shell version is bumped in T34).
+On by default (BR-1 as amended 2026-12-14; it needs a provider key to run). The «General» tab gains a «Sueño» card: switch, cap, the model it would use, the status line. Nothing happens until the switch is on and a provider key exists. Turning it off aborts a running dream; journals and memories already written stay (they are the person's notes). The phone needs no update to keep working: an old service worker shows the approval text for a greeting push until the PWA updates (the shell version is bumped in T34).
 
 ## 9. Decisions and blocker flagged for the human
 

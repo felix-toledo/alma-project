@@ -15,12 +15,14 @@ import { acceptDreamPatch, DREAM_CAP, sanitizeDreamSettings } from '../src/share
 import type { ProviderId } from '../src/shared/types'
 
 describe('dream: settings (spec 033)', () => {
-  it('AC-1.1 (033) the default is off with a 0.25 cap', () => {
-    expect(sanitizeDreamSettings(undefined)).toEqual({ enabled: false, capUsd: 0.25 })
-    expect(sanitizeDreamSettings(null)).toEqual({ enabled: false, capUsd: 0.25 })
-    expect(sanitizeDreamSettings('on')).toEqual({ enabled: false, capUsd: 0.25 })
+  it('AC-1.1 (033) the default is on (owner, amends BR-1) with a 0.25 cap', () => {
+    expect(sanitizeDreamSettings(undefined)).toEqual({ enabled: true, capUsd: 0.25 })
+    expect(sanitizeDreamSettings(null)).toEqual({ enabled: true, capUsd: 0.25 })
+    expect(sanitizeDreamSettings('on')).toEqual({ enabled: true, capUsd: 0.25 })
+    // A stored choice is kept, whichever it is.
+    expect(sanitizeDreamSettings({ enabled: false, capUsd: 0.5 })).toEqual({ enabled: false, capUsd: 0.5 })
     // Garbage falls back per field.
-    expect(sanitizeDreamSettings({ enabled: 'yes', capUsd: 1 })).toEqual({ enabled: false, capUsd: 1 })
+    expect(sanitizeDreamSettings({ enabled: 'yes', capUsd: 1 })).toEqual({ enabled: true, capUsd: 1 })
     expect(sanitizeDreamSettings({ enabled: true, capUsd: 99 })).toEqual({ enabled: true, capUsd: 0.25 })
     expect(sanitizeDreamSettings({ enabled: true, capUsd: '0.5' })).toEqual({ enabled: true, capUsd: 0.25 })
   })
@@ -123,6 +125,23 @@ describe('dream: model and cost (spec 033)', () => {
     const row = pickDreamModel(keyed('meta'))
     expect(row).toMatchObject({ provider: 'meta', model: 'muse-spark-1.3', ...PRICES.meta })
     expect(ECONOMY_MODELS.every((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.checked))).toBe(true)
+  })
+
+  it('AC-4.1 (033) the shipped table: no vercel row, positive prices, fixed order, cheapest keyed wins', () => {
+    expect(ECONOMY_MODELS.map((r) => r.provider)).toEqual(['anthropic', 'deepseek', 'xai', 'meta'])
+    for (const r of ECONOMY_MODELS) {
+      expect(r.model).not.toBe('')
+      expect(r.input).toBeGreaterThan(0)
+      expect(r.output).toBeGreaterThan(0)
+      expect(r.cacheRead).toBeGreaterThan(0)
+    }
+    expect(pickDreamModel(keyed('vercel'))).toBeNull()
+    expect(pickDreamModel(keyed())).toBeNull()
+    expect(pickDreamModel(keyed('anthropic', 'deepseek', 'xai', 'meta'))?.provider).toBe('anthropic')
+    expect(pickDreamModel(keyed('deepseek', 'xai', 'meta'))?.provider).toBe('deepseek')
+    // xai and meta tie at 1.25 input: the table's order decides.
+    expect(pickDreamModel(keyed('xai', 'meta'))?.provider).toBe('xai')
+    expect(pickDreamModel(keyed('meta'))?.provider).toBe('meta')
   })
 
   it('AC-4.1 (033) the cheapest keyed economy model', () => {

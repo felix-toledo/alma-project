@@ -15,6 +15,8 @@ export interface ReadableThread {
   agentId: string
   /** Set on a company's WhatsApp conversation, whichever agent answers it (AC-3.4). */
   companyId?: string
+  /** A trusted contact's conversation (spec 043): never read by a dream. */
+  contact?: unknown
   messages: ChatMessage[]
 }
 
@@ -34,7 +36,7 @@ export interface ThreadSlice {
 
 /** Every thread but company ones (AC-3.4): a company agent's, by the same definition as the thread list, or a company's own. */
 export function dreamableThreads(threads: readonly ReadableThread[], agents: readonly { id: string; companyId?: string }[]): ReadableThread[] {
-  return threads.filter((thread) => !thread.companyId && !isCompanyThread(thread.agentId, agents))
+  return threads.filter((thread) => !thread.companyId && !thread.contact && !isCompanyThread(thread.agentId, agents))
 }
 
 // ponytail: told apart by the title Alma gives them, so a renamed routine conversation counts its prompt as the

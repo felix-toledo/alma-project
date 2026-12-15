@@ -4,9 +4,9 @@ status: accepted
 
 # The nightly dream rewrites the always-injected memory without review, as a fixed pipeline, caught up instead of woken
 
-Spec [033](../../.specify/specs/033-nightly-dream-and-morning-greeting/spec.md) adds an opt-in nightly pass (the **Dream**) that rereads the conversations not yet dreamt and adds, replaces and removes lines of `Alma/Recuerdos.md`, the file injected into every system prompt. The owner decided it writes **without review** (033 BR-3), that it is a **fixed pipeline with no tools** (coordinator code reads, the model returns Zod-validated structured output, coordinator code writes; BR-15), and that a night missed because the PC slept or was off is **caught up** at the next start or resume, with no OS wake timer (BR-11). Each replaced or removed line is kept verbatim in a dated journal note with its sources, which is the only way back.
+Spec [033](../../.specify/specs/033-nightly-dream-and-morning-greeting/spec.md) adds a nightly pass (opt-in when written; on by default since 2026-12-14, see the amendment below) (the **Dream**) that rereads the conversations not yet dreamt and adds, replaces and removes lines of `Alma/Recuerdos.md`, the file injected into every system prompt. The owner decided it writes **without review** (033 BR-3), that it is a **fixed pipeline with no tools** (coordinator code reads, the model returns Zod-validated structured output, coordinator code writes; BR-15), and that a night missed because the PC slept or was off is **caught up** at the next start or resume, with no OS wake timer (BR-11). Each replaced or removed line is kept verbatim in a dated journal note with its sources, which is the only way back.
 
-Status is `accepted` (2026-11-09): the owner accepted spec 033, and the pipeline, the service and the serialized memory writer are in the code (`src/shared/dream/`, `src/coordinator/dream/`, `src/coordinator/knowledge/base.ts`) and tested in `tests/dream-*.test.ts` and `tests/knowledge.test.ts`. The economy-model table is still empty until its list prices are confirmed (033 T5), so no dream runs in a shipped build yet.
+Status is `accepted` (2026-11-09): the owner accepted spec 033, and the pipeline, the service and the serialized memory writer are in the code (`src/shared/dream/`, `src/coordinator/dream/`, `src/coordinator/knowledge/base.ts`) and tested in `tests/dream-*.test.ts` and `tests/knowledge.test.ts`. The economy-model table was filled on 2026-12-15 (033 T5, prices checked 2026-12-14), so a dream can run in a shipped build when the person has a key and turns it on.
 
 ## Why
 
@@ -28,3 +28,7 @@ Status is `accepted` (2026-11-09): the owner accepted spec 033, and the pipeline
 - A second write path to `Recuerdos.md` besides `remember`/`forget` and the vault editor: all of them go through one serialized writer in the knowledge base, and the dream applies its changes against the snapshot it read (033 BR-20).
 - Conversations are re-sent, in bulk, to the cheapest provider with a key, which may not be one the person chats with (`docs/security/PRIVACY.md`).
 - Revisit by: memory lines with metadata (dates, origin, protection) would allow protected memories and a smarter merge (033 Q4); a reliable wake mechanism on Windows would allow a fixed hour.
+
+## Amendment (2026-12-14)
+
+- Amends 033 BR-1: the owner decided the dream is **on by default** for a new user ("prendido"). A stored choice is never overridden, no dream runs without a provider key, and the nightly cost cap (default USD 0.25) is unchanged. The consequence above stands with one difference: a person who never opens the setting now has a memory file written without review, so the first-run onboarding screen and the «Sueño» card name it, and the journal remains the undo path.

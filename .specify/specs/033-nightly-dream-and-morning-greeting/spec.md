@@ -34,7 +34,7 @@ Done means: with the dream on, each night that has something new produces one dr
 
 ## 3. Scope
 **In:**
-- An opt-in switch (off by default), the cost-cap setting, the provider and model the dream would use now, and a status line under the switch (last dream's date, estimated cost, last failure reason).
+- A switch (on by default since the owner's 2026-12-14 amendment of BR-1), the cost-cap setting, the provider and model the dream would use now, and a status line under the switch (last dream's date, estimated cost, last failure reason).
 - When to dream: the fixed night window, catch-up after a missed night, one retry after a failure, at most one dream a night, a pure "is a dream due" function.
 - What the dream reads, and the marking of everything not typed by the person and not written by Alma as untrusted data.
 - The dream as a fixed pipeline with no tools: coordinator code reads, the model returns structured output validated with Zod, coordinator code writes.
@@ -154,6 +154,9 @@ Tests name the id: `it('AC-1.1 …')`. No test exists yet, so testable criteria 
 (owner) marks the owner's decisions of 2026-11-08 (BR-7 of 2026-11-09). (owner, confirmed 2026-11-09) marks defaults proposed on 2026-11-08 and confirmed by the owner on 2026-11-09. (owner Qn) marks the owner's answer of 2026-11-09 to Open Question Qn (the planner's recommendation, accepted). Unmarked rules apply an existing written rule.
 
 - **BR-1** (owner) The dream is opt-in: off by default, and only the person turns it on.
+  - _Amended by the owner (2026-12-14, "prendido"): the default is now **on** for a person with no stored choice. A stored choice (on or off) is never overridden. Nothing runs without a provider key (AC-1.2) and the nightly cost cap (BR-9) is unchanged. The switch and the status line stay, so it is still turned off at any time (AC-1.4)._
+  - Amends BR-1: the dream is on by default; the person can turn it off.
+  - Amends AC-1.1: with no stored choice the dream is on, with a 0.25 cap; a stored off stays off (tests/dream-rules.test.ts, tests/dream-settings.test.ts).
 - **BR-2** (owner; owner Q11, Q14) The dream uses the cheapest model among the providers that have an API key loaded: a fixed table in `shared`, next to `PRICES`, holds one economy model per provider; providers are ranked by that model's input price (a dream reads far more than it writes); the gateway (`vercel`) is excluded while its price is a guess; ties are broken by the table's fixed provider order. There is no model picker. The provider and model it would use now are named next to the switch and in the journal; turning the dream on or a change of provider asks for no further confirmation.
 - **BR-3** (owner; owner Q4) The dream writes without review: the journal (BR-33) with sources (thread id plus message `ts`), and new memories, replacements and removals of memories in `Alma/Recuerdos.md`. Every replaced or removed line is kept verbatim in the journal so the person can restore it by hand. No memory is protected from the dream. There is no per-night cap on the number of changes.
 - **BR-4** (owner) Deleting a thread or a memory does not delete what the dream derived from it (journal lines, embeddings, other memories).
@@ -166,6 +169,7 @@ Tests name the id: `it('AC-1.1 …')`. No test exists yet, so testable criteria 
 - **BR-11** (owner, confirmed 2026-11-09; owner Q27) Night window 02:00-06:00, local time, fixed in v1 (not a setting). A night with no dream in the window is caught up when Alma starts or the PC resumes. No OS wake timer is used.
 - **BR-12** (owner, confirmed 2026-11-09) Wake signals: the person's first message of the day in any channel, or the wake signal of spec 034 (unlock, resume, return after idle, or Alma starting however it was started, after an absence of 4 hours or more; 034 BR-2, BR-3, BR-12). Home Assistant presence is out.
 - **BR-13** At most one dream per night and one greeting per day; both states are persisted so a restart does not repeat them (otherwise "once" would not hold). The day starts at 02:00 local, the start of the night window (034 BR-4, owner 034 Q1).
+  *Amended 2026-12-15 by spec 050: when the calendar source is on, the code-built greeting (035 AC-6.1) adds one line with today's events; the dream itself never reads the calendar and its journal and memories never hold an event.*
 - **BR-14** (Constitution IV) The decisions are pure exported functions in `shared` with tests: whether a dream is due, which model, what to read and how to frame it, whether the greeting is due. The coordinator is a thin shell around them; dependencies (threads, knowledge base, providers, channels, clock) are injected.
 - **BR-15** (owner Q2, Q3; Constitution V) The dream is a fixed pipeline with no tools: coordinator code reads, the model returns structured output validated with Zod, coordinator code writes. Its model is offered no tool, so nothing can ask for approval and nothing can act outward in the person's name; this spec adds no tool and no `ToolRisk`. Its writes are governed as risk `memory`: never asked, audited by identifiers like `remember`. In the read-only approval mode no dream runs at all (no provider call, no journal).
 - **BR-16** (`docs/context.md`, ADR 0019; owner Q26) User-facing text by dictionary key in `es` and `en`; prompts Alma writes for the model in English; names Alma writes to disk follow the app language and an existing name wins: the journal folder is `Alma/Sueños/` in Spanish and `Alma/Dreams/` in English.
@@ -270,3 +274,8 @@ Unchecked items block `ready`. Q1-Q27 were answered by the owner on 2026-11-09, 
 - [x] Q32 A wake signal before the greeting is written. Decision (owner, 2026-11-09; the same answer as 034 Q11): a wake signal counts for the greeting only once the greeting is written or a catch-up dream is running; an earlier one is not used up. (BR-26, AC-7.1; 034 BR-12, AC-2.13.)
 - [x] Q33 The greeting on Telegram when the first message came from Telegram. Decision (owner, 2026-11-09): appended to the Telegram thread and sent to the bound chat after the answer; Telegram is a single thread by design (010). (BR-28, AC-7.4.)
 - [x] Q34 The greeting of a dream stopped at the cap. Decision (owner, 2026-11-09): yes when the greeting was written before the cap stopped the dream, and it says the dream stopped at the cap; no otherwise. (BR-9, BR-27, AC-7.11.)
+
+
+## Amendments (spec 057, recommended tasks)
+
+Additive. The dream is unchanged in input, output, schema, journal, memory writes, greeting and cap. One sentence is added: after a dream that applied, the engine of 057 may start one separate recommendation call; that call never runs when the dream does not (BR-22 still means no dream and no call on a night with no new message) and never writes memory or the journal.

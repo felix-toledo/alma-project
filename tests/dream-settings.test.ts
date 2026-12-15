@@ -20,14 +20,16 @@ beforeEach(() => {
 afterEach(() => rmSync(electron.userData, { recursive: true, force: true }))
 
 describe('dream settings in main (spec 033 T13)', () => {
-  it('AC-1.1 (033) old settings load with the dream off', () => {
-    expect(defaultSettings().dream).toEqual({ enabled: false, capUsd: 0.25 })
-    expect(new SettingsStore(['es']).get().dream).toEqual({ enabled: false, capUsd: 0.25 })
+  it('AC-1.1 (033) settings with no stored choice load with the dream on, a stored off stays off', () => {
+    expect(defaultSettings().dream).toEqual({ enabled: true, capUsd: 0.25 })
+    expect(new SettingsStore(['es']).get().dream).toEqual({ enabled: true, capUsd: 0.25 })
     // A save from before spec 033, then one with garbage in the section.
     writeFileSync(file(), JSON.stringify({ language: 'es', defaultAgentId: 'alma' }))
-    expect(new SettingsStore(['es']).get().dream).toEqual({ enabled: false, capUsd: 0.25 })
+    expect(new SettingsStore(['es']).get().dream).toEqual({ enabled: true, capUsd: 0.25 })
     writeFileSync(file(), JSON.stringify({ dream: { enabled: 'yes', capUsd: 99 } }))
-    expect(new SettingsStore(['es']).get().dream).toEqual({ enabled: false, capUsd: 0.25 })
+    expect(new SettingsStore(['es']).get().dream).toEqual({ enabled: true, capUsd: 0.25 })
+    writeFileSync(file(), JSON.stringify({ dream: { enabled: false, capUsd: 1 } }))
+    expect(new SettingsStore(['es']).get().dream).toEqual({ enabled: false, capUsd: 1 })
     writeFileSync(file(), JSON.stringify({ dream: { enabled: true, capUsd: 1.5 } }))
     expect(new SettingsStore(['es']).get().dream).toEqual({ enabled: true, capUsd: 1.5 })
   })

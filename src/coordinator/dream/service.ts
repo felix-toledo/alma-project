@@ -33,6 +33,14 @@ const TICK_MS = 30_000
 /** The start check waits for the rest of the coordinator to come up. */
 const START_DELAY_MS = 5_000
 
+/** What a recommendation pass needs of the dream that just ended: when it started, what it had already read, and the night's money. */
+export interface DreamFinished {
+  startedAt: number
+  cursorsBefore: Record<string, number>
+  spentUsd: number
+  capUsd: number
+}
+
 export interface DreamServiceDeps {
   /** <userData>/dream-state.json */
   file: string
@@ -74,6 +82,8 @@ export interface DreamServiceDeps {
   greetingExtras?(): string | null
   /** Spec 035 (AC-9.2): what the dream found worth interrupting for, handed over after its commit point; never throws. */
   notable?(items: NotableItem[]): void
+  /** Spec 057 (AC-2.2): a dream that applied its changes (also one stopped at its cap) and was not switched off; a recommendation pass may follow. A skipped or failed dream never calls it. Never throws. */
+  onFinished?(info: DreamFinished): void
   /** Adds an assistant line to a conversation. */
   appendLine?(threadId: string, text: string): void
 }
@@ -373,8 +383,18 @@ export class DreamService implements PresenceConsumer {
       // switch turned off after its commit point keeps its changes but greets no one (AC-1.4).
       const threadId = result.greeting && !this.switchedOff ? this.greetingThread(settings, now, result.greeting.text) : undefined
       const greeting = threadId && result.greeting ? { day: today, threadId, capped: result.greeting.capped } : this.state.greeting
+      const cursorsBefore = this.state.cursors
       this.save({ ...this.state, schedule, cursors: result.cursors, last: { at: now.getTime(), costUsd: result.spentUsd, outcome: result.outcome }, ...(greeting ? { greeting } : {}) })
       if (result.notable?.length && !this.switchedOff) this.deps.notable?.(result.notable)
+      if (!this.switchedOff) this.finished({ startedAt: now.getTime(), cursorsBefore, spentUsd: result.spentUsd, capUsd: settings.dream.capUsd })
+    }
+  }
+
+  private finished(info: DreamFinished): void {
+    try {
+      this.deps.onFinished?.(info)
+    } catch (error) {
+      this.deps.log(`[dream] the after-dream hook failed: ${error instanceof Error ? error.name : 'error'}`)
     }
   }
 
