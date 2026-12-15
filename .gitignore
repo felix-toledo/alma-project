@@ -8,3 +8,8 @@ src/renderer/public/excalidraw/
 coverage/
 .claude/.gate-cache.json
 .sandbox-tmp/
+
+# Local secrets
+.env
+.env.*
+!.env.example
