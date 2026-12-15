@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
 import { SECRET_PROVIDERS, SettingsStore } from '../src/main/settings'
 
 const file = (): string => join(electron.userData, 'settings.json')
-const SLOTS = ['tavily', 'exa', 'brave'] as const
+const SLOTS = ['tavily', 'brave'] as const
 const KEY = 'test-key-not-real'
 
 beforeEach(() => {
@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(() => rmSync(electron.userData, { recursive: true, force: true }))
 
 describe('search keys in main (044)', () => {
-  it('AC-3.1 (044) the three keys are sealed on disk, getPublic shows only hasKey, and no log or audit line carries a key', () => {
+  it('AC-3.1 (044) the two keys are sealed on disk, getPublic shows only hasKey, and no log or audit line carries a key', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const store = new SettingsStore(['es'])
@@ -53,15 +53,28 @@ describe('search keys in main (044)', () => {
     expect(readFileSync(file(), 'utf8')).not.toContain(KEY)
   })
 
-  it('AC-3.3 (044) a key with surrounding whitespace is trimmed; the setApiKey allow-list holds the three slots and rejects an unknown one', () => {
+  it('AC-3.3 (044) a key with surrounding whitespace is trimmed; the setApiKey allow-list holds the two slots and rejects an unknown one, Exa included (dropped)', () => {
     const store = new SettingsStore(['es'])
-    store.setApiKey('exa', `  \t${KEY}\n `)
-    expect(store.get().providers.exa.apiKey).toBe(KEY)
-    store.setApiKey('exa', '   ')
-    expect(store.get().providers.exa.apiKey).toBe('')
+    store.setApiKey('brave', `  \t${KEY}\n `)
+    expect(store.get().providers.brave.apiKey).toBe(KEY)
+    store.setApiKey('brave', '   ')
+    expect(store.get().providers.brave.apiKey).toBe('')
+    expect(SECRET_PROVIDERS).not.toContain('exa')
     for (const slot of SLOTS) expect(SECRET_PROVIDERS).toContain(slot)
     expect(SECRET_PROVIDERS).not.toContain('google')
     expect(readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')).toContain('SECRET_PROVIDERS.includes(provider)')
+  })
+
+  it('Exa was dropped (owner): a stored sealed Exa key is deleted from the file on load, the other keys stay', () => {
+    const first = new SettingsStore(['es'])
+    first.setApiKey('tavily', KEY)
+    const onDisk = JSON.parse(readFileSync(file(), 'utf8'))
+    onDisk.providers.exa = { apiKey: onDisk.providers.tavily.apiKey }
+    writeFileSync(file(), JSON.stringify(onDisk))
+    const store = new SettingsStore(['es'])
+    expect('exa' in store.get().providers).toBe(false)
+    expect(JSON.parse(readFileSync(file(), 'utf8')).providers.exa).toBeUndefined()
+    expect(store.get().providers.tavily.apiKey).toBe(KEY)
   })
 
   it('AC-4.3 (044) a file from before this spec loads with native off and cap 2, and the empty slots', () => {

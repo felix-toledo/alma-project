@@ -65,7 +65,7 @@ describe('web_search through the chain with the keyless engines (044)', () => {
     expect(error).toBeInstanceOf(ToolError)
     expect((error as ToolError).text.key).toBe('tool.web.addKeyHint')
     expect((error as ToolError).text.params?.tried).toBe('DuckDuckGo: blocked, DuckDuckGo lite: 503, Bing: blocked')
-    expect(shownError(error as Error, 'es')).toContain('Agregá una key de Tavily o Exa')
+    expect(shownError(error as Error, 'es')).toContain('Agregá una key de Tavily o Brave')
   })
 
   it('AC-1.3 (044) a keyless answer ends with the via line naming the engine that answered', async () => {
@@ -80,40 +80,37 @@ describe('web_search through the chain with the keyless engines (044)', () => {
 
 describe('keyed providers through web_search (044)', () => {
   const KEY = 'test-key-not-real'
-  const settings = (keys: Partial<Record<'tavily' | 'exa' | 'brave', string>>) => ({ providers: { tavily: { apiKey: keys.tavily ?? '' }, exa: { apiKey: keys.exa ?? '' }, brave: { apiKey: keys.brave ?? '' } }, search: { native: { enabled: false, capUsd: 2 } } })
-  const withKeys = (keys: Partial<Record<'tavily' | 'exa' | 'brave', string>>, extra: Partial<ToolContext> = {}) => ({ signal: bare.signal, language: 'en', settings: settings(keys), ...extra }) as unknown as ToolContext
+  const settings = (keys: Partial<Record<'tavily' | 'brave', string>>) => ({ providers: { tavily: { apiKey: keys.tavily ?? '' }, brave: { apiKey: keys.brave ?? '' } }, search: { native: { enabled: false, capUsd: 2 } } })
+  const withKeys = (keys: Partial<Record<'tavily' | 'brave', string>>, extra: Partial<ToolContext> = {}) => ({ signal: bare.signal, language: 'en', settings: settings(keys), ...extra }) as unknown as ToolContext
   const tavilyOk = () => Response.json({ results: [{ title: 'T', url: 'https://t.example/', content: 'c' }] })
-  const exaOk = () => Response.json({ results: [{ title: 'E', url: 'https://e.example/', highlights: ['h'] }] })
   const braveOk = () => Response.json({ web: { results: [{ title: 'B', url: 'https://b.example/', description: 'd' }] } })
 
   it('AC-1.3 (044) every provider answer is tool.web.results plus the via line, and Brave adds its attribution', async () => {
     stub()
     answers['api.tavily.com'] = tavilyOk
-    answers['api.exa.ai'] = exaOk
     answers['api.search.brave.com'] = braveOk
-    const t = await webSearchTool.run({ query: 'q' }, withKeys({ tavily: KEY, exa: KEY, brave: KEY }))
+    const t = await webSearchTool.run({ query: 'q' }, withKeys({ tavily: KEY, brave: KEY }))
     expect(t).toContain('Web results for “q”')
     expect(t.trimEnd().endsWith('Results from Tavily.')).toBe(true)
-    expect((await webSearchTool.run({ query: 'q' }, withKeys({ exa: KEY }))).trimEnd().endsWith('Results from Exa.')).toBe(true)
     const b = await webSearchTool.run({ query: 'q' }, withKeys({ brave: KEY }))
     expect(b.trimEnd().endsWith('Results from Brave.\nPowered by Brave')).toBe(true)
-    expect(calls).toEqual(['api.tavily.com', 'api.exa.ai', 'api.search.brave.com'])
+    expect(calls).toEqual(['api.tavily.com', 'api.search.brave.com'])
   })
 
-  it('AC-2.1 (044) with keys, the order is Tavily, Exa, Brave, then the keyless engines; max_results still caps the list', async () => {
+  it('AC-2.1 (044) with keys, the order is Tavily, Brave, then the keyless engines; max_results still caps the list', async () => {
     stub()
     answers['html.duckduckgo.com'] = () => new Response('<div class="result web-result"><a class="result__a" href="https://a.example/x">T</a></div>')
-    const ctx = withKeys({ tavily: KEY, exa: KEY, brave: KEY })
+    const ctx = withKeys({ tavily: KEY, brave: KEY })
     await expect(webSearchTool.run({ query: 'q', max_results: 3 }, ctx)).resolves.toContain('Results from DuckDuckGo')
-    expect(calls).toEqual(['api.tavily.com', 'api.exa.ai', 'api.search.brave.com', 'html.duckduckgo.com'])
+    expect(calls).toEqual(['api.tavily.com', 'api.search.brave.com', 'html.duckduckgo.com'])
   })
 
-  it('AC-2.2 (044) a rejected Tavily key falls to Exa, and the result names Exa', async () => {
+  it('AC-2.2 (044) a rejected Tavily key falls to Brave, and the result names Brave', async () => {
     stub()
     answers['api.tavily.com'] = () => new Response('', { status: 401 })
-    answers['api.exa.ai'] = exaOk
-    const out = await webSearchTool.run({ query: 'q' }, withKeys({ tavily: KEY, exa: KEY }))
-    expect(out.trimEnd().endsWith('Results from Exa.')).toBe(true)
+    answers['api.search.brave.com'] = braveOk
+    const out = await webSearchTool.run({ query: 'q' }, withKeys({ tavily: KEY, brave: KEY }))
+    expect(out).toContain('Results from Brave.')
     expect(out).not.toContain('Tavily')
   })
 
@@ -132,12 +129,12 @@ describe('keyed providers through web_search (044)', () => {
     const host = { state: new SearchState(), spend: { read: () => 0, add: () => undefined }, keyRejected: (p: unknown) => notices.push(p) }
     stub()
     answers['api.tavily.com'] = () => new Response(`unauthorized for ${KEY}`, { status: 401 })
-    answers['api.exa.ai'] = () => Response.json({ results: [{ title: 'ok', url: 'https://e.example/' }] })
-    const out = await webSearchTool.run({ query: 'q' }, withKeys({ tavily: KEY, exa: KEY }, { search: host }))
+    answers['api.search.brave.com'] = () => Response.json({ web: { results: [{ title: 'ok', url: 'https://e.example/' }] } })
+    const out = await webSearchTool.run({ query: 'q' }, withKeys({ tavily: KEY, brave: KEY }, { search: host }))
     expect(out).not.toContain(KEY)
-    answers['api.exa.ai'] = () => new Response(`bad ${KEY}`, { status: 500 })
+    answers['api.search.brave.com'] = () => new Response(`bad ${KEY}`, { status: 500 })
     for (const h of ['html.duckduckgo.com', 'lite.duckduckgo.com', 'www.bing.com']) answers[h] = () => new Response('', { status: 202 })
-    const error = (await webSearchTool.run({ query: 'q' }, withKeys({ tavily: KEY, exa: KEY }, { search: host })).catch((e: Error) => e)) as Error
+    const error = (await webSearchTool.run({ query: 'q' }, withKeys({ tavily: KEY, brave: KEY }, { search: host })).catch((e: Error) => e)) as Error
     expect(shownError(error, 'es') + error.message + JSON.stringify(notices) + JSON.stringify(spies.map((s) => s.mock.calls))).not.toContain(KEY)
     for (const spy of spies) spy.mockRestore()
   })
@@ -151,7 +148,7 @@ describe('rejected keys (044)', () => {
     return { host, told }
   }
   const ctxWith = (key: string, host: SearchHost) =>
-    ({ signal: bare.signal, language: 'en', search: host, settings: { providers: { tavily: { apiKey: key }, exa: { apiKey: '' }, brave: { apiKey: '' } } } }) as unknown as ToolContext
+    ({ signal: bare.signal, language: 'en', search: host, settings: { providers: { tavily: { apiKey: key }, brave: { apiKey: '' } } } }) as unknown as ToolContext
   const keyless = () => {
     answers['html.duckduckgo.com'] = () => new Response('<div class="result web-result"><a class="result__a" href="https://a.example/x">T</a></div>')
   }
@@ -189,7 +186,7 @@ describe('rejected keys (044)', () => {
 
   it('AC-2.5 (044) searchKeyNotice in both languages', () => {
     expect(searchKeyNotice('en', 'tavily')).toEqual({ title: 'Web search', body: 'Your Tavily key was rejected: search uses the next option until you replace it or test it again.' })
-    expect(searchKeyNotice('es', 'exa').title).toBe('Búsqueda web')
+    expect(searchKeyNotice('es', 'brave').title).toBe('Búsqueda web')
     expect(searchKeyNotice('es', 'brave').body).toContain('Brave')
   })
 })
@@ -210,20 +207,20 @@ describe('SearchState (044)', () => {
     state.clear('tavily')
     expect(state.resting('tavily', 'k2')).toBe(false)
     // another step is untouched
-    expect(state.resting('exa', 'k1')).toBe(false)
+    expect(state.resting('brave', 'k1')).toBe(false)
 
     // a 429 is a cooldown, never a rejection
-    expect(state.mark('exa', 'k', 'quota')).toBe('rested')
-    expect(state.resting('exa', 'k')).toBe(true)
+    expect(state.mark('brave', 'k', 'quota')).toBe('rested')
+    expect(state.resting('brave', 'k')).toBe(true)
     now += REST_MS - 1
-    expect(state.resting('exa', 'k')).toBe(true)
+    expect(state.resting('brave', 'k')).toBe(true)
     now += 2
-    expect(state.resting('exa', 'k')).toBe(false)
-    expect(state.mark('exa', 'k', 'timeout')).toBe('none')
-    expect(state.resting('exa', 'k')).toBe(false)
-    expect(state.mark('exa', 'k', 'server')).toBe('rested')
+    expect(state.resting('brave', 'k')).toBe(false)
+    expect(state.mark('brave', 'k', 'timeout')).toBe('none')
+    expect(state.resting('brave', 'k')).toBe(false)
+    expect(state.mark('brave', 'k', 'server')).toBe('rested')
     state.reset()
-    expect(state.resting('exa', 'k')).toBe(false)
+    expect(state.resting('brave', 'k')).toBe(false)
   })
 })
 
@@ -246,9 +243,9 @@ describe('runChain (044)', () => {
 
   it('AC-2.1 (044) the steps run in that order', async () => {
     const log: string[] = []
-    const steps = [mk('tavily', () => fail('server', 500), {}, log), mk('exa', () => fail('quota', 429), {}, log), mk('brave', () => R('b'), {}, log), mk('duckduckgo', () => R('d'), {}, log)]
+    const steps = [mk('tavily', () => fail('server', 500), {}, log), mk('brave', () => fail('quota', 429), {}, log), mk('brave', () => R('b'), {}, log), mk('duckduckgo', () => R('d'), {}, log)]
     const out = await runChain(steps, 'q', options, undefined)
-    expect(log).toEqual(['tavily', 'exa', 'brave'])
+    expect(log).toEqual(['tavily', 'brave', 'brave'])
     expect(out).toMatchObject({ kind: 'results', step: { id: 'brave' }, paidUsd: 0, capSkipped: false })
   })
 
@@ -274,7 +271,7 @@ describe('runChain (044)', () => {
   })
 
   it('AC-2.4 (044) every step failing is allFailed listing each cause', async () => {
-    const steps = [mk('tavily', () => fail('rejected', 401), { key: 'k' }), mk('duckduckgo', () => fail('blocked', 202)), mk('bing', () => fail('timeout')), mk('duckduckgo-lite', () => fail('malformed', 200)), mk('exa', () => fail('offline'))]
+    const steps = [mk('tavily', () => fail('rejected', 401), { key: 'k' }), mk('duckduckgo', () => fail('blocked', 202)), mk('bing', () => fail('timeout')), mk('duckduckgo-lite', () => fail('malformed', 200)), mk('brave', () => fail('offline'))]
     expect(await runChain(steps, 'q', options, undefined)).toEqual({
       kind: 'allFailed',
       tried: [
@@ -282,7 +279,7 @@ describe('runChain (044)', () => {
         { brand: 'duckduckgo', cause: 'blocked' },
         { brand: 'bing', cause: 'timeout' },
         { brand: 'duckduckgo-lite', cause: 'bad response' },
-        { brand: 'exa', cause: 'offline' }
+        { brand: 'brave', cause: 'offline' }
       ],
       keyStored: true
     })
@@ -299,24 +296,24 @@ describe('runChain (044)', () => {
     const during = new AbortController()
     const steps = [
       mk('tavily', () => fail('server', 500), {}, log),
-      mk('exa', () => {
+      mk('brave', () => {
         during.abort()
         throw new DOMException('aborted', 'AbortError')
       }, {}, log),
       mk('brave', () => R('b'), {}, log)
     ]
     await expect(runChain(steps, 'q', { ...options, signal: during.signal }, undefined)).rejects.toThrow(/abort/i)
-    expect(log).toEqual(['tavily', 'exa'])
+    expect(log).toEqual(['tavily', 'brave'])
   })
 
   it('AC-2.7 (044) offline fails fast, and one silent step shortens the next ones to 5 s', async () => {
     const seen: number[] = []
     const spy = (id: Step['id'], answer: StepResult): Step => ({ ...mk(id, () => answer), run: async (_q, o) => (seen.push(o.timeoutMs), answer) })
-    await runChain([spy('tavily', fail('timeout')), spy('exa', fail('server', 500)), spy('brave', fail('offline')), spy('bing', fail('blocked', 202))], 'q', options, undefined)
+    await runChain([spy('tavily', fail('timeout')), spy('brave', fail('server', 500)), spy('brave', fail('offline')), spy('bing', fail('blocked', 202))], 'q', options, undefined)
     expect(seen).toEqual([20_000, 5_000, 5_000, 5_000])
     seen.length = 0
     // a step that answers with a status does not shorten the next one
-    await runChain([spy('tavily', fail('rejected', 401)), spy('exa', fail('quota', 429)), spy('bing', fail('blocked', 202))], 'q', options, undefined)
+    await runChain([spy('tavily', fail('rejected', 401)), spy('brave', fail('quota', 429)), spy('bing', fail('blocked', 202))], 'q', options, undefined)
     expect(seen).toEqual([20_000, 20_000, 20_000])
   })
 })

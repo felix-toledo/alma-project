@@ -19,11 +19,11 @@ import { ToolError, shownError, type ToolContext } from '../src/coordinator/tool
 import { resetEnginePauses, webSearchTool } from '../src/coordinator/tools/web'
 import { REST_MS } from '../src/shared/search/rules'
 
-type Slot = 'tavily' | 'exa' | 'brave'
+type Slot = 'tavily' | 'brave'
 const DDG = '<div class="result web-result"><a class="result__a" href="https://ddg.example/x">D</a></div>'
 const LITE = `<a rel="nofollow" href="https://lite.example/a" class='result-link'>Lite A</a></td></tr><tr><td class='result-snippet'>S</td></tr>`
 const tavilyOk = () => Response.json({ results: [{ title: 'T', url: 'https://t.example/', content: 'c' }] })
-const exaOk = () => Response.json({ results: [{ title: 'E', url: 'https://e.example/', highlights: ['h'] }] })
+const braveOk = () => Response.json({ web: { results: [{ title: 'E', url: 'https://e.example/', description: 'h' }] } })
 
 let answers: Record<string, (init?: RequestInit) => Response | Promise<Response>> = {}
 let seen: { url: string; init?: RequestInit }[] = []
@@ -52,7 +52,7 @@ afterEach(() => {
 
 const signal = new AbortController().signal
 const settings = (keys: Partial<Record<Slot, string>>, search = { native: { enabled: false, capUsd: 2 } }, anthropic = '') => ({
-  providers: { tavily: { apiKey: keys.tavily ?? '' }, exa: { apiKey: keys.exa ?? '' }, brave: { apiKey: keys.brave ?? '' }, anthropic: { apiKey: anthropic } },
+  providers: { tavily: { apiKey: keys.tavily ?? '' }, brave: { apiKey: keys.brave ?? '' }, anthropic: { apiKey: anthropic } },
   search
 })
 const ctx = (keys: Partial<Record<Slot, string>>, extra: Record<string, unknown> = {}) => ({ signal, language: 'en', settings: settings(keys), ...extra }) as unknown as ToolContext
@@ -60,11 +60,11 @@ const host = (state = new SearchState(), keyRejected = vi.fn()): SearchHost => (
 
 describe('chain order and fallbacks (044)', () => {
   for (const status of [401, 402, 403, 404, 429, 432, 433, 500, 503]) {
-    it(`AC-2.1 AC-2.2 (044) every keyed provider answering ${status} falls through Tavily, Exa, Brave, then DuckDuckGo`, async () => {
-      for (const h of ['api.tavily.com', 'api.exa.ai', 'api.search.brave.com']) answers[h] = () => new Response('', { status })
+    it(`AC-2.1 AC-2.2 (044) every keyed provider answering ${status} falls through Tavily, Brave, then DuckDuckGo`, async () => {
+      for (const h of ['api.tavily.com', 'api.search.brave.com']) answers[h] = () => new Response('', { status })
       answers['html.duckduckgo.com'] = () => new Response(DDG)
-      const out = await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', exa: 'k2', brave: 'k3' }))
-      expect(calls()).toEqual(['api.tavily.com', 'api.exa.ai', 'api.search.brave.com', 'html.duckduckgo.com'])
+      const out = await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', brave: 'k3' }))
+      expect(calls()).toEqual(['api.tavily.com', 'api.search.brave.com', 'html.duckduckgo.com'])
       expect(out).toContain('https://ddg.example/x')
     })
   }
@@ -81,7 +81,7 @@ describe('chain order and fallbacks (044)', () => {
 
   it('AC-2.1 (044) slots that are empty, whitespace or missing are not keys: no request goes to a keyed host', async () => {
     answers['html.duckduckgo.com'] = () => new Response(DDG)
-    const noSlots = { signal, language: 'en', settings: { providers: { tavily: { apiKey: '   ' }, exa: {} } } } as unknown as ToolContext
+    const noSlots = { signal, language: 'en', settings: { providers: { tavily: { apiKey: '   ' }, brave: {} } } } as unknown as ToolContext
     await webSearchTool.run({ query: 'q' }, noSlots)
     expect(calls()).toEqual(['html.duckduckgo.com'])
   })
@@ -94,8 +94,8 @@ describe('chain order and fallbacks (044)', () => {
 
   it('AC-2.3 (044) an honest empty answer from the first key ends the chain: no later provider, no keyless call', async () => {
     answers['api.tavily.com'] = () => Response.json({ results: [] })
-    answers['api.exa.ai'] = exaOk
-    await expect(webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', exa: 'k2' }))).resolves.toBe('No results for “q”.')
+    answers['api.search.brave.com'] = braveOk
+    await expect(webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', brave: 'k2' }))).resolves.toBe('No results for “q”.')
     expect(calls()).toEqual(['api.tavily.com'])
   })
 
@@ -103,10 +103,10 @@ describe('chain order and fallbacks (044)', () => {
     for (const body of ['null', '"x"', '{}', '{"results":null}', '{"results":{}}', '[]', '<html>oops</html>', '']) {
       seen = []
       answers['api.tavily.com'] = () => new Response(body, { status: 200 })
-      answers['api.exa.ai'] = exaOk
-      const out = await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', exa: 'k2' }))
-      expect(out, body).toContain('Results from Exa.')
-      expect(calls(), body).toEqual(['api.tavily.com', 'api.exa.ai'])
+      answers['api.search.brave.com'] = braveOk
+      const out = await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', brave: 'k2' }))
+      expect(out, body).toContain('Results from Brave.')
+      expect(calls(), body).toEqual(['api.tavily.com', 'api.search.brave.com'])
     }
   })
 
@@ -129,14 +129,12 @@ describe('chain order and fallbacks (044)', () => {
     expect(out).not.toContain('T3')
   })
 
-  it('AC-1.5 (044) default max is 6 and Brave/Exa/Tavily receive it', async () => {
+  it('AC-1.5 (044) default max is 6 and Brave/Tavily receive it', async () => {
     answers['api.tavily.com'] = () => new Response('', { status: 500 })
-    answers['api.exa.ai'] = () => new Response('', { status: 500 })
     answers['api.search.brave.com'] = () => new Response('', { status: 500 })
-    await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'a', exa: 'b', brave: 'c' })).catch(() => undefined)
+    await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'a', brave: 'c' })).catch(() => undefined)
     expect(JSON.parse(String(seen[0].init?.body)).max_results).toBe(6)
-    expect(JSON.parse(String(seen[1].init?.body)).numResults).toBe(6)
-    expect(new URL(seen[2].url).searchParams.get('count')).toBe('6')
+    expect(new URL(seen[1].url).searchParams.get('count')).toBe('6')
   })
 
   // Real bug found 2026-12-01: decodeEntities (src/coordinator/tools/search/text.ts:6) throws RangeError on an out-of-range numeric entity, so one odd result
@@ -144,22 +142,22 @@ describe('chain order and fallbacks (044)', () => {
   it('AC-1.4 (044) a hostile numeric entity (out of the Unicode range) does not turn a good answer into a provider failure', async () => {
     answers['api.tavily.com'] = () =>
       Response.json({ results: [{ title: 'A &#1114112; B', url: 'https://one.example/', content: 'x &#xFFFFFFFF; y' }, { title: 'Fine', url: 'https://two.example/', content: 'ok' }] })
-    answers['api.exa.ai'] = exaOk
-    const out = await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', exa: 'k2' }))
+    answers['api.search.brave.com'] = braveOk
+    const out = await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', brave: 'k2' }))
     expect(out).toContain('Results from Tavily.')
     expect(out).toContain('https://two.example/')
   })
 
   it('AC-2.4 (044) with every step failing and keys stored, the error lists each provider with a short cause and no addKeyHint', async () => {
     answers['api.tavily.com'] = () => new Response('', { status: 401 })
-    answers['api.exa.ai'] = () => new Response('', { status: 429 })
+    answers['api.search.brave.com'] = () => new Response('', { status: 429 })
     answers['html.duckduckgo.com'] = () => new Response('', { status: 202 })
     answers['lite.duckduckgo.com'] = () => new Response('', { status: 500 })
     answers['www.bing.com'] = () => new Response('', { status: 503 })
-    const error = (await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', exa: 'k2' })).catch((e: Error) => e)) as ToolError
+    const error = (await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', brave: 'k2' })).catch((e: Error) => e)) as ToolError
     expect(error).toBeInstanceOf(ToolError)
     expect(error.text.key).toBe('tool.web.allFailed')
-    expect(error.text.params?.tried).toBe('Tavily: 401, Exa: 429, DuckDuckGo: blocked, DuckDuckGo lite: 500, Bing: 503')
+    expect(error.text.params?.tried).toBe('Tavily: 401, Brave: 429, DuckDuckGo: blocked, DuckDuckGo lite: 500, Bing: 503')
   })
 
   it('AC-2.6 (044) a run cancelled while the first provider is in flight aborts it and tries nothing else', async () => {
@@ -168,8 +166,8 @@ describe('chain order and fallbacks (044)', () => {
       ac.abort()
       throw new DOMException('aborted', 'AbortError')
     }
-    answers['api.exa.ai'] = exaOk
-    await expect(webSearchTool.run({ query: 'q' }, { ...ctx({ tavily: 'k1', exa: 'k2' }), signal: ac.signal } as ToolContext)).rejects.toThrow()
+    answers['api.search.brave.com'] = braveOk
+    await expect(webSearchTool.run({ query: 'q' }, { ...ctx({ tavily: 'k1', brave: 'k2' }), signal: ac.signal } as ToolContext)).rejects.toThrow()
     expect(calls()).toEqual(['api.tavily.com'])
   })
 
@@ -184,8 +182,8 @@ describe('chain order and fallbacks (044)', () => {
     answers['api.tavily.com'] = () => {
       throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' })
     }
-    answers['api.exa.ai'] = exaOk
-    expect(await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', exa: 'k2' }))).toContain('Results from Exa.')
+    answers['api.search.brave.com'] = braveOk
+    expect(await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'k1', brave: 'k2' }))).toContain('Results from Brave.')
   })
 })
 
@@ -194,27 +192,27 @@ describe('a wrong key is reported once and skipped (044 AC-2.5)', () => {
     const keyRejected = vi.fn()
     const search = host(new SearchState(), keyRejected)
     answers['api.tavily.com'] = () => new Response('', { status: 401 })
-    answers['api.exa.ai'] = exaOk
-    for (let i = 0; i < 3; i++) await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'bad', exa: 'k2' }, { search }))
+    answers['api.search.brave.com'] = braveOk
+    for (let i = 0; i < 3; i++) await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'bad', brave: 'k2' }, { search }))
     expect(keyRejected).toHaveBeenCalledTimes(1)
     expect(keyRejected).toHaveBeenCalledWith('tavily')
     expect(calls().filter((h) => h === 'api.tavily.com')).toHaveLength(1)
     // replaced by another bad key: tried once more, and reported again
-    await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'bad2', exa: 'k2' }, { search }))
+    await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'bad2', brave: 'k2' }, { search }))
     expect(calls().filter((h) => h === 'api.tavily.com')).toHaveLength(2)
     expect(keyRejected).toHaveBeenCalledTimes(2)
     // replaced by a good key: answers, and a later 401 would be news again
     answers['api.tavily.com'] = tavilyOk
-    expect(await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'good', exa: 'k2' }, { search }))).toContain('Results from Tavily.')
+    expect(await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'good', brave: 'k2' }, { search }))).toContain('Results from Tavily.')
   })
 
   it('AC-2.5 (044) 403 counts like 401; a 429 or 500 is not a rejection and never raises the notice', async () => {
     const keyRejected = vi.fn()
     answers['api.tavily.com'] = () => new Response('', { status: 403 })
-    answers['api.exa.ai'] = () => new Response('', { status: 429 })
+    answers['api.search.brave.com'] = () => new Response('', { status: 429 })
     answers['api.search.brave.com'] = () => new Response('', { status: 500 })
     answers['html.duckduckgo.com'] = () => new Response(DDG)
-    await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'a', exa: 'b', brave: 'c' }, { search: host(new SearchState(), keyRejected) }))
+    await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'a', brave: 'c' }, { search: host(new SearchState(), keyRejected) }))
     expect(keyRejected.mock.calls).toEqual([['tavily']])
   })
 
@@ -222,10 +220,10 @@ describe('a wrong key is reported once and skipped (044 AC-2.5)', () => {
     const keyRejected = vi.fn()
     const search = host(new SearchState(), keyRejected)
     answers['api.tavily.com'] = () => new Response('', { status: 401 })
-    answers['api.exa.ai'] = () => new Response('', { status: 403 })
+    answers['api.search.brave.com'] = () => new Response('', { status: 403 })
     answers['html.duckduckgo.com'] = () => new Response(DDG)
-    for (let i = 0; i < 2; i++) await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'a', exa: 'b' }, { search }))
-    expect(keyRejected.mock.calls).toEqual([['tavily'], ['exa']])
+    for (let i = 0; i < 2; i++) await webSearchTool.run({ query: 'q' }, ctx({ tavily: 'a', brave: 'b' }, { search }))
+    expect(keyRejected.mock.calls).toEqual([['tavily'], ['brave']])
   })
 
   it('AC-2.5 (044) when every key is resting the keyless engines still answer (BR-3)', async () => {
@@ -242,17 +240,17 @@ describe('a wrong key is reported once and skipped (044 AC-2.5)', () => {
     let now = 1_000_000
     const search = host(new SearchState(() => now))
     answers['api.tavily.com'] = () => new Response('', { status: 429 })
-    answers['api.exa.ai'] = exaOk
-    const run = () => webSearchTool.run({ query: 'q' }, ctx({ tavily: 'a', exa: 'b' }, { search }))
+    answers['api.search.brave.com'] = braveOk
+    const run = () => webSearchTool.run({ query: 'q' }, ctx({ tavily: 'a', brave: 'b' }, { search }))
     await run()
     seen = []
     now += REST_MS - 1
     await run()
-    expect(calls()).toEqual(['api.exa.ai'])
+    expect(calls()).toEqual(['api.search.brave.com'])
     seen = []
     now += 1
     await run()
-    expect(calls()).toEqual(['api.tavily.com', 'api.exa.ai'])
+    expect(calls()).toEqual(['api.tavily.com', 'api.search.brave.com'])
   })
 })
 
@@ -273,8 +271,8 @@ describe('a key never appears anywhere (044 BR-2, AC-3.1)', () => {
   for (const [name, answer] of scenarios) {
     it(`BR-2 (044) ${name}: not in the error, its params, the shown text, any log, any URL or any body`, async () => {
       const logs = (['log', 'warn', 'error', 'info', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined))
-      for (const h of ['api.tavily.com', 'api.exa.ai', 'api.search.brave.com']) answers[h] = answer as never
-      const error = (await webSearchTool.run({ query: 'q' }, ctx({ tavily: KEY, exa: KEY, brave: KEY })).catch((e: Error) => e)) as ToolError
+      for (const h of ['api.tavily.com', 'api.search.brave.com']) answers[h] = answer as never
+      const error = (await webSearchTool.run({ query: 'q' }, ctx({ tavily: KEY, brave: KEY })).catch((e: Error) => e)) as ToolError
       expect(error).toBeInstanceOf(ToolError)
       const text = [error.message, JSON.stringify(error.text), shownError(error, 'es'), shownError(error, 'en'), String(error.cause ?? ''), JSON.stringify(Object.getOwnPropertyNames(error).map((p) => String((error as never)[p])))].join('\n')
       expect(text).not.toContain(KEY)
@@ -295,11 +293,11 @@ describe('a key never appears anywhere (044 BR-2, AC-3.1)', () => {
   })
 
   it('BR-2 (044) a result that happens to contain the key text is data, but the via and error lines never add it', async () => {
-    answers['api.exa.ai'] = () => new Response('', { status: 401 })
+    answers['api.search.brave.com'] = () => new Response('', { status: 401 })
     answers['html.duckduckgo.com'] = () => new Response('', { status: 202 })
     answers['lite.duckduckgo.com'] = () => new Response('', { status: 202 })
     answers['www.bing.com'] = () => new Response('', { status: 202 })
-    const error = (await webSearchTool.run({ query: `find ${KEY}` }, ctx({ exa: KEY })).catch((e: Error) => e)) as ToolError
+    const error = (await webSearchTool.run({ query: `find ${KEY}` }, ctx({ brave: KEY })).catch((e: Error) => e)) as ToolError
     // the query is the model's own text; the key must still not be in the cause list
     expect(String(error.text.params?.tried)).not.toContain(KEY)
   })

@@ -2,7 +2,7 @@
 import type { Language } from '../i18n/language'
 
 /** The secret slots and the order the keyed providers are tried in (Q3, Q14). */
-export const KEYED_PROVIDERS = ['tavily', 'exa', 'brave'] as const
+export const KEYED_PROVIDERS = ['tavily', 'brave'] as const
 export type KeyedProvider = (typeof KEYED_PROVIDERS)[number]
 export type NativeProvider = 'anthropic' | 'vercel'
 export type StepId = KeyedProvider | `native-${NativeProvider}` | 'duckduckgo' | 'duckduckgo-lite' | 'bing'
@@ -31,7 +31,7 @@ export function failureKind(observed: { status?: number; threw?: 'timeout' | 'ne
   if (observed.apiError) return observed.apiError === 'too_many_requests' ? 'quota' : observed.apiError === 'unavailable' ? 'server' : 'malformed'
   const status = observed.status ?? 0
   if (status === 401 || status === 403) return 'rejected'
-  // 402 Exa out of credits, 429 rate limit, 432/433 Tavily plan and pay-as-you-go limits
+  // 402 out of credits, 429 rate limit, 432/433 Tavily plan and pay-as-you-go limits
   if (status === 402 || status === 429 || status === 432 || status === 433) return 'quota'
   return 'server'
 }

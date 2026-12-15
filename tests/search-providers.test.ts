@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as brave from '../src/coordinator/tools/search/brave'
-import * as exa from '../src/coordinator/tools/search/exa'
 import * as tavily from '../src/coordinator/tools/search/tavily'
 import { Malformed, mapResults, resultsArray } from '../src/coordinator/tools/search/text'
 import type { Step } from '../src/coordinator/tools/search/types'
@@ -134,46 +133,6 @@ describe('Brave (044)', () => {
     fakeFetch(() => new Response('', { status: 429 }))
     expect(await run(brave.step(KEY))).toEqual({ kind: 'failed', failure: 'quota', status: 429 })
     expect(brave.step(KEY)).toMatchObject({ id: 'brave', brand: 'Brave', paid: false, emptyEndsChain: true })
-  })
-})
-
-const EXA = {
-  requestId: 'r1',
-  results: [
-    { title: 'Exa &amp; <i>one</i>', url: 'https://e.example/1', highlights: ['First &#233;', 'second'], id: 'x' },
-    { title: 'No highlights', url: 'https://e.example/2' },
-    { title: 'Empty highlights', url: 'https://e.example/3', highlights: [] }
-  ]
-}
-
-describe('Exa (044)', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('AC-1.7 (044) Exa request: key header, query, max_results, short highlights only; results mapped', () => {
-    const { url, init } = exa.request('river', { max: 7, language: 'es' }, KEY)
-    expect(url).toBe('https://api.exa.ai/search')
-    expect(init.method).toBe('POST')
-    expect((init.headers as Record<string, string>)['x-api-key']).toBe(KEY)
-    const body = JSON.parse(String(init.body))
-    expect(body).toEqual({ query: 'river', numResults: 7, contents: { highlights: { maxCharacters: 500 } } })
-    expect(JSON.stringify(body)).not.toMatch(/"text"/)
-    expect(url + String(init.body)).not.toContain(KEY)
-    expect(exa.parse(EXA, 6)).toEqual([
-      { title: 'Exa & one', url: 'https://e.example/1', snippet: 'First é second' },
-      { title: 'No highlights', url: 'https://e.example/2', snippet: '' },
-      { title: 'Empty highlights', url: 'https://e.example/3', snippet: '' }
-    ])
-  })
-
-  it('AC-1.6 (044) Exa: a missing results array is malformed; 402 is a quota failure', async () => {
-    expect(() => exa.parse({ requestId: 'r' }, 5)).toThrow(Malformed)
-    fakeFetch(() => Response.json({}))
-    expect(await run(exa.step(KEY))).toMatchObject({ kind: 'failed', failure: 'malformed' })
-    fakeFetch(() => Response.json(EXA))
-    expect(await run(exa.step(KEY))).toMatchObject({ kind: 'results' })
-    fakeFetch(() => new Response('', { status: 402 }))
-    expect(await run(exa.step(KEY))).toEqual({ kind: 'failed', failure: 'quota', status: 402 })
-    expect(exa.step(KEY)).toMatchObject({ id: 'exa', brand: 'Exa', paid: false, emptyEndsChain: true })
   })
 })
 

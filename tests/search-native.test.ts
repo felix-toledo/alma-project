@@ -126,7 +126,7 @@ describe('Anthropic native search (044)', () => {
       search: patch.search ?? host(),
       company: patch.company,
       settings: {
-        providers: { anthropic: { apiKey: patch.key ?? 'test-key-not-real' }, tavily: { apiKey: '' }, exa: { apiKey: '' }, brave: { apiKey: '' } },
+        providers: { anthropic: { apiKey: patch.key ?? 'test-key-not-real' }, tavily: { apiKey: '' }, brave: { apiKey: '' } },
         search: { native: { enabled: patch.enabled ?? true, capUsd: 2 } }
       }
     }) as unknown as ToolContext

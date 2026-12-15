@@ -4,19 +4,19 @@ import { defaultSettings } from '../src/shared/defaults'
 import { acceptSearchPatch, sanitizeSearchSettings } from '../src/shared/search/settings'
 import { testVerdict, addSpend, capReached, failureKind, KEYED_PROVIDERS, planSteps, REST_MS, restFor, searchLocale, spentThisMonth, stepTimeoutMs, type ChainConfig } from '../src/shared/search/rules'
 
-const none: ChainConfig = { keys: { tavily: false, exa: false, brave: false }, nativeEnabled: false, nativeKeys: { anthropic: false, vercel: false } }
+const none: ChainConfig = { keys: { tavily: false, brave: false }, nativeEnabled: false, nativeKeys: { anthropic: false, vercel: false } }
 const cfg = (patch: Omit<Partial<ChainConfig>, 'keys'> & { keys?: Partial<ChainConfig['keys']> }): ChainConfig => ({ ...none, ...patch, keys: { ...none.keys, ...patch.keys } })
 const KEYLESS = ['duckduckgo', 'duckduckgo-lite', 'bing']
 
 describe('web search rules (044)', () => {
   it('AC-2.1 (044) planSteps order', () => {
-    expect(KEYED_PROVIDERS).toEqual(['tavily', 'exa', 'brave'])
+    expect(KEYED_PROVIDERS).toEqual(['tavily', 'brave'])
     expect(planSteps(none)).toEqual(KEYLESS)
-    expect(planSteps(cfg({ keys: { exa: true } }))).toEqual(['exa', ...KEYLESS])
+    expect(planSteps(cfg({ keys: { brave: true } }))).toEqual(['brave', ...KEYLESS])
     expect(planSteps(cfg({ keys: { brave: true } }))).toEqual(['brave', ...KEYLESS])
     expect(planSteps(cfg({ keys: { brave: true, tavily: true } }))).toEqual(['tavily', 'brave', ...KEYLESS])
-    expect(planSteps(cfg({ keys: { brave: true, exa: true, tavily: true }, nativeEnabled: true, nativeKeys: { anthropic: true, vercel: true } }))).toEqual([
-      'tavily', 'exa', 'brave', 'native-anthropic', 'native-vercel', ...KEYLESS
+    expect(planSteps(cfg({ keys: { brave: true, tavily: true }, nativeEnabled: true, nativeKeys: { anthropic: true, vercel: true } }))).toEqual([
+      'tavily', 'brave', 'native-anthropic', 'native-vercel', ...KEYLESS
     ])
     // native on without any native key adds nothing; native keys with the switch off add nothing
     expect(planSteps(cfg({ nativeEnabled: true }))).toEqual(KEYLESS)
@@ -115,7 +115,7 @@ describe('search dictionary (044)', () => {
       expect(translate(language, 'tool.web.allFailed', { tried: 'Tavily: 401' })).toContain('Tavily: 401')
       expect(translate(language, 'tool.web.addKeyHint', { tried: 'Bing: timeout' })).toContain('Bing: timeout')
       expect(translate(language, 'tool.web.addKeyHint', { tried: 'x' })).toMatch(/Tavily/)
-      expect(translate(language, 'tool.web.via', { provider: 'Exa' })).toContain('Exa')
+      expect(translate(language, 'tool.web.via', { provider: 'Brave' })).toContain('Brave')
       expect(translate(language, 'tool.web.braveAttribution')).toMatch(/Brave/)
       expect(translate(language, 'tool.web.capReached')).not.toBe('')
       expect(translate(language, 'settings.search.keyRejected', { provider: 'Tavily' })).toContain('Tavily')

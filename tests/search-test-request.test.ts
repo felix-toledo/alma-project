@@ -29,13 +29,13 @@ describe('Probar (044)', () => {
 
   it('AC-3.4 (044) a working key reports ok and lifts an earlier rejection; a spent quota says quota', async () => {
     const state = new SearchState()
-    state.mark('exa', KEY, 'rejected')
+    state.mark('brave', KEY, 'rejected')
     // the rest is ignored by the test itself: the request is sent
-    stub(() => Response.json({ results: [{ title: 'E', url: 'https://e.example/' }] }))
-    expect(await testSearchKey('exa', KEY, state, 'en', signal)).toEqual({ ok: true })
-    expect(state.resting('exa', KEY)).toBe(false)
+    stub(() => Response.json({ web: { results: [{ title: 'E', url: 'https://e.example/' }] } }))
+    expect(await testSearchKey('brave', KEY, state, 'en', signal)).toEqual({ ok: true })
+    expect(state.resting('brave', KEY)).toBe(false)
     stub(() => new Response('', { status: 402 }))
-    expect(await testSearchKey('exa', KEY, state, 'en', signal)).toEqual({ ok: false, kind: 'quota' })
+    expect(await testSearchKey('brave', KEY, state, 'en', signal)).toEqual({ ok: false, kind: 'quota' })
     stub(() => Response.json({ web: { results: [] } }))
     expect(await testSearchKey('brave', KEY, state, 'en', signal)).toEqual({ ok: true })
   })

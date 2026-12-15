@@ -1,6 +1,6 @@
 export const search = {
   'settings.search.title': 'Web search',
-  'settings.search.about': 'Alma searches with your key first (Tavily, Exa or Brave) and, if it fails, moves to the next option until the keyless engines.',
+  'settings.search.about': 'Alma searches with your key first (Tavily or Brave) and, if it fails, moves to the next option until the keyless engines.',
   'settings.search.provider': 'Service',
   'settings.search.getKey': 'Get a key',
   'settings.search.test': 'Test',

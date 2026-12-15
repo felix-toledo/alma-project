@@ -2,11 +2,10 @@ import type { Language } from '../../../shared/i18n/language'
 import { STEP_TIMEOUT_MS, type KeyedProvider } from '../../../shared/search/rules'
 import type { SearchTestResult } from '../../../shared/types'
 import * as brave from './brave'
-import * as exa from './exa'
 import type { SearchState } from './state'
 import * as tavily from './tavily'
 
-const STEPS = { tavily: tavily.step, exa: exa.step, brave: brave.step }
+const STEPS = { tavily: tavily.step, brave: brave.step }
 
 /**
  * "Probar": one query through the saved key (the renderer never sends a key here), ignoring any rest and then updating it:

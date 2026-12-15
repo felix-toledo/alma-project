@@ -1,6 +1,6 @@
 export const search = {
   'settings.search.title': 'Búsqueda web',
-  'settings.search.about': 'Alma busca primero con tu key (Tavily, Exa o Brave) y, si falla, sigue con la siguiente opción hasta llegar a los buscadores sin key.',
+  'settings.search.about': 'Alma busca primero con tu key (Tavily o Brave) y, si falla, sigue con la siguiente opción hasta llegar a los buscadores sin key.',
   'settings.search.provider': 'Servicio',
   'settings.search.getKey': 'Conseguir una key',
   'settings.search.test': 'Probar',
