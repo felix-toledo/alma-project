@@ -1,4 +1,5 @@
 import { ambience } from './en/ambience'
+import { ask } from './en/ask'
 import { attach } from './en/attach'
 import { channels } from './en/channels'
 import { chat } from './en/chat'
@@ -27,4 +28,4 @@ import { remote } from './en/remote'
 import type { es } from './es'
 import type { Message } from './messages'
 
-export const en = { ...ambience, ...attach, ...browser, ...channels, ...chat, ...companies, ...common, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...languages, ...mail, ...main, ...onboarding, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>
+export const en = { ...ambience, ...ask, ...attach, ...browser, ...channels, ...chat, ...companies, ...common, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...languages, ...mail, ...main, ...onboarding, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>
