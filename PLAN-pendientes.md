@@ -1,81 +1,91 @@
-# Pendiente maestro — hasta el 28/12/2026
+# Pendiente maestro — hasta el 23/12/2026
 
-Hoy: sábado 28/11. Tenemos 4 semanas. Vamos **de a un punto**: lo elegís, lo cerramos (test que falla → arreglo → gates verdes → lo probás vos) y recién ahí pasamos al siguiente.
+**Actualizado el 15/12/2026.** El plazo quedó en el 23/12 (quedan 8 días). `pnpm run check:fast` está **verde** (lint, typecheck, 5837 tests) y `pnpm run check` con cobertura salió con exit 0 antes de sumar 057/058. Versión **1.0.0** en `package.json`; `.env` en `.gitignore`; el tag `v1.0.0` espera a los commits. Hay mucho trabajo sin commitear (043, 056, 050, 053, 029, 033, 035, 044, logos del catálogo, 055): conviene `git add` por archivo y un commit por spec, sin Co-Authored-By de Claude (ver CLAUDE.md).
 
-- **fix** = `/fix` (test rojo + arreglo mínimo, sin spec) · **spec** = feature con spec en `.specify/specs/` (preguntas → `ready` → plan → tareas → código → verificación) · **cierre** = docs, auditorías y pruebas a mano de specs ya construidas.
-- 👤 = lo hacés vos (probar en el teléfono, responder preguntas, marcar `ready`). Sin eso, el punto se traba.
-- Las 11 specs nuevas están en `draft` con **131 preguntas abiertas** en total. El 30/11 se sumaron 049, 050 y 051 (42 preguntas más) y 4 nuevas en la 041. Cada spec tiene su §8 con la recomendación por defecto: muchas se contestan con un "dale con lo recomendado".
+- 👤 = lo hacés vos (probar a mano, decidir, deploy). **Lo que falta del código es casi todo manual o una decisión tuya.**
+- Las caminatas de cada spec están en su `tasks.md` (tareas `[manual]` sin tildar).
 
 ---
 
-## Semana 1 (29/11 – 05/12): que todo lo que ya existe ande
+## 1. Lo que se construyó desde el 03/12
 
-- [x] **F1. Telegram: el botón "Permitir" no anda** — fix S → [detalle](#f1-telegram-el-botón-permitir-no-anda)
-- [x] **F2. Relay: anda solo la primera vez** (3 causas) — fix M → [detalle](#f2-relay-anda-solo-la-primera-vez)
-- [x] **F3. Sueño: no corre nunca** (tabla de modelos vacía, tarjeta engañosa) — fix S → [detalle](#f3-sueño-no-corre-nunca)
-- [x] **F4. Buscador: detectar bien el bloqueo + DuckDuckGo lite + pausa de 30 min** — fix S → [detalle](#f4-buscador-bloqueo-anti-bot)
-- [ ] **F5. PWA: adjuntos** — fix S–M, 👤 primero contame qué ves → [detalle](#f5-pwa-adjuntos)
-- [ ] **Cierre 028**: gates + leer el diff de docs + `implemented` (el CHECKLIST-028 ya está casi todo tildado).
-- [x] 👤 Sueño probado de verdad (28/11: 4 recuerdos nuevos, diario en `Alma/Dreams/`). Queda decidir si viene prendido por defecto (BR-1).
-- [x] **Saludo según la hora y variado** (hecho 28/11: 4 variantes por franja —mañana, tarde, noche— en es/en, rota por día; la franja se decide al escribir el saludo, no al abrirlo; el modelo ya no abre con saludo propio; tests en `dream-rules` y `dream-service`).: buenos días / buenas tardes / buenas noches, con varias frases distintas (no siempre la misma). Hoy lo arma el prompt del saludo del sueño (033); chico, se puede hacer ya como `/fix`-chico o dentro de la 035 (Q4, saludo armado por código). Pedido de Felix.
-- [ ] **Notificaciones (a futuro, 035)**: aviso al celular por el relay, Telegram para hallazgos notables, WhatsApp si es fácil (035 Q24/Q26). Por ahora solo Recuerdos y `/sueños` (diario) funcionan y alcanzan.
-- [ ] 👤 Revisar `Recuerdos.md`: el sueño guardó el mail de tu novia y los specs de la PC, y escribió en inglés (idioma de la app).
-- [x] 👤 Probar F1 y F2 (probados por Felix, funcionan).
-- [ ] 👤 Probar F5 en el teléfono.
-- [x] **Candado del caché del SW**: `tests/remote-client-cache-lock.test.ts` guarda un hash de `src/remote-client` junto al nombre del caché; si cambia la app del celular el test falla y manda a subir `SHELL` en `sw.js` y actualizar el candado (visto rojo y verde). Mira también `shared/attach` y `shared/remote`.
-- [ ] Commitear F1 y F2 (sin commitear): `fix(telegram)` y `fix(remote)`, sin Co-Authored-By.
-- [ ] 👤 Responder las preguntas de **040** (7) y **045** (4) para tenerlas `ready` el lunes 7.
-- [ ] 👤 Marcar **032** como `ready` si te sigue cerrando (no tiene preguntas abiertas).
-- [x] **F6. MCP: los tokens de los conectores se guardan sin cifrar** — fix S → [detalle](#f6-mcp-tokens-sin-cifrar) · va antes de cargar Monday o Calendar
-- [ ] 👤 **Monday ya, sin código** (después de F6): Ajustes → Conectores MCP → «Remoto (HTTPS)», URL `https://mcp.monday.com/mcp`, header `Authorization: Bearer <token>` (monday → Developers → My access tokens). Ojo: cada llamada cuenta contra el límite diario de la API de monday.
-- [ ] 👤 **Google Calendar ya, sin código** (después de F6, parche hasta la 050): MCP local [nspady/google-calendar-mcp](https://github.com/nspady/google-calendar-mcp) (varias cuentas de Google, lee y escribe). Una sola vez: proyecto en Google Cloud → cliente OAuth tipo **«Desktop app»** → bajar el JSON → servidor stdio con `GOOGLE_OAUTH_CREDENTIALS=<ruta del JSON>`; la primera vez abre el navegador. Sus eventos no llegan al saludo ni a las iniciativas (eso es la 050).
+| Spec | Qué es | Estado |
+|---|---|---|
+| **043** Contactos y confianza | Parte A (dueño por `from.id`, desconocidos sin respuesta + bandeja, ritmo anti-bloqueo, texto externo como dato, fuente de contactos para el heartbeat) y parte B (contactos de confianza con agente propio de 3 herramientas, pedidos al dueño que vencen a las 24 h, números de empresa, suite adversarial). `agent.ts` ganó `toolset` por corrida (aprobado por vos). Botón de código de re-vinculación en Ajustes → Telegram | Construida: 84 tareas hechas, 5 abiertas (manuales) |
+| **056** Instrucciones, skills y catálogo | Dos campos globales + visor del prompt, motor de skills (`load_skill`, `/nombre`, límite por agente, carpeta protegida), crear/editar/importar skills (zip, `fflate` 0.8.4), 26 skills de arranque, catálogo de 13 MCP con **logos** (8 con SVG CC0, 5 con monograma) | Construida: 55 hechas, 8 abiertas (manuales) |
+| **057** Panel de tareas sugeridas | Panel de recomendaciones (ajustes propios, tarjeta, modo Do con navegador) | **Casi lista, no terminada:** 52 hechas, 4 abiertas. **T38 es código** (una tarjeta por acción del navegador en una corrida Do, `browser-actions.ts`, y su auditoría AC-6.18); T49/T50 son caminatas y T56 el cierre |
+| **058** Rutinas sin duplicados | Evita crear la misma rutina dos veces | **Construida:** 24 hechas; falta T25 (prueba real con clave, 4 casos) y T26 (cierre) |
+| **055** Navegador acoplado al panel | Construido antes | 50 hechas, 10 abiertas (caminatas) |
+| **050** Calendarios por iCal | `ical.js` 2.2.1 (ADR **0030**; el 0025 era del desbloqueo con huella), `calendar_list_events` (solo lectura), pestaña Calendarios, fuente para saludo e iniciativas | Construida T0–T27 + docs; manuales T28–T30 |
+| **053** Google con login | Varias cuentas de Google por la API, asistente guiado, escribir eventos con tarjeta `publish` (crear, editar, borrar), `needs-reconnect` | Construida, 20 tareas hechas; manuales T21, T24 |
+| **029** Alma crea y edita empresas | `edit_company` (un parche por llamada, tarjeta antes/después, nunca borra) y encabezado fijo del brief | Construida; falta tu revisión de G-1/G-2 |
+| **033 / 044 / 035** | Sueño **prendido por defecto**; **Exa eliminado** de la búsqueda; ausencia del escritorio (T58) y No Molestar por reloj (T59) | Hechas |
 
-## Semana 2 (06/12 – 12/12): lo chico que se nota todos los días
+043 y 056 siguen en `ready`, no `implemented`: `tests/specs.test.ts` no deja pasar a `implemented` una spec con tareas sin tildar. Pasan cuando hagas las caminatas.
 
-- [~] **040 Esconder las herramientas en el chat** — construido el 28/11 (`pnpm run check` verde): interruptor en Ajustes → General → Chat, línea resumen por mensaje. 👤 Falta la prueba a mano (T12 de `tasks.md`) y poner la spec en `implemented`
-- [~] **045 Botón "Instalar app" en la PWA** — spec `ready`, construido el 28/11 (botón, captura del evento, íconos PNG, `alma-shell-v14`). 👤 Falta: probar en un celular real (T10; riesgo: Chrome pide `start_url` y el manifest no lo tiene a propósito, plan B en `tasks.md`) y el redeploy del relay (T13)
-- [~] **044 Proveedores de búsqueda** — construido el 28/11 (`pnpm run check` verde): Tavily → Exa → Brave (opcional) → motores sin clave, tarjeta «Búsqueda web» en Ajustes, tope mensual para la búsqueda nativa paga. Quedó afuera la búsqueda nativa de Vercel (`[gap]`, sin dependencia nueva). 👤 Falta probar con claves reales (T26 y T30). **Decidir:** Exa usa las consultas para entrenar (lo dice su política; está en PRIVACY.md y R-18): ¿lo dejamos?
-- [ ] **039 Huella al abrir la app del celular + duración** — spec M (10 preguntas) · después de F2 · toca seguridad
-- [ ] **Cierres de docs/i18n**: 030 (T47–T50), 031 (T56–T61, T64), 038 (T21–T25, T33, T35)
-- [ ] 👤 Responder las preguntas de **044** y **039** al arrancar la semana; las de **035** y **041** para el viernes.
+---
 
-## Semana 3 (13/12 – 19/12): lo grande que pediste
+## 2. Pruebas manuales (todas 👤)
 
-- [ ] **035 Alma proactiva (iniciativas)** — spec L, `ready` con las 27 preguntas decididas (seguimientos, hallazgos por Telegram, mail cada 3 h, tope diario por uso). Plan y tareas escritos (28/11: 67 tareas en 10 tramos; el tramo S3 arregla las mañanas mudas; 15 puntos abiertos para vos en `plan.md` §12) · F3 hecha; los seguimientos web necesitan F4 · la 042 debe preguntar por el mail
-  - [x] 035 tramos S1 (parte pura), S2 (motor, aviso en el escritorio, tarjeta de Ajustes) y S3 (saludo armado por código sin sueño) construidos el 28/11, `pnpm run check` verde, interruptor apagado por defecto. S5 (seguimientos: tool `follow_up`, revisión barata cada 5 min, juicio con modelo solo si hay cambio, termina sola, lista y cancelar en Ajustes) construido, `check` verde. S4 (heartbeat: pasada sin herramientas, tope diario compartido con los seguimientos) y S6 (botones de feedback en Telegram, hallazgos notables del sueño y del heartbeat con tope) construidos, `check` verde. S7 (aprobaciones sin vos por Telegram, vencen a las 24 h), S9 (mail cada 3 h, apagado por defecto), S8 solo el aviso al celular (`alma-shell-v15`) y el cierre S10 (docs, notas «Amended by 035») construidos el 28/11. Bloqueados por vos: T58/T59 (O-2 modo No molestar de Windows, O-3 bloqueo/inactividad).
-  - [ ] 👤 **BLOQUEA EL VERDE:** `pnpm run check` falla en 2 tests (`remote-relay-contract` AC-2.3 y `verify-031-gates` AC-9.4) porque el aviso al celular editó 3 archivos de la capa protegida de 027 (`channels/remote/channel.ts`, `channels/remote/push.ts`, `shared/remote/push.ts`; +19 −2 líneas). El sistema de permisos no dejó recalcular los hashes, y es capa de seguridad: 👤 mirá ese diff, y si está bien recalculá el sha256 de esos 3 archivos (CRLF→LF) en `tests/support/remote-protected.json`.
-  - [ ] 👤 Probar la 035 a mano con el interruptor «Que Alma tome la iniciativa» (Ajustes → General → Iniciativas): rutina que termina, saludo sin sueño al desbloquear, seguimiento de un mail, aprobación por Telegram, push al celular. La lista de qué ver está en el reporte de S7–S10; los pasos del dueño, al final de `tasks.md` de la 035.
-  - [ ] 👤 La 042 (onboarding) tiene que ofrecer el interruptor y preguntar por el mail (`initiatives.sources.mail`). 👤 Confirmar O-6: `follow_up` con `ToolRisk` `memory`. 👤 Probar a mano S2/S3 y confirmar los puntos O-2, O-8, O-9 y O-11 de `plan.md` §12.
-- [ ] **041 Alma cambia ajustes desde el chat** — spec M–L (13 preguntas; Q10–Q13 nuevas del 30/11, Q13 propone separar el tramo MCP en su propia spec para que no lo traben las demás) · ojo: hoy main aplica los cambios de ajustes que vienen del coordinador sin confirmación nativa y casi sin validar (`src/main/index.ts` ~360); la 041 arma un camino con guardas
-  - [ ] **Primer tramo de la 041: Alma conecta MCPs sola** (pedido 30/11): busca el servidor en la web, te muestra la configuración en una tarjeta (`publish`, siempre pregunta), diálogo nativo si es un programa local, y si el servidor pide login abre el navegador (eso es la 051). Necesita F6.
-- [ ] 👤 Responder las preguntas de **042** (9) y **043** (18).
+### 056 — instrucciones, skills y catálogo
+- [ ] T10 pestaña Instrucciones (contador, rechazo, visor «Qué se le dice a Alma»), en es y en.
+- [ ] T23 / T43 pestaña Skills (lista, interruptor, inválidas con motivo, grupos de arranque, restaurar).
+- [ ] T25 escribir `/` en el chat y elegir una skill.
+- [ ] T37 tarjeta de skill (crear/editar/importar; script avisado; lado a lado) y la línea «from skill X» en `run_command`.
+- [ ] T59 vista Catálogo **con logos**, en tema oscuro y claro; activar una entrada sin login. El Catálogo pide rutas en caja de texto, no con selector nativo.
+- [ ] T60 Windows `npx.cmd` de las entradas `ready`. T62 verificar las 13 entradas contra los sitios de cada proveedor (los datos vienen del apéndice del plan, sin chequear).
 
-## Semana 4 (20/12 – 28/12): primer uso, canales y cierre
+### 043 — contactos
+- [ ] T15 / T30 / T34 / T91: atar Telegram (código de re-vinculación); mensaje desde un desconocido en Telegram y WhatsApp → cae en la bandeja **sin respuesta**; tarjetas de Ajustes (fuente `contacts`, canal `whatsapp`, listas, tope diario, ventana de silencio); promover y bloquear desde la bandeja; invitación por `/start <código>`; tarjeta de pedido, botones de Telegram y «sí» en el chat propio de WhatsApp; respuestas con ritmo y aviso de primer contacto desde una segunda cuenta; un número de empresa; horas de silencio.
+- [ ] Decisiones del agente a confirmar (en «Decisions taken…» de su `tasks.md`): Telegram comparte el ritmo de WhatsApp (30 s por contacto, 20 por hora); una invitación gastada se quema aunque el alta se rechace; un id bloqueado que canjea una invitación válida se desbloquea y se agrega; `contacts-state.json` guarda las palabras de un pedido sin cifrar; `contacts.ownerName` vacío por defecto; modelo del contacto = el más barato configurado (sin selector todavía); un pedido rechazado o vencido se le avisa al contacto en su próximo mensaje.
+- [ ] Limpieza chica: helpers muertos `contactLine`, `isContactTool` y un tipo `ContactTurnResult` duplicado.
 
-- [ ] **042 Onboarding de primera vez** — spec M (9 preguntas) · diseño en vivo con vos
-- [ ] **043 Contactos y confianza en WhatsApp/Telegram** — spec L (18 preguntas). Si no entra entera: primera mitad = identificar al dueño + desconocidos sin respuesta automática + ritmo anti-bloqueo + texto externo como dato; la segunda mitad (contactos de confianza con agente propio) queda para después.
-- [ ] 👤 Pruebas a mano pendientes: 027 (T33 y tus tareas), 031 (T65), 030, 033 (T45: una noche real), 038 (T20, T34).
-- [ ] `pnpm run check` verde y repaso final de `docs/security/`.
+### 050 / 053 / 029 — calendarios y empresas
+- [ ] 050 T28–T30: pestaña Calendarios con dos calendarios reales (uno roto), es/en, oscuro/claro, teclado; pasos de ayuda de Google contra la consola real; una persona no técnica.
+- [ ] 053 T21 y T24: recorrido completo en la app, y con una cuenta real de Google: asistente, login, elegir calendarios, leer, crear, editar, borrar, desconectar. Revisar la redacción de la guía.
+- [ ] 029: chat real creando y editando una empresa (tarjeta en los dos idiomas, un puesto quitado, un flag `exec`).
+- [ ] Corrida de `tester` y `quality-checker` sobre 053.
 
-## Pedido 30/11: conectores, mails y calendario (lo querés todo)
+### Otras specs ya construidas (solo caminatas)
+- 036: viabilidad T1–T5, T59, T62–T67 («BROWSER» en 3 sitios reales). 037: T1–T4, T74–T77, T85; T80 (cifrado de cookies). 055: 10 tareas.
+- 054: T0 (deleteMessage en Telegram), T27 (tarjeta de escritorio); T40 (celular) diferida, toca la capa protegida.
+- 051: T41, T42 (monday real), T47, T48. 052: T18. 049: T36. 041: T18, T24, T37. 042: recorrido completo (16 tareas abiertas). 038: T20, T34. 040, 044 (claves reales T26, T30), 045.
+- 027: H2 (Cloudflare), H3 (Android e iPhone), H4. **Desplegar el relay** y abrir la app del celular dos veces (`alma-shell-v15`).
+- 031 T65, 030, 033 T45 (una noche real), 035 (interruptor «Que Alma tome la iniciativa»: rutina que termina, saludo sin sueño, seguimiento de mail, aprobación por Telegram, push).
+- F5 (adjuntos en el celular): contame qué ves.
 
-Orden propuesto: F6 → 041 tramo MCP → 051 → 049 → 050. 👤 Decidir en qué semana entra cada una: el mes ya está lleno, algo de arriba tiene que bajar (ver **Realismo**).
+---
 
-- [ ] **051 Login de conectores MCP (OAuth) y secretos cifrados** — spec M (draft, 11 preguntas; mirá primero la Q3: la dirección de vuelta del login decide si sirve traer tu propia app OAuth). Que un MCP remoto como el de monday pida login en el navegador en vez de pegar un token; tokens cifrados y renovados solos; estado «hay que iniciar sesión» en Ajustes. El SDK instalado (1.32.1) ya trae el `authProvider` de OAuth. Ojo monday: el registro dinámico de clientes pide que un admin de la cuenta lo apruebe (con token personal no).
-- [ ] **049 Varias cuentas de mail** — spec S–M (draft, 13 preguntas). Lista de cuentas en Ajustes (cada una con su contraseña cifrada), `email_search`/`email_read`/`email_send` con cuenta opcional, la fuente de mail de la 035 sobre todas, migrar la cuenta actual sin volver a cargarla. Las casillas de las empresas no cambian.
-- [ ] **050 Google Calendar, todos los calendarios** — spec M (draft, 18 preguntas; la parte con login de Google depende de la 051). Q1 decide el camino: solo lectura con la dirección iCal secreta de cada calendario (sin OAuth) o la API de Google con login (leer y crear eventos, varias cuentas; comparte el login de la 051). Los eventos del día llegarían al saludo (033) y a las iniciativas (035).
-- [ ] 👤 Responder las preguntas de **049** (13), **050** (18) y **051** (11), y las 4 nuevas de la 041. Todas traen recomendación: «dale con lo recomendado» sirve.
+## 3. Decisiones
 
-## Para después del 28/12 (no entra en el mes)
+### Resueltas el 15/12 (tus respuestas)
+- **043** ritmo de Telegram igual al de WhatsApp, invitación gastada aunque falle el alta, desbloqueo al canjear invitación válida, estado sin cifrar, modelo más barato sin selector: **todo como lo dejó el agente**.
+- **033** el sueño viene **prendido** (hecho; el texto del onboarding sigue diciendo «Activar el sueño», quizá convenga reescribirlo). B-1 (precios): no se toca.
+- **044** Exa **fuera** (hecho). **035** O-2/O-3 con lo recomendado (hecho, T58/T59). **029** G-1/G-2 (hecho, con la lectura más acotada porque no había recomendación). **025** E6/E7 descartadas. **053** Q19–Q21 con lo recomendado, y se construyó. **050** aprobada, con ADR 0030.
 
-- [ ] **046 Controles multimedia y Spotify** (13 preguntas; Q1: ¿tenés Premium?). Si sobra un día, el paso 1 (controles de Windows) es chico.
-- [ ] **047 Voz por Home Assistant** (14 preguntas).
-- [ ] **048 Alma en un servidor / VPS** (14 preguntas, baja prioridad).
-- [ ] **036/037 Navegador propio de Alma** — specs escritas el 03/12 (draft, sin plan ni tareas hasta que las preguntas estén contestadas). **036** (lee: abrir, leer, captura, scroll; ventana que mirás con Stop; navegador limpio por tarea; bancos, salud y mail bloqueados; las rutinas pueden leer sin sesión): 13 preguntas. **037** (clic, tipear, formularios, login guardado; enviar siempre pregunta; Alma nunca tipea contraseñas): 11 preguntas, depende de la 036. Todas traen recomendación: «dale con lo recomendado» sirve. Recomendación de arquitectura: navegador propio dentro de Alma (ADR 0026, propuesta), el preset de Chrome sigue como extra. 👤 Contestar la Q1 de la 036 (qué motor) y la Q1 de la 037 (clase de aprobación `browse`). Después de eso vienen el plan y las tareas; sigue en esta sección («Para después del 28/12»).
-- [ ] **029**: `edit_company` (bloqueado por G-1) y el encabezado del brief (G-2).
-- [ ] **001 Empaquetado y release** (draft) — 👤 **decidir:** ¿el 28/12 tiene que haber un instalador? Si sí, sube a la semana 4 y algo de arriba baja. R-01 (dependencias) sigue bloqueando el release.
+### Siguen abiertas (👤)
+- **039 desbloqueo con huella en cada apertura de la app del celular**: **no está construida** (0 de 35 tareas). Lo que probaste (huella al emparejar y al abrir cerraduras) es de la 026/028. Es capa de seguridad protegida: si la querés, una pasada dedicada (ediciones protegidas, vos revisás el diff y recalculás los hashes de `tests/support/remote-protected.json`, después tus pruebas). Pasa a ser lo único grande que queda por construir.
+- **001** instalador: lo dejaste «si llegamos». R-01 (dependencias) lo bloquea.
+- **050**: ¿aceptar links `webcal://`? Hoy se rechazan por no ser https.
+- **053**: confirmar con una cuenta real si publicar la app de Google «En producción» saca el vencimiento de 7 días del token, y si la llamada del token anda sin el secreto del cliente. Si no, Q20 manda sacar ese paso de la guía.
+- **029**: revisar G-1 (Alma no tiene herramienta para listar empresas; el rechazo devuelve las que existen) y G-2.
+- **035**: T57 todavía necesita recalcular el hash de la capa protegida (ya estaba pendiente).
+- **Pasar a `implemented`** tras probar: 028, 032 (primero `ready`), 040, 044, 045, y después 029, 043, 050, 053, 056.
+- Logos reales para los 5 del catálogo con monograma (monday, Slack, Playwright, Context7, Spreadsheets): hay que conseguir los SVG a mano.
 
-**Realismo:** las semanas 3 y 4 están cargadas. Si algo se atrasa, lo primero que baja es la segunda mitad de 043, después 042 queda en una versión mínima.
+---
+
+## 4. Lo que todavía no se construyó
+
+- **039** (ver arriba), **001** instalador (`draft`).
+- **057 T38** (código: tarjeta y auditoría de `browser.act` en corridas Do). Sigue en curso en la otra sesión.
+- **Specs en `ready` solo por caminatas/cierres tuyos:** 025, 027 (H2–H4 relay real), 029, 030, 031, 033, 034, 036 y 037 (V-1…V-12 y caminatas del navegador), 038, 040, 041, 042 (T20–T32 son código de UI de la bienvenida: **no está construida**), 043, 044, 045, 049, 050–056, 058.
+- **Sin spec lista:** 032, 046, 047, 048 y 001 están en `draft`.
+- **Después del plazo:** 046 Spotify/medios, 047 voz por Home Assistant, 048 Alma en un servidor.
+- **Cierres de docs/i18n pendientes:** 030 (T47–T50), 031 (T56–T61, T64), 038 (T21–T25, T33, T35), 025 (B12 y E9, manuales).
+- **Cierre final:** repaso de `docs/security/` (R-24 skills, R-25 contactos, R-27 Google son nuevos) y los hashes de la capa protegida.
+
+**Realismo:** en 8 días lo útil es probar lo nuevo (sección 2), desplegar el relay, commitear por spec y recién ahí decidir si entra la 039.
 
 ---
 
@@ -141,20 +151,3 @@ Los `headers` (servidores remotos) y el `env` (programas locales) de los conecto
 - **Varios mails (049, 30/11):** hoy hay una sola cuenta personal; las empresas ya tienen una casilla cada una con su contraseña cifrada por id, así que el patrón existe.
 - **VPS (048):** factible en 1–2 semanas; el núcleo ya casi no depende de Electron; la duda grande es qué reemplaza la confirmación nativa en un servidor.
 
----
-
-## Estado al 2026-12-03 (auditoria de specs)
-
-**Construido y commiteado hoy:** 051 (S3-S5), 049 (citas y docs), 052, 041, 042, 054 (pedir valores y secretos por Telegram y escritorio), 036 (navegador de solo lectura), 037 (acciones del navegador).
-
-**Solo te faltan a vos (manual):**
-- 036: pruebas de viabilidad T1-T5, caminatas T59 y T62-T67 («BROWSER» en 3 sitios reales).
-- 037: pruebas T1-T4, caminatas T74-T77 y T85; T80 (cifrado de cookies, «Mantener sesiones» apagado hasta entonces).
-- 054: T0 (deleteMessage en Telegram), T27 (tarjeta de escritorio); T40 (celular) diferida, toca la capa protegida.
-- 051: T41, T42 (monday real), T47, T48. 052: T18. 049: T36 (textos de ayuda y cuentas reales). 041: T18, T24, T37. 042: recorrido completo. 038: T20, T34. 040, 044, 045: caminatas.
-- 027: H2 (Cloudflare), H3 (Android e iPhone), H4. Desplegar el relay y abrir la app del celular dos veces (alma-shell-v15).
-- Cambiar a implemented: 028, 032, 040, 044, 045.
-
-**Te bloquean decisiones:** 029 G-1 y G-2; 033 B-1; 035 O-2 y O-3 (T58, T59); 053 preguntas 19-21; 050 (OK a la libreria iCal y al ADR 0025); 039 y 043 (revisar el diff de la capa protegida antes de recalcular hashes); 025 E9.
-
-**Pendientes mios de las specs nuevas:** aviso de proveedor de vision antes de una captura (036 AC-7.5, falta cablear el flujo de 030); aviso cuando no hay almacenamiento seguro (051); 049 «Alma siempre aclara la cuenta»; T74 de la 036 y T86 de la 037 (check completo y estado); 001 y 046-048 siguen en borrador.
