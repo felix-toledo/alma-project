@@ -161,3 +161,12 @@ export function robotLayout(look: RobotLook): { antenna: boolean; haloY: number 
     haloY: look.hat === 'tophat' ? 2.05 : look.hat === 'crown' ? 1.85 : 1.68
   }
 }
+
+/**
+ * Who gets a click on the robot's corner. The robot floats over the app, so a control under it
+ * (a switch in Settings, a button) always wins and the robot fades so the control can be seen;
+ * the robot spins only when the pointer is on its body over empty space.
+ */
+export function robotPointer(at: { overRobot: boolean; overControl: boolean }): { grab: boolean; seeThrough: boolean } {
+  return { grab: at.overRobot && !at.overControl, seeThrough: at.overRobot && at.overControl }
+}

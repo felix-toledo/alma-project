@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type RobotCostume, type RobotLook, type RobotMood, robotLayout } from '../../../shared/robot'
+import { type RobotCostume, type RobotLook, type RobotMood, robotLayout, robotPointer } from '../../../shared/robot'
 
 export interface RobotScene {
   setState(mood: RobotMood, costume: RobotCostume): void
@@ -553,7 +553,24 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   }
   setLook(look)
 
-  // Pointer: the head follows it; dragging the canvas spins the robot.
+  // Pointer: the head follows it; dragging the robot's body spins it. The canvas never takes clicks
+  // (pointer-events: none): a ray tells whether the pointer is on the robot, and a control under it always wins.
+  const CONTROL = 'button, a, input, select, textarea, label, summary, [role="switch"], [role="slider"], [role="tab"], [role="option"], [contenteditable="true"]'
+  const ray = new THREE.Raycaster()
+  const ndc = new THREE.Vector2()
+  // The ray also hits hidden parts (a hat that is off), so a hit counts only if the part and its parents are shown.
+  const shown = (o: THREE.Object3D | null): boolean => {
+    for (let n = o; n; n = n.parent) if (!n.visible) return false
+    return true
+  }
+  const overRobot = (e: PointerEvent): boolean => {
+    const r = canvas.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom || !canvas.isConnected) return false
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    ray.setFromCamera(ndc, cam)
+    return ray.intersectObject(bot, true).some((h) => h.object.type === 'Mesh' && shown(h.object))
+  }
+  const overControl = (e: PointerEvent): boolean => e.target instanceof Element && e.target.closest(CONTROL) !== null
   let tx = 0
   let ty = 0
   let drag: number | null = null
@@ -567,16 +584,19 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       spinV = (e.clientX - drag) * 0.01
       spinY += spinV
       drag = e.clientX
+      return
     }
+    const at = robotPointer({ overRobot: overRobot(e), overControl: overControl(e) })
+    canvas.classList.toggle('is-see-through', at.seeThrough)
   }
   const onDown = (e: PointerEvent): void => {
-    drag = e.clientX
+    if (e.button === 0 && robotPointer({ overRobot: overRobot(e), overControl: overControl(e) }).grab) drag = e.clientX
   }
   const onUp = (): void => {
     drag = null
   }
   window.addEventListener('pointermove', onMove)
-  canvas.addEventListener('pointerdown', onDown)
+  window.addEventListener('pointerdown', onDown)
   window.addEventListener('pointerup', onUp)
 
   const resize = (): void => {
@@ -751,7 +771,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       cancelAnimationFrame(raf)
       ro.disconnect()
       window.removeEventListener('pointermove', onMove)
-      canvas.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointerup', onUp)
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose()
