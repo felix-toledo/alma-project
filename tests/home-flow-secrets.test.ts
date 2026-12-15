@@ -81,6 +81,21 @@ describe('Home Assistant passwords in a card (spec 056)', () => {
     expect(text).toMatch(/Password fields: do not ask for them/)
   })
 
+  it('AC-1.6 (056) a step that comes back with an error never shows the typed password as a default', async () => {
+    const { ctx } = setup('given')
+    const home = (ctx as { home: { hub: { stepFlow: unknown } } }).home
+    let calls = 0
+    home.hub.stepFlow = async () => {
+      calls++
+      const back = fields.map((f) => ({ ...f, default: f.type === 'password' ? PASSWORD : f.name === 'host' ? '1.2.3.4' : undefined }))
+      return form({ fields: back, errors: { base: 'cannot connect' } })
+    }
+    const result = await homeAddDeviceTool.run(homeAddDeviceTool.schema.parse({ flow_id: 'f1', data: { host: '1.2.3.4', username: 'cam' } }), ctx)
+    expect(calls).toBe(2)
+    expect(result).toContain('default "1.2.3.4"')
+    expect(result).not.toContain(PASSWORD)
+  })
+
   it('AC-2.1 (056) a held value is taken once and dropped after the wait', () => {
     let now = 0
     const secrets = new FlowSecrets(() => now)

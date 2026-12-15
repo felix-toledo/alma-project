@@ -34,6 +34,7 @@ Done means: no password of a house step passes through a model call or a thread;
 - **AC-1.3** (US-1) Given the card is cancelled or expires for a required password, when the tool runs, then nothing is sent to Home Assistant and the tool fails with `tool.home.secretCancelled` or `tool.home.secretExpired`.
 - **AC-1.4** (US-1) Given a run with no person to ask (no requests for input: unattended, company, subagent), when a step needs a password, then nothing is sent and the tool fails with `tool.home.secretNeedsPerson`.
 - **AC-1.5** (US-1) Given a form step with password fields, when it is described to the model, then the description says not to ask for them nor put them in data.
+- **AC-1.6** (US-1) Given a step that Home Assistant returns with an error and the typed values as defaults, when it is described to the model, then a password field's default is never shown.
 - **AC-2.1** (US-1) Given a value handed back by main, when the tool takes it, then it is given once and dropped after the 10-minute wait of 054.
 - **AC-3.1** (US-2) Given the window's Add device form, when it is submitted, then empty optional fields are left out and required ones are kept.
 - **AC-4.1** (US-3) Given an IMAP client, when the socket emits an error outside an awaited call, then the process does not crash; the awaited call still fails with it.
