@@ -1001,6 +1001,8 @@ export type ParentToCoordinator =
   /** `defaultVaultPath`: the default vault folder under Documents, which only main can resolve (spec 029). */
   | { type: 'init'; dataDir: string; settings: Settings; packaged: boolean; defaultVaultPath: string }
   | { type: 'settings'; settings: Settings }
+  /** The password typed for a Home Assistant step (spec 056), for the request `home.secret.begin` made; held in memory, taken once. */
+  | { type: 'home.secret'; requestId: string; value: string }
   | { type: 'client' }
   /** The person pressed Stop in the browser window (spec 036 AC-2.2): the run is cancelled as the chat's Stop does it. */
   | { type: 'run.stop'; threadId: string }
@@ -1053,6 +1055,8 @@ export type HostRequest =
   | { action: 'ui.prefs'; patch: UiPrefsPatch }
   /** A secret typed on a channel, handed to the sink the consumer registered in main (spec 054). The reply `ok` says whether the sink accepted it. */
   | { action: 'input.supply'; requestId: string; value: string }
+  /** A Home Assistant step needs a password (spec 056): main makes a request id whose sink sends the value back as `home.secret`. */
+  | { action: 'home.secret.begin' }
 
 /** The JSON inside the host reply `message` of `oauth.listen` and `oauth.authorize`. */
 export type OAuthHostReply =

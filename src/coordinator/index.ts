@@ -1663,6 +1663,9 @@ process.parentPort.on('message', (event) => {
     case 'input.answered':
       inputs.answerFromDesktop(message.requestId, message.outcome)
       break
+    case 'home.secret':
+      home?.flowSecrets.put(message.requestId, message.value)
+      break
     case 'home.connect':
       void home
         .handle({ method: 'home.connectExternal', url: message.url, token: message.token })

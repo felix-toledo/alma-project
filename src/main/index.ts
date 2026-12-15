@@ -465,6 +465,18 @@ async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; m
       return applyUiPrefs(request.patch)
     case 'input.supply':
       return { ok: (await deliver(request.requestId, request.value)) === 'ok', message: '' }
+    case 'home.secret.begin': {
+      // Spec 056: the value goes window or Telegram -> here -> the coordinator's home step, never through a model call.
+      const requestId = randomUUID()
+      registerSink(requestId, {
+        accept: async (value) => {
+          postToCoordinator({ type: 'home.secret', requestId, value })
+          return 'ok'
+        },
+        discard: () => {}
+      })
+      return { ok: true, message: requestId }
+    }
     case 'instagram.publish':
       return publishToInstagram(request, settings.get().language).then((result) => {
         audit({ action: 'instagram.publish', actor: 'agent', outcome: result.ok ? 'ok' : 'error' })

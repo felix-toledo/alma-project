@@ -63,6 +63,9 @@ They are activated only when the person loads the key or chooses the service. Re
 | Alma's relay, run by the project maintainer | Sealed frames it cannot open, and the metadata listed below: addresses, timing, sizes, the routing id. Nothing is kept | Remote access on, with «Alma's relay» selected (opt-in, off by default) |
 | Cloudflare (hosts the relay and serves the phone app) | The same sealed frames and metadata as the relay, as host and TLS terminator, plus the public phone app files. Its own logs follow its policy (to verify, below) | Same as the row above |
 
+### A device password (spec [056](../../.specify/specs/056-home-flow-secrets/spec.md))
+When an agent adds a device and Home Assistant asks for a password, the person types it in the secret card (desktop or Telegram, spec 054). It goes from the card to the main process and from there to the coordinator, which hands it to Home Assistant on this computer. It is never sent to the model provider, never written to the conversation, a log or the audit trail, and it is forgotten once used or after 10 minutes.
+
 ### A secret typed on Telegram (spec [054](../../.specify/specs/054-channel-input-prompts-and-secret-replies/spec.md)): what Telegram sees
 
 - **What Telegram sees.** When an agent needs a password or a code and the run was started on Telegram, the request is also sent as a message and the owner may answer it in the chat. The request message (what it is for, the site) and the reply (the secret itself) pass through Telegram's servers, which are not end-to-end encrypted for bots, for a moment: the bot deletes the reply right after it arrives, and tells the owner when it cannot.

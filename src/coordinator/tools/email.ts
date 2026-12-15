@@ -85,9 +85,17 @@ export function explain(error: unknown, account: Pick<ResolvedAccount, 'label' |
 /** The password never crosses the network in clear: plain ports must upgrade with STARTTLS (no silent fallback), and TLS 1.2 is the floor. */
 const TLS = { minVersion: 'TLSv1.2' as const }
 
+/** Keeps an emitted 'error' from crashing the process. */
+export function guardErrors(client: { on(event: 'error', listener: (error: Error) => void): unknown }): void {
+  client.on('error', () => {})
+}
+
 async function withMailbox<T>(account: ResolvedAccount, folder: string | undefined, signal: AbortSignal | undefined, work: (client: ImapFlow, folder: string) => Promise<T>): Promise<T> {
   const { address, password, imapHost, imapPort } = account
   const client = new ImapFlow({ host: imapHost, port: imapPort, secure: imapPort === 993, doSTARTTLS: imapPort !== 993 ? true : undefined, tls: TLS, auth: { user: address, pass: password }, logger: false })
+  // A socket error outside an awaited call (ETIMEDOUT while idle or logging out) is emitted as 'error': with no listener
+  // Node throws it and the coordinator exits. The awaited call still rejects with it (spec 056, AC-4.1).
+  guardErrors(client)
   const abort = (): void => client.close()
   signal?.addEventListener('abort', abort, { once: true })
   try {
