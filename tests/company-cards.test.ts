@@ -24,13 +24,18 @@ const PROPOSAL_KEYS = [
   'company.proposal.mcpOff',
   'company.proposal.runsCommands',
   'company.proposal.briefHeader',
-  'company.proposal.readOnly'
+  'company.proposal.readOnly',
+  'company.proposal.changes',
+  'company.proposal.added',
+  'company.proposal.removed',
+  'company.proposal.changed',
+  ...['name', 'mission', 'goals', 'color', 'budget', 'title', 'boss', 'description', 'instructions', 'tools', 'autoApprove', 'canDelegate', 'allowMcp', 'memberBudget'].map((field) => `company.proposal.field.${field}`)
 ] as const
 
 describe('company tool cards (029 T32)', () => {
   it('AC-7.1 (029) both dictionaries have the labels and proposal texts', () => {
     for (const dictionary of [es, en] as Record<string, unknown>[]) {
-      for (const key of [...PROPOSAL_KEYS, 'toolLabel.create_company']) expect(dictionary[key], key).toBeTruthy()
+      for (const key of [...PROPOSAL_KEYS, 'toolLabel.create_company', 'toolLabel.edit_company']) expect(dictionary[key], key).toBeTruthy()
     }
   })
 })

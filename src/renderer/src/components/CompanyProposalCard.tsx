@@ -1,6 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import { COMPANY_COLORS } from '../../../shared/company'
-import type { CompanyProposalView } from '../../../shared/companyAuthoring'
+import type { ChangeRow, CompanyProposalView } from '../../../shared/companyAuthoring'
 import { useT, type T } from '../i18n/useT'
 import { Icon } from '../umbra/Icon'
 
@@ -17,11 +17,38 @@ function Names({ names, t }: { names: string[]; t: T }): React.JSX.Element {
   )
 }
 
+const FLAGS: Partial<Record<ChangeRow['field'], [string, string]>> = {
+  canDelegate: ['company.proposal.canDelegate', 'company.proposal.cannotDelegate'],
+  allowMcp: ['company.proposal.mcpOn', 'company.proposal.mcpOff']
+}
+
+/** Edit only: the value as the person reads it; the rows come from `proposalOfEdit` as plain text. */
+function valueText(row: ChangeRow, value: string, t: T): string {
+  const flag = FLAGS[row.field]
+  if (flag) return t((value === 'true' ? flag[0] : flag[1]) as never)
+  return value || t('company.proposal.none')
+}
+
+function Changes({ rows, t }: { rows: ChangeRow[]; t: T }): React.JSX.Element {
+  return (
+    <div className="proposal-changes">
+      {rows.map((row) => (
+        <div key={row.field}>
+          <div className="detail-label">{t(`company.proposal.field.${row.field}` as never)}</div>
+          <div className="small muted">{valueText(row, row.before, t)}</div>
+          <pre className="code">{valueText(row, row.after, t)}</pre>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function PositionRow({ position, t }: { position: Position; t: T }): React.JSX.Element {
   return (
     <details className="proposal-position" open>
       <summary className="row">
         <strong className="ellipsis" title={position.title}>{position.title}</strong>
+        {position.change && <span className="badge">{t(`company.proposal.${position.change}` as never)}</span>}
         <span className="muted small ellipsis" title={position.boss ?? undefined}>
           {position.boss === null ? t('company.proposal.reportsToBoard') : t('company.proposal.reportsTo', { boss: position.boss })}
         </span>
@@ -32,6 +59,7 @@ function PositionRow({ position, t }: { position: Position; t: T }): React.JSX.E
           </span>
         )}
       </summary>
+      {position.changes && <Changes rows={position.changes} t={t} />}
       {/* Everything below is model-written: text nodes and <pre>, never markdown or HTML. */}
       {position.description && (
         <>
@@ -59,6 +87,12 @@ export function CompanyProposalCard({ proposal }: { proposal: CompanyProposalVie
   const t = useT()
   return (
     <div className="company-proposal">
+      {proposal.changes && proposal.changes.length > 0 && (
+        <>
+          <div className="detail-label">{t('company.proposal.changes')}</div>
+          <Changes rows={proposal.changes} t={t} />
+        </>
+      )}
       <div className="detail-label">{t('company.proposal.company')}</div>
       <div className="proposal-text">{proposal.company}</div>
       {proposal.mission && (

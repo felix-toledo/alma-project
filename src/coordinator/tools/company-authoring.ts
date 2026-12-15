@@ -1,9 +1,9 @@
 import * as z from 'zod/v4'
 import { buildCompany, defaultCompanyVault, type NewCompanyInput, type PositionSpec } from '../../shared/company'
-import { COMPANY_LIMITS, companyIssues, proposalOfCreation, vaultIssues, type CompanyIssue } from '../../shared/companyAuthoring'
+import { applyCompanyPatch, COMPANY_LIMITS, companyIssues, type CompanyIssue, type CompanyPatch, type EditState, findCompany, proposalOfCreation, proposalOfEdit, vaultIssues, withBrief } from '../../shared/companyAuthoring'
 import { BUILTIN_TOOLS } from '../../shared/defaults'
 import { translateText, type MessageKey } from '../../shared/i18n/messages'
-import type { ThreadChannel, ToolText } from '../../shared/types'
+import type { Company, Settings, ThreadChannel, ToolText } from '../../shared/types'
 import { builtinToolsByName } from './index'
 import { defineTool, ToolError, toolText, type CompanyAuthoringHost, type ToolContext, type ToolDefinition } from './types'
 
@@ -43,7 +43,13 @@ const ISSUE_KEYS: Record<IssueKey, MessageKey> = {
   'vault.chars': 'tool.company.invalid.vault.chars',
   'vault.notEmpty': 'tool.company.invalid.vault.notEmpty',
   'vault.reserved': 'tool.company.invalid.vault.reserved',
-  'vault.dots': 'tool.company.invalid.vault.dots'
+  'vault.dots': 'tool.company.invalid.vault.dots',
+  'edit.empty': 'tool.company.invalid.edit.empty',
+  'edit.company.unknown': 'tool.company.invalid.edit.company.unknown',
+  'edit.company.ambiguous': 'tool.company.invalid.edit.company.ambiguous',
+  'edit.position.unknown': 'tool.company.invalid.edit.position.unknown',
+  'edit.position.ambiguous': 'tool.company.invalid.edit.position.ambiguous',
+  'edit.position.repeated': 'tool.company.invalid.edit.position.repeated'
 }
 
 /** The dictionary text of one validation problem. */
@@ -54,7 +60,7 @@ export function issueText(issue: CompanyIssue): ToolText {
 }
 
 /** Every problem at once, in English for the model, so it can fix them all in one corrected call. */
-function refuseIf(issues: CompanyIssue[], key: 'tool.company.invalid' | 'tool.company.invalidLate' = 'tool.company.invalid'): void {
+function refuseIf(issues: CompanyIssue[], key: 'tool.company.invalid' | 'tool.company.invalidLate' | 'tool.company.editInvalid' | 'tool.company.editInvalidLate' = 'tool.company.invalid'): void {
   if (issues.length) throw new ToolError(key, { issues: issues.map((issue) => `- ${translateText('en', issueText(issue))}`).join('\n') })
 }
 
@@ -117,13 +123,8 @@ async function problemsOf(proposal: NewCompanyInput, ctx: ToolContext, host: Com
   return [...found, ...vault]
 }
 
-/**
- * SEAM (spec 029 G-2, task T14): the fixed header in front of every position's instructions (BR-15, AC-6.5) is not applied
- * until the human fixes its wording. Until then instructions are saved verbatim, and the card says so (`BRIEF_HEADER_APPLIED`).
- * T14 changes these two lines only.
- */
-const BRIEF_HEADER_APPLIED = false
-const briefed = (positions: PositionSpec[]): PositionSpec[] => positions
+/** 029 BR-15 (plan G-2): every position Alma writes is saved behind the fixed brief header; the card says so. */
+const briefed = (positions: PositionSpec[]): PositionSpec[] => positions.map((position) => ({ ...position, instructions: withBrief(position.instructions) }))
 
 const createCompanyTool = defineTool({
   name: 'create_company',
@@ -144,7 +145,7 @@ const createCompanyTool = defineTool({
     if (++host.calls.create > 1) throw new ToolError('tool.company.onlyOne')
   },
   async preview(input, ctx) {
-    return { company: proposalOfCreation(companyInput(input, authoringOf(ctx)), (tool) => builtinToolsByName.get(tool)?.risk, ctx.settings.companies.length, BRIEF_HEADER_APPLIED) }
+    return { company: proposalOfCreation(companyInput(input, authoringOf(ctx)), (tool) => builtinToolsByName.get(tool)?.risk, ctx.settings.companies.length) }
   },
   async run(input, ctx) {
     const host = authoringOf(ctx)
@@ -172,8 +173,89 @@ const createCompanyTool = defineTool({
   }
 })
 
-/**
- * WITHHELD (spec 029 gap G-1): `edit_company` is not offered until its contract (what an edit may change, how the card shows it) is fixed.
- * Its name stays in `COMPANY_AUTHORING_TOOLS` so the approval rules (BR-23) are ready; add the real tool here when it exists.
- */
-export const companyAuthoringTools: ToolDefinition[] = [createCompanyTool]
+const PositionChangeInput = z.strictObject({
+  position: z.string().min(1).describe('The position to change: its title (any case) or its id.'),
+  title: z.string().optional(),
+  reportsTo: z.string().nullable().optional().describe('Title or id of the new boss, or the key of a position added in this edit; null = the board.'),
+  description: z.string().optional(),
+  instructions: z.string().optional().describe(`New standing instructions. Description plus instructions: at most ${COMPANY_LIMITS.briefMax} characters.`),
+  tools: z.array(z.string()).optional().describe('The full new list of built-in tools (it replaces the old one).'),
+  autoApproveTools: z.array(z.string()).optional().describe('The full new list of tools used without asking (it replaces the old one).'),
+  canDelegate: z.boolean().optional(),
+  allowMcp: z.boolean().optional(),
+  budgetUsd: z.number().optional().describe(`Monthly cap in USD, above 0 and at most ${COMPANY_LIMITS.budgetMaxUsd}.`)
+})
+
+const EditCompanyInput = z.strictObject({
+  company: z.string().min(1).describe('The company to change: its name (any case) or its id.'),
+  name: z.string().optional(),
+  mission: z.string().optional(),
+  goals: z.string().optional(),
+  color: z.string().optional().describe('One of the eight palette colours (hex).'),
+  budgetUsd: z.number().optional().describe(`Monthly budget in USD, above 0 and at most ${COMPANY_LIMITS.budgetMaxUsd}.`),
+  update: z.array(PositionChangeInput).optional().describe('Changes to existing positions; only the fields given change.'),
+  add: z.array(PositionInput).optional().describe('New positions; each needs a key, and reportsTo may be an existing position (title or id) or another new key.'),
+  remove: z.array(z.string()).optional().describe('Titles or ids of positions to remove. Their reports pass to their boss; their agent and routines are removed; the vault files stay.')
+})
+type EditCompanyInput = z.infer<typeof EditCompanyInput>
+
+const patchOf = (input: EditCompanyInput): CompanyPatch => ({
+  ...input,
+  update: input.update?.map(({ autoApproveTools, ...change }) => ({ ...change, ...(autoApproveTools ? { autoApprove: autoApproveTools } : {}) })),
+  add: input.add?.map(({ autoApproveTools, ...position }) => ({ ...position, ...(autoApproveTools ? { autoApprove: autoApproveTools } : {}) }))
+})
+const stateOf = (settings: Pick<Settings, 'companies' | 'agents' | 'routines'>): EditState => ({ companies: settings.companies, agents: settings.agents, routines: settings.routines })
+
+/** The edit against the settings of this moment, or why it cannot be made. */
+function appliedEdit(input: EditCompanyInput, settings: Pick<Settings, 'companies' | 'agents' | 'routines'>) {
+  return applyCompanyPatch(stateOf(settings), patchOf(input), { catalogue: BUILTIN_TOOLS })
+}
+
+const editCompanyTool = defineTool({
+  name: 'edit_company',
+  description:
+    'Changes an existing company after the person approves it on a card that shows every change before and after: its name, mission, goals, colour or budget, and its positions (change, add or remove). Refer to the company by name and to positions by title; a wrong name is refused with the list of the ones that exist. Give only what changes; one call is one confirmation. The vault folder, mailbox, WhatsApp and secrets cannot be changed, and a company cannot be deleted. Write new texts in the language of the app, stated in the reply-language rule of the system prompt.',
+  risk: 'publish',
+  standalone: true,
+  previewRequired: true,
+  auditAction: 'company.edit',
+  schema: EditCompanyInput,
+  async validate(input, ctx) {
+    authoringOf(ctx)
+    const target = findCompany(ctx.settings.companies, input.company)
+    if ('id' in target) ctx.reportAudit?.({ companyId: target.id })
+    const applied = appliedEdit(input, ctx.settings)
+    if ('issues' in applied) refuseIf(applied.issues, 'tool.company.editInvalid')
+    else ctx.reportAudit?.({ positions: applied.company.members.length })
+  },
+  async preview(input, ctx) {
+    const applied = appliedEdit(input, ctx.settings)
+    if ('issues' in applied) throw new ToolError('tool.company.noPreview')
+    const before = findCompany(ctx.settings.companies, input.company) as Company
+    const riskOf = (tool: string) => builtinToolsByName.get(tool)?.risk
+    return { company: proposalOfEdit({ company: before, agents: ctx.settings.agents }, { company: applied.company, agents: applied.agents }, riskOf) }
+  },
+  async run(input, ctx) {
+    const host = authoringOf(ctx)
+    const done: { outcome?: ReturnType<typeof appliedEdit> } = {}
+    // The card waited for the person: the edit is applied to the settings of this moment, inside the save, so nothing that changed meanwhile is overwritten.
+    host.save((current) => {
+      const outcome = appliedEdit(input, current)
+      done.outcome = outcome
+      return 'issues' in outcome ? { companies: current.companies, agents: current.agents, routines: current.routines } : { companies: outcome.companies, agents: outcome.agents, routines: outcome.routines }
+    })
+    const outcome = done.outcome
+    if (!outcome || 'issues' in outcome) {
+      refuseIf(outcome?.issues ?? [], 'tool.company.editInvalidLate')
+      throw new ToolError('tool.company.noPreview')
+    }
+    ctx.reportAudit?.({ companyId: outcome.company.id, positions: outcome.company.members.length })
+    return toolText(ctx, 'tool.company.edited', {
+      name: outcome.company.name,
+      id: outcome.company.id,
+      positions: outcome.company.members.map((member) => `- ${member.title} (${member.id})`).join('\n')
+    })
+  }
+})
+
+export const companyAuthoringTools: ToolDefinition[] = [createCompanyTool, editCompanyTool]

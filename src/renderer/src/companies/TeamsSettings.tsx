@@ -7,6 +7,7 @@ import { onEvent, request } from '../lib/coordinator'
 import { useLanguage, useT } from '../i18n/useT'
 import { toolLabel } from '../lib/format'
 import { Icon } from '../umbra/Icon'
+import { ContactsCard } from '../components/ContactsCard'
 import { OrgChart } from './OrgChart'
 import './companies.css'
 
@@ -255,7 +256,7 @@ function CompanyEditor({
         <MemberEditor key={member} company={company} memberId={member} settings={settings} onSave={onSave} onChange={onChange} onClose={() => setMember(null)} />
       )}
 
-      <Accounts company={company} settings={settings} patch={patch} onSettingsReplaced={onSettingsReplaced} />
+      <Accounts company={company} settings={settings} patch={patch} onSettingsReplaced={onSettingsReplaced} onChange={onChange} />
     </>
   )
 }
@@ -453,7 +454,7 @@ function MemberEditor({
   )
 }
 
-function Accounts({ company, settings, patch, onSettingsReplaced }: { company: Company; settings: PublicSettings; patch(next: Partial<Company>): Promise<void>; onSettingsReplaced(s: PublicSettings): void }): React.JSX.Element {
+function Accounts({ company, settings, patch, onSettingsReplaced, onChange }: { company: Company; settings: PublicSettings; patch(next: Partial<Company>): Promise<void>; onSettingsReplaced(s: PublicSettings): void; onChange(patch: Partial<PublicSettings>): Promise<void> }): React.JSX.Element {
   const t = useT()
   const [password, setPassword] = useState('')
   const [status, setStatus] = useState<WhatsAppStatus>({ state: 'off' })
@@ -515,6 +516,7 @@ function Accounts({ company, settings, patch, onSettingsReplaced }: { company: C
           {t('teams.unlink')}
         </button>
       )}
+      {company.whatsapp && <ContactsCard settings={settings} space={`whatsapp:company:${company.id}`} onChange={onChange} />}
     </div>
   )
 }

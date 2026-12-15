@@ -8,6 +8,8 @@ import { defaultSettings } from '../src/shared/defaults'
 import { en } from '../src/shared/i18n/en'
 import { es } from '../src/shared/i18n/es'
 import { translateText } from '../src/shared/i18n/messages'
+import { buildCompany } from '../src/shared/company'
+import { BRIEF_HEADER } from '../src/shared/companyAuthoring'
 import type { Block, Company, LiveEvent, Settings, Thread } from '../src/shared/types'
 import type { CompanyEngine } from '../src/coordinator/company/engine'
 import type { Provider, TurnRequest, TurnResult } from '../src/coordinator/providers/types'
@@ -121,12 +123,11 @@ afterEach(() => {
 })
 
 describe('offering the tools (spec 029)', () => {
-  it('AC-1.1 (029) offers create_company (edit_company is withheld, G-1) to an attended depth-0 run without a seat on desktop, telegram and remote', async () => {
+  it('AC-1.1 (029) offers create_company and edit_company to an attended depth-0 run without a seat on desktop, telegram and remote', async () => {
     for (const channel of [undefined, 'telegram', 'remote'] as const) {
       thread.channel = channel
       for (const agentId of ['general', 'programador', 'investigador']) {
-        expect(await offered(agentId), `${agentId} on ${channel}`).toEqual(expect.arrayContaining(['create_company']))
-        expect(await offered(agentId), `${agentId} on ${channel}`).not.toContain('edit_company')
+        expect(await offered(agentId), `${agentId} on ${channel}`).toEqual(expect.arrayContaining(['create_company', 'edit_company']))
       }
     }
   })
@@ -379,6 +380,8 @@ describe('the audit of the company tools (spec 029 AC-6.4)', () => {
   })
 })
 
+const editTool = (): ToolDefinition => companyTools.companyAuthoringTools.find((t) => t.name === 'edit_company')!
+
 describe('create_company: validation before any card (spec 029 T22)', () => {
   const VAULT = 'C:\\Users\\x\\Documents\\Alma\\Empresas\\Acme'
   const tool = (): ToolDefinition => companyTools.companyAuthoringTools.find((t) => t.name === 'create_company')!
@@ -499,9 +502,12 @@ describe('create_company: validation before any card (spec 029 T22)', () => {
       input.positions[0][key] = 'x'
       expect(schema.safeParse(input).success, `position ${key}`).toBe(false)
     }
+    for (const key of ['delete', 'remove_company', 'trash', 'vault', 'email', 'whatsapp', 'secret', 'provider']) {
+      expect(editTool().schema.safeParse({ company: 'Acme', mission: 'x', [key]: true }).success, `edit ${key}`).toBe(false)
+    }
     // the tools Alma is offered for companies are the two, and none of them is a deletion
     const names = (await offered('general')).filter((name) => /compan/.test(name))
-    expect(names.sort()).toEqual(['create_company'])
+    expect(names.sort()).toEqual(['create_company', 'edit_company'])
   })
 
   it('AC-2.1 (029) nothing exists until the answer', async () => {
@@ -831,12 +837,183 @@ describe('create_company: creations approved close together (spec 029 AC-3.1)', 
 })
 
 describe('the company tool names (spec 029)', () => {
-  it('AC-2.12 (029) the approval rule knows every offered tool and the only name it holds ahead is edit_company', async () => {
+  it('AC-2.12 (029) the approval rule knows exactly the offered tools', async () => {
     const { COMPANY_AUTHORING_TOOLS } = await import('../src/shared/companyAuthoring')
     const offeredNames = companyTools.companyAuthoringTools.map((tool) => tool.name)
     const known: readonly string[] = COMPANY_AUTHORING_TOOLS
     for (const name of offeredNames) expect(known, name).toContain(name)
-    // WITHHELD (G-1): its approval rule is ready before the tool exists.
-    expect(known.filter((name) => !offeredNames.includes(name))).toEqual(['edit_company'])
+    expect(known.filter((name) => !offeredNames.includes(name))).toEqual([])
+  })
+})
+
+describe('create_company: the brief header (spec 029 T14, G-2)', () => {
+  it('AC-6.5 (029) every saved position carries the header before its instructions and the card says so', async () => {
+    const input = {
+      name: 'Acme', vault: 'C:\\Users\\x\\Documents\\Alma\\Empresas\\Acme',
+      positions: [{ key: 'ceo', title: 'CEO', reportsTo: null, description: 'd', instructions: 'be useful', tools: ['read_file'], canDelegate: true }]
+    }
+    events = []
+    const original = events.push.bind(events)
+    let card: Extract<LiveEvent, { type: 'approval.request' }> | undefined
+    events.push = (...items: LiveEvent[]) => {
+      for (const item of items) {
+        if (item.type !== 'approval.request') continue
+        card = item
+        queueMicrotask(() => broker.respond(item.approval.approvalId, 'allow', 'desktop'))
+      }
+      return original(...items)
+    }
+    script = (request) => (lastToolResults(request).length === 0 ? turn([toolUse('c1', 'create_company', input)]) : turn([text('ok')]))
+    thread.messages.push({ role: 'user', content: [text('creá una empresa')], ts: 0 })
+    await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, context())
+    expect(card!.approval.preview!.company!.briefHeaderAdded).toBe(true)
+    expect(card!.approval.preview!.company!.positions[0].instructions).toBe('be useful')
+    const saved = (authoring.saved as { agents: { companyId?: string; systemPrompt: string }[] }[])[0]
+    expect(saved.agents.find((a) => a.companyId)!.systemPrompt).toBe(`${BRIEF_HEADER}be useful`)
+  })
+})
+
+describe('edit_company (spec 029 T15-T16, T26-T27, G-1)', () => {
+  const spec = (key: string, reportsTo: string | null) => ({ key, title: key.toUpperCase(), reportsTo, description: 'd', instructions: 'be useful', tools: ['read_file'], canDelegate: false })
+  let acme: Company
+  let ids: Record<string, string>
+
+  beforeEach(() => {
+    const built = buildCompany({ name: 'Acme', mission: 'sell', goals: '', vault: 'C:\\Users\\x\\Documents\\Alma\\Empresas\\Acme', positions: [spec('ceo', null), spec('dev', 'ceo'), spec('ops', 'ceo')] }, [])
+    acme = built.company
+    ids = Object.fromEntries(acme.members.map((m) => [m.title, m.id]))
+    settings.companies = [acme]
+    settings.agents = [...settings.agents, ...built.agents]
+    authoring.save = (update) => void authoring.saved.push(update(settings))
+  })
+
+  async function edit(input: unknown, answer: 'allow' | 'deny' = 'allow') {
+    events = []
+    thread.messages.length = 0
+    thread.toolStates = {}
+    const cards: Extract<LiveEvent, { type: 'approval.request' }>[] = []
+    const original = events.push.bind(events)
+    events.push = (...items: LiveEvent[]) => {
+      for (const item of items) {
+        if (item.type !== 'approval.request') continue
+        cards.push(item)
+        queueMicrotask(() => broker.respond(item.approval.approvalId, answer, 'desktop'))
+      }
+      return original(...items)
+    }
+    let result: Extract<Block, { type: 'tool_result' }> | undefined
+    script = (request) => {
+      if (lastToolResults(request).length === 0) return turn([toolUse('e1', 'edit_company', input)])
+      result = lastToolResults(request)[0]
+      return turn([text('ok')])
+    }
+    thread.messages.push({ role: 'user', content: [text('cambiá la empresa')], ts: 0 })
+    await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, context())
+    return { result: result!, cards }
+  }
+  type Saved = { companies: Company[]; agents: { id: string; systemPrompt: string; tools: string[] }[]; routines: { agentId: string }[] }
+
+  it('AC-3.11 (029) a patch of several changes asks one confirmation and applies exactly what the card showed', async () => {
+    const { result, cards } = await edit({ company: 'acme', mission: 'sell more', update: [{ position: 'dev', title: 'Lead', instructions: 'new' }], add: [spec('qa', 'dev')], remove: ['ops'] })
+    expect(cards).toHaveLength(1)
+    expect(cards[0].approval).toMatchObject({ toolName: 'edit_company', allowAlways: false })
+    const shown = cards[0].approval.preview!.company!
+    expect(shown).toMatchObject({ kind: 'edit', briefHeaderAdded: true, changes: [{ field: 'mission', before: 'sell', after: 'sell more' }] })
+    expect(shown.positions.map((p) => [p.title, p.change])).toEqual([['CEO', undefined], ['Lead', 'changed'], ['QA', 'added'], ['OPS', 'removed']])
+    const [saved] = authoring.saved as Saved[]
+    expect(Object.keys(saved).sort()).toEqual(['agents', 'companies', 'routines'])
+    expect(saved.companies[0].members.map((m) => m.title)).toEqual(['CEO', 'Lead', 'QA'])
+    expect(saved.agents.find((a) => a.id === ids.DEV)!.systemPrompt).toBe(`${BRIEF_HEADER}new`)
+    expect(saved.agents.some((a) => a.id === ids.OPS)).toBe(false)
+    expect(result.content).toContain('Company “Acme” updated')
+    expect(result.i18n).toMatchObject({ key: 'tool.company.edited' })
+    expect(thread.toolStates.e1.status).toBe('done')
+  })
+
+  it('AC-2.2 (029) nothing is changed until the answer, and a denial changes nothing', async () => {
+    const { result, cards } = await edit({ company: 'Acme', name: 'Other name' }, 'deny')
+    expect(cards).toHaveLength(1)
+    expect(authoring.saved).toEqual([])
+    expect(result).toMatchObject({ is_error: true })
+    expect(settings.companies[0].name).toBe('Acme')
+  })
+
+  it('AC-3.10 (029) an unknown company, an unknown position or a loop fails with no card; the error names what exists', async () => {
+    let { result, cards } = await edit({ company: 'Nope', mission: 'x' })
+    expect(result).toMatchObject({ is_error: true, content: expect.stringContaining('Existing companies: Acme') })
+    expect(cards).toEqual([])
+    ;({ result, cards } = await edit({ company: 'Acme', update: [{ position: 'cfo', title: 'x' }] }))
+    expect(result.content).toContain('Its positions: CEO, DEV, OPS')
+    expect(cards).toEqual([])
+    ;({ result, cards } = await edit({ company: 'Acme', update: [{ position: 'dev', reportsTo: 'dev' }] }))
+    expect(result.content).toContain('would report, directly or not, to itself')
+    expect(cards).toEqual([])
+    ;({ result, cards } = await edit({ company: 'Acme' }))
+    expect(result.content).toContain('changes nothing')
+    expect(cards).toEqual([])
+    expect(authoring.saved).toEqual([])
+    expect(thread.toolStates.e1.status).toBe('error')
+  })
+
+  it('AC-3.13 (029) removing a position removes its agent and routines and leaves the vault alone', async () => {
+    settings.routines = [{ id: 'r1', name: 'r', agentId: ids.OPS, workspace: '', prompt: 'p', schedule: { kind: 'daily', time: '09:00' } as never, enabled: true, createdAt: 0 }]
+    await edit({ company: 'Acme', remove: ['ops'] })
+    const [saved] = authoring.saved as Saved[]
+    expect(saved.routines).toEqual([])
+    expect(saved.agents.some((a) => a.id === ids.OPS)).toBe(false)
+    expect(saved.companies[0].vault).toBe(acme.vault)
+    expect(authoring.inited).toEqual([])
+    // the head cannot be removed when that leaves two heads
+    authoring.saved.length = 0
+    const { result, cards } = await edit({ company: 'Acme', remove: ['ceo'] })
+    expect(result.content).toContain('several do')
+    expect(cards).toEqual([])
+    expect(authoring.saved).toEqual([])
+  })
+
+  it('AC-5.2 (029) what changed while the card waited is applied to the current settings, or refused', async () => {
+    const original = events
+    void original
+    // the position is removed by the person in Equipos while the card is open
+    events = []
+    const cards: Extract<LiveEvent, { type: 'approval.request' }>[] = []
+    const push = events.push.bind(events)
+    events.push = (...items: LiveEvent[]) => {
+      for (const item of items) {
+        if (item.type !== 'approval.request') continue
+        cards.push(item)
+        queueMicrotask(() => {
+          settings.companies = [{ ...acme, members: acme.members.filter((m) => m.id !== ids.DEV) }]
+          broker.respond(item.approval.approvalId, 'allow', 'desktop')
+        })
+      }
+      return push(...items)
+    }
+    let result: Extract<Block, { type: 'tool_result' }> | undefined
+    script = (request) => {
+      if (lastToolResults(request).length === 0) return turn([toolUse('e1', 'edit_company', { company: 'Acme', update: [{ position: 'dev', title: 'Lead' }] })])
+      result = lastToolResults(request)[0]
+      return turn([text('ok')])
+    }
+    thread.messages.length = 0
+    thread.toolStates = {}
+    thread.messages.push({ role: 'user', content: [text('x')], ts: 0 })
+    await runAgent(settings.agents.find((a) => a.id === 'general')!, thread.messages, context())
+    expect(cards).toHaveLength(1)
+    expect(result).toMatchObject({ is_error: true, content: expect.stringContaining('something changed') })
+    // the save callback ran against the live settings and changed nothing
+    const [saved] = authoring.saved as Saved[]
+    expect(saved.companies[0].members.map((m) => m.title)).toEqual(['CEO', 'OPS'])
+  })
+
+  it('AC-6.4 (029) the audit entry is company.edit with ids and counts only', async () => {
+    await edit({ company: 'Acme', mission: 'TOPSECRET-MISSION', update: [{ position: 'dev', instructions: 'TOPSECRET-INSTR' }] })
+    const file = join(dataDir, 'audit', `coordinator-${new Date().toISOString().slice(0, 7)}.jsonl`)
+    const raw = existsSync(file) ? readFileSync(file, 'utf8') : ''
+    const lines = raw.split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>).filter((e) => e['target'] === 'edit_company')
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines.every((e) => e['action'] === 'company.edit')).toBe(true)
+    expect(lines.at(-1)).toMatchObject({ outcome: 'ok', detail: { companyId: acme.id, positions: 3 } })
+    expect(raw).not.toContain('TOPSECRET')
   })
 })
