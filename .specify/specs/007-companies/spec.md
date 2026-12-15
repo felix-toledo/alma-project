@@ -174,3 +174,18 @@ One agent cannot run a whole business role by role. The person wants to define r
 - **Tools and risk:** `assign_task`, `update_task`, `review_task`, `ask_colleague`, `escalate`, `schedule_meeting` are `memory`; `list_tasks` is `read`. `memory` and `read` never ask (approval policy), so a company agent can create work, meetings and escalations without any approval. *Amended by [029](../029-alma-creates-companies/spec.md) (2026-11-08): `create_company` is `publish` (always asks, never "always"); it is offered to Alma, not to company agents, so it does not change this paragraph for them.*
 - **Security / privacy:** every member can write in its company vault without asking; outgoing mail, posts and WhatsApp (`publish`) go through boss then person; a company's WhatsApp and mailbox are separate accounts; no new third party. Entries for `docs/security/` belong to 022.
 - **Performance / platform:** agents are woken by a 30 s timer; meeting speech is one call per turn; a company with many members can run many agents at once (one per member). Windows paths for vaults.
+
+## Amendments (spec 043, part B)
+
+- Amends AC-9.5: a company's own WhatsApp number also answers its trusted contacts with the contact agent, with its own list, FAQ folder (inside the company vault), model, daily cap and quiet window.
+- Amends AC-8.6: a contact run of a company number counts toward the company budget (`overBudget(company, 'contact-agent')` before, `recordSpendUsd` after); the contact never sees the reason.
+- Amends BR-16: deleting a company deletes its number's contacts, conversations and requests.
+
+## Amendments (spec 029)
+
+- Amends §1 and §3: a company is also created and edited through Alma with the `publish` tools `create_company` and `edit_company`, after a native approval card showing what would be saved (for an edit, before and after); Equipos stays the other path.
+- Amends AC-2.11: removing a position is also reachable through `edit_company`, with the confirmation of the card.
+- Amends AC-2.12: unchanged; deleting a company remains possible only from Equipos, Alma has no deletion tool.
+- Amends AC-4.1 and AC-4.10: the two new tools exist only for agents that are not in a company and are not among the seven company tools.
+- Amends BR-16 and BR-17: the USD 20 default comes from the shared builder; `allowMcp` stays false by default in Equipos while Alma may set it true.
+- Amends the position prompt: a position saved through Alma carries a fixed header (the text is the person's company brief and cannot override approvals or tool rules), and the card says the header is added.

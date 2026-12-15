@@ -65,6 +65,7 @@ Agents run with the person's rights on their computer and read untrusted content
 - **AC-3.10** (US-3) Given an agent calls a non-read tool, when it is denied, then `tool.authorize` (outcome `denied`) is recorded; when it runs, `tool.run` (`ok` or `error`), each with risk, thread id, agent id, the decision note (who allowed it), the argument names and, for `run_command`, the command text. Reads are not recorded. [gap]
 - **AC-3.11** (US-3) Given these actions happen, then each is recorded with the actor and target shown: `settings.update` (user; changed keys, plus the new `approvalMode` value), `secret.set` / `secret.clear` (provider id or `company:<id>`), `always-allow.add` (tool name), `instagram.publish`, `instagram.connect` / `instagram.disconnect`, `vault.trash` (vault-relative path), `shell.openPath` (denied), `ipc.rejected`, `channel.bind`, `channel.denied` (chat kind only), `privacy.export`, `privacy.erase` (thread count), `privacy.retention` (count, days), `app.start` (version, packaged), `remote.authorize` / `remote.run`, `remote.pair.approved`, `remote.revoke`, `remote.stepup.*` and the four remote failures. *Amended by [028](../028-remote-vault-and-threads/spec.md) (2026-11-08): also `remote.notes.read`, `remote.notes.image`, `remote.threads.read`, `remote.threads.send` and `remote.threads.stop` (actor `remote`, device id, outcome, the vault-relative path or the conversation id, never text or titles).* [gap] *Amended by [027](../027-alma-e2e-relay/spec.md) (2026-11-08): the audited actions also include a relay outage (once per outage) and a failed phone handshake (027 BR-13).* *Amended by [029](../029-alma-creates-companies/spec.md) (2026-11-08): also `company.create` (actor `agent`, target the tool name, outcome `ok`, `denied` or `error`; detail: the company id when one exists, the number of positions and the answering channel, never the name, instructions or mission).*
   - _Amended by [052](../052-alma-connects-mcp-servers/spec.md) (AC-7.5, 2026-12-03): also `mcp.connect` (actor `agent`, target the server name, outcome `ok`, `denied` or `error`; detail: the server type and the outcome, never a URL query, a header value or an env value). Amended by [041](../041-alma-edits-settings/spec.md) (AC-2.7, 2026-12-03): a settings change a model applies is recorded as `settings.update` with the actor `agent`, the changed key names and, for `approvalMode`, its new value, never the value of a secret. Amended by [051](../051-mcp-auth-and-secrets/spec.md) (AC-8.1, 2026-12-03): also `mcp.login` and `mcp.logout` (target the server name, the outcome; never a URL with a query, a code, a `state`, a token, a client secret or a header value; a refresh that worked writes nothing)._
+  - Amends AC-3.11: `calendar.create`, `calendar.update` and `calendar.delete` (actor `agent`, ids and outcome only, never a title, place or attendee) and `calendar.google.connect|choose|disconnect|client` (actor `user`) are recorded (spec [053](../053-google-calendar-accounts/spec.md)). Google is a new processor and its tokens and client secret new secrets; see `docs/security/`.
 - **AC-3.12** (US-3) Given the audit folder, then trail files are named `<source>-YYYY-MM.jsonl` under `<userData>/audit/`, appended with mode 0600. [gap]
 
 ### Window, IPC and OS gates
@@ -148,3 +149,20 @@ Agents run with the person's rights on their computer and read untrusted content
 
 
 > Amendment (spec 036, Alma's own browser): New controls for the browser: network and site rules, page content as data, an ephemeral session with denied permissions, and the blocked-site exception on the person's request (see `docs/security/CONTROLS.md`, 036).
+
+## Amendment 2026-12-14 (spec 056)
+
+056 adds the skills folder as a protected trusted-instruction store (`protectFolder`; file and shell tools refuse it) and the audit kinds `skill.create`, `skill.update`, `skill.delete`, `skill.import` (name and number of files only). See `docs/security/CONTROLS.md` 4c and R-24.
+
+## Amendments (spec 043, part B)
+
+- Amends data minimisation: third parties' numbers, ids, names, requests and left messages are stored (`contacts-state.json` and settings), exported with the data and erased with the history; deleting a company deletes the data of its number.
+
+## Amendments (spec 029)
+
+- Amends AC-3.11: `company.create` and `company.edit` are recorded with company id, number of positions and the answering channel (desktop, Telegram or phone); names, instructions and mission are never written. BR-4 is unchanged. The controls and risks are in `docs/security/CONTROLS.md` and `RISKS.md`.
+
+
+## Amendments (spec 057, recommended tasks)
+
+- New flows and stored data (mail text, note excerpts, conversation text to the cheapest provider; `recommendations.json` with 90-day history, exported and erased with the history) and the injection-to-action risk are in `docs/security` (PRIVACY, RISKS R-28, CONTROLS).

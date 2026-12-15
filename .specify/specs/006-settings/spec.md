@@ -156,6 +156,8 @@ coordinator right after it is saved.
 - **BR-4** Secrets are saved only sealed (`enc:` prefix + base64); without a secure store they are not persisted unless `ALMA_ALLOW_PLAINTEXT_SECRETS=1`. (src/main/settings.ts)
 - **BR-5** The nine secret slots are `anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, `email`. (src/shared/types.ts, src/main/index.ts)
 - **BR-6** The window never receives a secret: only `hasKey`/`fromEnv`, and `companyPasswords` booleans. (src/main/settings.ts)
+  *Amended 2026-12-15 by spec 050: the settings also hold a calendar registry (`calendars`: label, color, switch; no address); each secret iCal address lives only in the sealed credential store and never reaches the window.*
+  - Amends AC-10.x (settings sections): `calendars.google` (spec [053](../053-google-calendar-accounts/spec.md)) holds the person's Google client id and the signed-in accounts (address, access); the client secret and the tokens live only in the sealed credential store, never in this file or in the window.
   - _Amended by [051](../051-mcp-auth-and-secrets/spec.md) (AC-1.1 to AC-1.4, AC-3.9, 2026-12-03): a second family of secrets the window never receives: MCP header and env values (sealed on disk, shown to the window as a fixed mask, delivered as F6) and the login credentials of an MCP server (kept in their own sealed credential store). Amended by [041](../041-alma-edits-settings/spec.md) (AC-4.1, AC-4.3, AC-4.4, BR-2, 2026-12-03): a secret a person types on a settings card (a key, a Home Assistant token, a mail password, an MCP value) goes from the window to main only, never through the model, the coordinator, the thread, the log or the audit trail._
 - **BR-7** Changing `mcpServers` to start a new/changed/re-enabled stdio command, or moving to `always-allow`, requires a native confirmation in main. (src/main/index.ts, src/main/guard.ts)
   - _Amended by [041](../041-alma-edits-settings/spec.md) (Q5, Q14, Q15, AC-3.1, AC-3.2, AC-3.6, AC-3.7, BR-8, BR-10) and [052](../052-alma-connects-mcp-servers/spec.md) (AC-3.2) (2026-12-03): the sentence above is what the Settings window asks, unchanged. A change proposed by a model owes the same two confirmations and these as well, decided again in main from the stored settings: a remote MCP server (new or changed URL or header names), a tool added to `alwaysAllowTools` or to an agent's `autoApproveTools`, `run_command` or MCP access given to an agent, the auto-review reviewer or instructions, leaving read-only mode, the xAI base URL, the Home Assistant address, the engine mode, WSL mirrored networking, and the address, hosts and ports of a mail account. Such a call also always asks on its card with no "Siempre permitir" (004 BR-1)._
@@ -179,3 +181,12 @@ coordinator right after it is saved.
 
 
 > Amendment (spec 036, Alma's own browser): Settings gains a Browser tab (036 AC-7.1): the switch, the blocked sites and the always-allowed sites.
+
+## Amendment 2026-12-14 (spec 056)
+
+New tabs: Instructions (two fields and a read-only view of the prompt) and Skills (list, import with a review, restore starter skills); the MCP tab opens with the Catalog (056).
+
+
+## Amendments (spec 057, recommended tasks)
+
+- Settings gain a recommendations section (master switch, origins, sources, the two Do caps); it is edited only by the person, never by a chat (`excluded` in the settings registry).

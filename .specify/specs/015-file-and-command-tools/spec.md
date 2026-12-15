@@ -136,3 +136,7 @@ An agent that only talks is not useful on a computer; one that can touch any fil
 - Platform: Windows first (PowerShell 5.1 syntax; `-ExecutionPolicy Bypass`), POSIX fallback exists. Windows path comparison is case-insensitive via `path.relative`.
 - Performance: `search_files` reads whole files sequentially; each matching file is read fully (≤ 1 MiB).
 
+
+## Amendments (spec 029)
+
+- Amends BR-12: the app-tools list gains `create_company` and `edit_company` (`publish`), offered only to agents that are not in a company; the audit of non-read tools applies with the dedicated actions `company.create` and `company.edit`.

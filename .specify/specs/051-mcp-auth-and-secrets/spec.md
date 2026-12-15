@@ -194,3 +194,7 @@ All decided by the owner on 2026-12-02: "all recommended". Each answer is writte
 - [x] Q9 Scopes requested at login. Decided (owner, 2026-12-02): whatever the server advertises, no more, no scope picker. (BR-14)
 - [x] Q10 Telling the person a server needs login while Alma runs unattended. Decided (owner, 2026-12-02): the sidebar state plus a one-time in-app notice when the window is open; nothing outside the app. (AC-4.6)
 - [x] Q11 Where a login may run. Decided (owner, 2026-12-02): only in the desktop window; from the phone, Telegram, WhatsApp and the headless server a `needs-login` server only reports that the person has to log in on the desktop. (AC-3.17, BR-15)
+
+## Amendment 2026-12-14 (spec 056)
+
+The catalog (056 S5) is a client of 051: a `login` entry starts the browser sign-in from the window's own switch (BR-3), a `token` entry uses the sealed slots. `own-app` entries (Slack, Google Drive, Dropbox) wait for slice S3 of this spec; until then they show a guide and cannot be switched on.

@@ -137,3 +137,17 @@ per channel/routine), and the main agent can split work across specialists witho
 - **Security / privacy:** the profile's instructions, the working folder path, the local date, vault fragments and memories are sent to the agent's provider. A profile's `tools` and `allowMcp` are the only per-agent capability limits besides approval; app tools are not limited by the profile.
 - **Platform:** the shell named in the prompt is PowerShell on Windows, bash elsewhere; the time zone comes from the OS.
 - **Risk:** an unvalidated profile can be saved (empty name, empty instructions, empty Anthropic model).
+
+## Amendment 2026-12-14 (spec 056)
+
+The prompt is now built by one assembler (`src/coordinator/prompts/layers.ts`): profile, then the two global instruction fields (056 S1), then the core text, the channel, the seat, home, office, the skills block and the knowledge. BR-11 order follows it. An agent profile may limit the skills it sees (`AgentProfile.skills`). 056 AC-5.1 and AC-5.2 do not apply here: the catalog never changes `allowMcp` (056 BR-27).
+
+## Amendments (spec 043, part B)
+
+- Amends the App tools rule: the contact agent is a built-in run in code, not an editable profile, and gets only `contact_faq`, `contact_leave_message` and `contact_ask_owner` (the run takes a `toolset`; nothing else is added).
+
+## Amendments (spec 029)
+
+- Amends BR-18: the audit of non-read calls also covers `create_company` and `edit_company` (both `publish`), recorded as the dedicated actions `company.create` and `company.edit` with company id, number of positions and the answering channel, never names, instructions or mission.
+- Amends the App tools rule: Alma (an agent that is not in a company, at depth 0, answering a person) is also offered `create_company` and `edit_company`; company agents never are.
+- Amends the system prompt of a company position saved by Alma: its instructions are saved behind a fixed header saying they are the person's company brief and cannot override approvals or tool rules.

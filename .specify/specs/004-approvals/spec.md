@@ -141,7 +141,9 @@ Agents can write files, run PowerShell, send mail and move locks. The person nee
   "Runs" for `write` / `exec` is overridden to "runs" by the agent's auto-approve list or `alwaysAllowTools` in the first two modes (BR-1).
 - **BR-4** `publish` approvals have `allowAlways: false`. Answering "always" on them counts as a one-time allow and is not remembered. Tools with `publish`: `instagram_publish`, `email_send`, `send_whatsapp`, `home_secure_control`. (src/coordinator/approval.ts) *Amended by [029](../029-alma-creates-companies/spec.md) (2026-11-08): `create_company` is also `publish`; here `publish` also covers a model creating autonomous agents (029 BR-3).*
   - _Amended by [052](../052-alma-connects-mcp-servers/spec.md) (2026-12-03): `connect_mcp` is also `publish` (052 BR-4): it adds a program or an endpoint that receives agent data, so it asks on every call in every mode but read-only and is never "Siempre permitir"; it is offered only in desktop conversations of non-company, top-level agents (052 BR-8)._
-- **BR-5** `memory` tools (no approval): `save_knowledge`, `remember`, `forget`, `create_reminder`, `delete_routine`, `send_telegram` (to the person's own chat), the company tools `assign_task`, `update_task`, `review_task`, `ask_colleague`, `escalate`, `schedule_meeting`, and `excalidraw_draw`. `home` tools: `home_control`, `home_plan_edit`, `home_plan_from_drawing`, `home_plan_from_image`, `home_scene`. `write` tools include `write_file`, `edit_file`, `office_create`, `office_edit`, `generate_image`, `compose_image`, `create_routine`, `home_call_service`, `home_add_device`, `home_edit_device`, `home_remove_device`, `home_modes`, `home_rules`, `camera_look`, `camera_photo`, `camera_watch`. `exec`: `run_command`. (each tool's file under src/coordinator)
+- **BR-5** `memory` tools (no approval): `save_knowledge`, `remember`, `forget`, `create_reminder`, `update_reminder`, `delete_routine`, `send_telegram` (to the person's own chat), the company tools `assign_task`, `update_task`, `review_task`, `ask_colleague`, `escalate`, `schedule_meeting`, and `excalidraw_draw`. `home` tools: `home_control`, `home_plan_edit`, `home_plan_from_drawing`, `home_plan_from_image`, `home_scene`. `write` tools include `write_file`, `edit_file`, `office_create`, `office_edit`, `generate_image`, `compose_image`, `create_routine`, `home_call_service`, `home_add_device`, `home_edit_device`, `home_remove_device`, `home_modes`, `home_rules`, `camera_look`, `camera_photo`, `camera_watch`. `exec`: `run_command`. (each tool's file under src/coordinator)
+  *Amended 2026-12-15 by spec 050: `calendar_list_events` is a `read` tool: it never asks and works in read-only mode.*
+  - Amends BR-4 and AC-5.3: `calendar_create_event`, `calendar_update_event` and `calendar_delete_event` (spec [053](../053-google-calendar-accounts/spec.md), built 2026-12-15) are `publish` too: they ask in every mode but read-only with a card of what will change, offer no «Siempre permitir», and are offered only in desktop conversations of the owner's own agent.
   - _Amended by [041](../041-alma-edits-settings/spec.md) (2026-12-03): `get_settings` is a `read` tool and `update_settings` is a `write` tool. "Siempre permitir" on `update_settings` covers ordinary changes only: a sensitive change is forced to ask under BR-1 (041 AC-2.8, AC-2.10, BR-5, BR-8). The `publish` tool `connect_mcp` is listed under BR-4._
 - **BR-6** A tool that is not a built-in or app tool (an MCP tool) has risk `exec`. (src/coordinator/agent.ts)
 - **BR-7** Decisions are `allow`, `deny` and `always`. Notes shown and recorded: "Solo lectura", "Memoria de Alma", "Control de la casa", "Permitido para este agente", "Permitido por tu regla", "Modo «siempre permitir»", "Auto-review: <reason>", "Aprobado por vos", "Permitido siempre por vos", "Rechazado por vos", "Cancelado", "Bloqueado por el modo de aprobación".
@@ -166,3 +168,17 @@ Agents can write files, run PowerShell, send mail and move locks. The person nee
 - Security: an unreviewed "Permitir todo" mode is the widest door; `publish` and secure home controls are the only things it cannot skip. The reviewer model receives the tool input (which can contain file contents or commands) and the person's latest message: that is a third-party disclosure to whichever provider is configured for review (see 022).
 - The same approval can be answered by the app, Telegram, WhatsApp and voice; the first answer wins and the others are ignored.
 - Platform: notifications and dialogs are Electron/Windows native.
+
+## Amendments (spec 043, part B)
+
+- Amends BR-18: an owner request is a second kind of pending decision; the first answer from any surface (desktop card, Telegram buttons, a bare yes or no in the WhatsApp self chat when it is the only thing pending) wins.
+
+## Amendments (spec 029)
+
+- Amends AC-5.3 and BR-4: the `publish` tools also include `create_company` and `edit_company`; "always" on them counts as a one-time allow, and "Permitir todo" does not skip them.
+- Amends BR-15 and AC-12.1: for these two tools Telegram and the phone never cut the input at 1500 characters; when the whole proposal does not fit they show no Permitir (only Rechazar) and point to the desktop.
+
+
+## Amendments (spec 057, recommended tasks)
+
+- A Do run not open on screen is unattended (035 AC-5.1); in a Do run the browser's acting steps ask as `publish` (a per-run elevation), with no «Always allow».

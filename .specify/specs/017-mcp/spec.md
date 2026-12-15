@@ -149,3 +149,7 @@ confirmation for stdio commands (`src/main/guard.ts` + `settings:update` in `src
 
 
 > Amendment (spec 036, Alma's own browser): The Chrome DevTools preset is now one option next to the built-in browser of 036; it keeps its own rules (every tool `exec`), and the card text does not change.
+
+## Amendment 2026-12-14 (spec 056)
+
+056 §3: the bundled catalog (`resources/mcp-catalog.json`) is shown at the top of Settings, MCP connectors. BR-16: the Chrome DevTools shortcut is now the catalog entry `chrome-devtools`; the old button stays while the server is not set up.

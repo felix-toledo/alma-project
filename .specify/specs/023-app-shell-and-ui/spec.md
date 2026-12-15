@@ -158,3 +158,8 @@ and every screen shares the same look, sounds and focus behavior with options to
 
 
 > Amendment (spec 036, Alma's own browser): A second window exists: the browser window the person watches while Alma browses, with a read-only address, a status line and Stop (036 AC-2.1). It is not the main window and has its own bridge.
+
+
+## Amendments (spec 057, recommended tasks)
+
+- A view "Tareas recomendadas" / "Recommended tasks" joins chat, vault, companies and home: a sidebar entry with a silent count badge (no sound or toast).

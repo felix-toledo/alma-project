@@ -237,3 +237,7 @@ All answered; nothing unchecked. Answers are the human's words in Spanish (the f
 
 
 > Amendment (spec 036, Alma's own browser): The browser adds its keys in both dictionaries (`browser.*`, `tool.browser.*`, `settings.tab.browser`) under the same parity rules (036 BR-12).
+
+## Amendment 2026-12-14 (spec 056)
+
+056 adds the dictionaries `instructions`, `skills` and `catalog` in both languages (`src/shared/i18n/{en,es}/`). The prompt viewer shows English prompt text under translated labels.

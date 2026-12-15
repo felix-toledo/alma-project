@@ -129,3 +129,7 @@ None pending. Decisions this spec carries, from the owner's answers of 2026-12-0
 - [x] 041 Q6 (MCP half) Secrets through a password field on the card, never a tool input. Decided (owner, 2026-12-02, recommended option). AC-6.1.
 - [x] 041 Q7 (MCP half) Desktop, non-company, not subagents. Decided (owner, 2026-12-02, recommended option). AC-1.4, BR-8.
 - [x] 041 Q13 Split into this spec. Decided (owner, 2026-12-02).
+
+## Amendment 2026-12-14 (spec 056)
+
+§3 "a catalog: not decided" is decided by 056: a bundled catalog, never fetched. `connect_mcp` proposes a catalog entry's pinned configuration when the name is a catalog id (056 AC-5.11, card marked "From Alma's catalog"); the card, the native confirmation and the pinned-version rule apply unchanged. AC-1.1 still holds for every name that is not in the catalog.
