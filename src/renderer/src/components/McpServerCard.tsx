@@ -57,6 +57,7 @@ export function McpServerCard({ view, values, onValues }: { view: McpServerView;
   return (
     <div className="mcp-connect">
       <strong>{t('mcpConnect.cardTitle')}</strong>
+      {view.fromCatalog && <span className="badge">{t('mcpConnect.fromCatalog')}</span>}
       {view.replaces && (
         <div className="badge danger row" role="note">
           <Icon icon={TriangleAlert} size={14} />

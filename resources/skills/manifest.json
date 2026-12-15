@@ -1,0 +1,166 @@
+[
+  {
+    "name": "write-email",
+    "group": "office",
+    "basic": true,
+    "needs": []
+  },
+  {
+    "name": "meeting-minutes",
+    "group": "office",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "word-report",
+    "group": "office",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "excel-sheet",
+    "group": "office",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "slide-deck",
+    "group": "office",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "daily-plan",
+    "group": "office",
+    "basic": false,
+    "needs": [
+      "MCP connectors"
+    ]
+  },
+  {
+    "name": "web-research",
+    "group": "research",
+    "basic": true,
+    "needs": []
+  },
+  {
+    "name": "compare-options",
+    "group": "research",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "summarize-document",
+    "group": "research",
+    "basic": true,
+    "needs": []
+  },
+  {
+    "name": "fact-check",
+    "group": "research",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "data-analysis",
+    "group": "research",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "save-what-we-learned",
+    "group": "research",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "proofread",
+    "group": "writing",
+    "basic": true,
+    "needs": []
+  },
+  {
+    "name": "rewrite-in-my-voice",
+    "group": "writing",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "translate-es-en",
+    "group": "writing",
+    "basic": true,
+    "needs": []
+  },
+  {
+    "name": "social-post",
+    "group": "writing",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "outline-and-draft",
+    "group": "writing",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "tone-adjust",
+    "group": "writing",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "using-alma",
+    "group": "alma",
+    "basic": true,
+    "needs": []
+  },
+  {
+    "name": "routines-and-reminders",
+    "group": "alma",
+    "basic": true,
+    "needs": []
+  },
+  {
+    "name": "create-company",
+    "group": "alma",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "home-scenes",
+    "group": "alma",
+    "basic": false,
+    "needs": [
+      "Home"
+    ]
+  },
+  {
+    "name": "connect-a-server",
+    "group": "alma",
+    "basic": false,
+    "needs": [
+      "MCP connectors"
+    ]
+  },
+  {
+    "name": "write-a-skill",
+    "group": "alma",
+    "basic": true,
+    "needs": []
+  },
+  {
+    "name": "knowledge-and-notes",
+    "group": "alma",
+    "basic": false,
+    "needs": []
+  },
+  {
+    "name": "weekly-review",
+    "group": "alma",
+    "basic": false,
+    "needs": [
+      "MCP connectors"
+    ]
+  }
+]
