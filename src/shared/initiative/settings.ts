@@ -1,9 +1,9 @@
 // Initiative settings (spec 035): off by default (AC-1.1); every number is bounded and an invalid one keeps its previous value (AC-1.3).
 
-export const INITIATIVE_SOURCES = ['heartbeat', 'routines', 'approvals', 'house', 'mail'] as const
+export const INITIATIVE_SOURCES = ['heartbeat', 'routines', 'approvals', 'house', 'mail', 'contacts'] as const
 export type InitiativeSource = (typeof INITIATIVE_SOURCES)[number]
-// WhatsApp is not a channel here (plan §12 O-1).
-export const INITIATIVE_CHANNELS = ['desktop', 'telegram', 'phone'] as const
+// WhatsApp is the owner's own self chat, and only when it is online (spec 043 AC-9.8, closes 035 plan O-1).
+export const INITIATIVE_CHANNELS = ['desktop', 'telegram', 'phone', 'whatsapp'] as const
 export type InitiativeChannel = (typeof INITIATIVE_CHANNELS)[number]
 
 /** Q19 defaults; the bounds are plan §10 G1 (open item O-12). */
@@ -48,8 +48,8 @@ export function defaultInitiativeSettings(): InitiativeSettings {
   return {
     enabled: false,
     // plan §10 G2: all on except mail, so turning the master switch on works at once
-    sources: { heartbeat: true, routines: true, approvals: true, house: true, mail: false },
-    channels: { desktop: true, telegram: true, phone: true },
+    sources: { heartbeat: true, routines: true, approvals: true, house: true, mail: false, contacts: true },
+    channels: { desktop: true, telegram: true, phone: true, whatsapp: true },
     quietHours: { from: '23:00', to: '08:00' },
     budgetPerChannel: INITIATIVE_BOUNDS.budgetPerChannel.default,
     heartbeatCapUsd: INITIATIVE_BOUNDS.heartbeatCapUsd.default,

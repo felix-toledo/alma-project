@@ -20,6 +20,8 @@ export interface PolicyInput {
   desktop: { busy: boolean; away: boolean }
   /** Availability of a channel, not a setting. */
   phoneAvailable: boolean
+  /** WhatsApp is online (the owner's self chat is reachable). Absent reads as not available. */
+  whatsappAvailable?: boolean
   telegramBound: boolean
   /** Pushes counted today; kind `initiative` only. */
   counts: Record<InitiativeChannel, number>
@@ -29,6 +31,9 @@ export interface PolicyInput {
   silenced: ReadonlySet<string>
   pausedChannels: ReadonlySet<InitiativeChannel>
 }
+
+/** The kinds that use the day's allowance pool (AC-9.4 of 035, and 043 AC-9.4 for the contacts source). */
+export const inAllowancePool = (kind: Candidate['kind']): boolean => kind === 'notable' || kind === 'contact'
 
 const drop = (reason: Reason): Verdict => ({ outcome: 'drop', reason })
 
@@ -42,7 +47,7 @@ export function decideDelivery(input: PolicyInput): Verdict {
   if (input.silenced.has(candidate.category)) return drop('silenced')
   if (isDuplicate(input.sent, candidate.source, candidate.itemKey, now)) return drop('duplicate')
 
-  const available: Record<InitiativeChannel, boolean> = { desktop: true, telegram: input.telegramBound, phone: input.phoneAvailable }
+  const available: Record<InitiativeChannel, boolean> = { desktop: true, telegram: input.telegramBound, phone: input.phoneAvailable, whatsapp: input.whatsappAvailable ?? false }
   const skip = (channel: InitiativeChannel): Reason | null => {
     if (!settings.channels[channel] || !available[channel]) return 'channel-off'
     return input.pausedChannels.has(channel) ? 'paused' : null
@@ -52,7 +57,7 @@ export function decideDelivery(input: PolicyInput): Verdict {
 
   const { kind } = candidate
   // The pool of AC-9.4, not the budget: what exceeds it is folded into the next greeting.
-  if (kind === 'notable' && input.allowance.used >= input.allowance.limit) return { outcome: 'fold', reason: 'over-allowance' }
+  if (inAllowancePool(kind) && input.allowance.used >= input.allowance.limit) return { outcome: 'fold', reason: 'over-allowance' }
 
   // An urgent follow-up result gets through quiet hours (AC-8.15); nothing else does.
   const urgentResult = candidate.urgent === true && (kind === 'followup-result' || kind === 'approval-expired')

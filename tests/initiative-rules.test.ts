@@ -45,14 +45,15 @@ describe('initiative settings (spec 035 T1)', () => {
     expect(sanitizeInitiativeSettings({ enabled: true }).enabled).toBe(true)
   })
 
-  it('AC-1.2 (035) each source and channel switch exists and WhatsApp does not', () => {
-    expect(Object.keys(base.sources).sort()).toEqual(['approvals', 'heartbeat', 'house', 'mail', 'routines'])
-    expect(Object.keys(base.channels).sort()).toEqual(['desktop', 'phone', 'telegram'])
-    const next = acceptInitiativePatch(base, { sources: { house: false }, channels: { phone: false, whatsapp: true } })
+  it('AC-1.2 (035) each source and channel switch exists', () => {
+    // 043 AC-9.1 and AC-9.8 add the source `contacts` and the channel `whatsapp` (035 plan O-1).
+    expect(Object.keys(base.sources).sort()).toEqual(['approvals', 'contacts', 'heartbeat', 'house', 'mail', 'routines'])
+    expect(Object.keys(base.channels).sort()).toEqual(['desktop', 'phone', 'telegram', 'whatsapp'])
+    const next = acceptInitiativePatch(base, { sources: { house: false }, channels: { phone: false, nonsense: true } })
     expect(next.sources.house).toBe(false)
     expect(next.sources.routines).toBe(true)
     expect(next.channels.phone).toBe(false)
-    expect(Object.keys(next.channels)).not.toContain('whatsapp')
+    expect(Object.keys(next.channels)).not.toContain('nonsense')
   })
 })
 
@@ -200,7 +201,7 @@ describe('delivery policy, part one (spec 035 T6)', () => {
     desktop: { busy: false, away: false },
     phoneAvailable: true,
     telegramBound: true,
-    counts: { desktop: 0, telegram: 0, phone: 0 },
+    counts: { desktop: 0, telegram: 0, phone: 0, whatsapp: 0 },
     allowance: { used: 0, limit: 5 },
     sent: [],
     silenced: new Set(),
@@ -208,7 +209,7 @@ describe('delivery policy, part one (spec 035 T6)', () => {
     ...over
   })
   const withSettings = (patch: Record<string, unknown>): PolicyInput => ({ ...input(), settings: acceptInitiativePatch({ ...defaultInitiativeSettings(), enabled: true }, patch) })
-  const now = { desktop: 'now', telegram: 'now', phone: 'now' }
+  const now = { desktop: 'now', telegram: 'now', phone: 'now', whatsapp: { skip: 'channel-off' } }
 
   it('AC-3.7 (035) decideDelivery is pure and covers the group', () => {
     expect(decideDelivery(input())).toEqual({ outcome: 'deliver', channels: now })
@@ -216,7 +217,7 @@ describe('delivery policy, part one (spec 035 T6)', () => {
     expect(decideDelivery(withSettings({ enabled: false }))).toEqual({ outcome: 'drop', reason: 'off' })
     expect(decideDelivery(withSettings({ sources: { routines: false } }))).toEqual({ outcome: 'drop', reason: 'source-off' })
     expect(decideDelivery(withSettings({ channels: { telegram: false } }))).toMatchObject({ outcome: 'deliver', channels: { ...now, telegram: { skip: 'channel-off' } } })
-    expect(decideDelivery(withSettings({ channels: { desktop: false, telegram: false, phone: false } }))).toEqual({ outcome: 'drop', reason: 'channel-off' })
+    expect(decideDelivery(withSettings({ channels: { desktop: false, telegram: false, phone: false, whatsapp: false } }))).toEqual({ outcome: 'drop', reason: 'channel-off' })
     // Silenced and duplicate drop; the dedupe day starts at 02:00.
     expect(decideDelivery(input({ silenced: new Set(['routine-finished']) }))).toEqual({ outcome: 'drop', reason: 'silenced' })
     const sent = [{ source: 'routines', itemKey: 'routine:7', day: '2026-11-10' }]
@@ -228,11 +229,11 @@ describe('delivery policy, part one (spec 035 T6)', () => {
     expect(decideDelivery(input({ now: new Date(2026, 10, 10, 23, 30) }))).toEqual({ outcome: 'fold', reason: 'quiet' })
     expect(decideDelivery(input({ focus: 'on' }))).toEqual({ outcome: 'fold', reason: 'quiet' })
     // Budget exhausted everywhere folds.
-    expect(decideDelivery(input({ counts: { desktop: 3, telegram: 3, phone: 3 } }))).toEqual({ outcome: 'fold', reason: 'budget' })
+    expect(decideDelivery(input({ counts: { desktop: 3, telegram: 3, phone: 3, whatsapp: 3 } }))).toEqual({ outcome: 'fold', reason: 'budget' })
     // A channel that is not available or paused is skipped, the others still deliver.
     expect(decideDelivery(input({ phoneAvailable: false, telegramBound: false }))).toEqual({
       outcome: 'deliver',
-      channels: { desktop: 'now', telegram: { skip: 'channel-off' }, phone: { skip: 'channel-off' } }
+      channels: { desktop: 'now', telegram: { skip: 'channel-off' }, phone: { skip: 'channel-off' }, whatsapp: { skip: 'channel-off' } }
     })
     expect(decideDelivery(input({ pausedChannels: new Set<InitiativeChannel>(['telegram']) }))).toMatchObject({ channels: { telegram: { skip: 'paused' } } })
     expect(decideDelivery(input({ pausedChannels: new Set<InitiativeChannel>(['desktop', 'telegram', 'phone']) }))).toEqual({ outcome: 'drop', reason: 'paused' })
@@ -240,23 +241,23 @@ describe('delivery policy, part one (spec 035 T6)', () => {
     expect(decideDelivery(input({ candidate: { ...candidate, expiresAt: morning.getTime() - 1 } }))).toEqual({ outcome: 'drop', reason: 'expired' })
     expect(decideDelivery(input({ candidate: { ...candidate, expiresAt: morning.getTime() + 1 }, now: new Date(morning.getTime() - 86_400_000) })).outcome).toBe('deliver')
     // Pure: frozen inputs, the same answer twice.
-    const frozen = input({ counts: Object.freeze({ desktop: 1, telegram: 0, phone: 0 }), sent: Object.freeze([]) })
+    const frozen = input({ counts: Object.freeze({ desktop: 1, telegram: 0, phone: 0, whatsapp: 0 }), sent: Object.freeze([]) })
     expect(decideDelivery(frozen)).toEqual(decideDelivery(frozen))
   })
 
   it('AC-3.3 (035) the channel budget', () => {
-    for (const used of [0, 1, 2]) expect(decideDelivery(input({ counts: { desktop: used, telegram: 0, phone: 0 } }))).toMatchObject({ channels: { desktop: 'now' } })
+    for (const used of [0, 1, 2]) expect(decideDelivery(input({ counts: { desktop: used, telegram: 0, phone: 0, whatsapp: 0 } }))).toMatchObject({ channels: { desktop: 'now' } })
     // The 4th is folded: per channel, so the others still deliver.
-    expect(decideDelivery(input({ counts: { desktop: 3, telegram: 0, phone: 0 } }))).toEqual({
+    expect(decideDelivery(input({ counts: { desktop: 3, telegram: 0, phone: 0, whatsapp: 0 } }))).toEqual({
       outcome: 'deliver',
-      channels: { desktop: { skip: 'budget' }, telegram: 'now', phone: 'now' }
+      channels: { desktop: { skip: 'budget' }, telegram: 'now', phone: 'now', whatsapp: { skip: 'channel-off' } }
     })
-    expect(decideDelivery(input({ counts: { desktop: 3, telegram: 3, phone: 3 } }))).toEqual({ outcome: 'fold', reason: 'budget' })
+    expect(decideDelivery(input({ counts: { desktop: 3, telegram: 3, phone: 3, whatsapp: 3 } }))).toEqual({ outcome: 'fold', reason: 'budget' })
     // The budget is the person's setting.
-    expect(decideDelivery({ ...input({ counts: { desktop: 3, telegram: 3, phone: 3 } }), settings: { ...defaultInitiativeSettings(), enabled: true, budgetPerChannel: 4 } }).outcome).toBe('deliver')
+    expect(decideDelivery({ ...input({ counts: { desktop: 3, telegram: 3, phone: 3, whatsapp: 3 } }), settings: { ...defaultInitiativeSettings(), enabled: true, budgetPerChannel: 4 } }).outcome).toBe('deliver')
     // Only kind `initiative` is counted against it.
     for (const kind of ['followup-result', 'approval-expired'] as const) {
-      expect(decideDelivery(input({ candidate: { ...candidate, kind }, counts: { desktop: 9, telegram: 9, phone: 9 } }))).toEqual({ outcome: 'deliver', channels: now })
+      expect(decideDelivery(input({ candidate: { ...candidate, kind }, counts: { desktop: 9, telegram: 9, phone: 9, whatsapp: 9 } }))).toEqual({ outcome: 'deliver', channels: now })
     }
   })
 
@@ -289,7 +290,7 @@ describe('delivery policy, part two (spec 035 T7)', () => {
     desktop: { busy: false, away: false },
     phoneAvailable: true,
     telegramBound: true,
-    counts: { desktop: 0, telegram: 0, phone: 0 },
+    counts: { desktop: 0, telegram: 0, phone: 0, whatsapp: 0 },
     allowance: { used: 0, limit: 5 },
     sent: [],
     silenced: new Set(),
@@ -301,13 +302,13 @@ describe('delivery policy, part two (spec 035 T7)', () => {
 
   it('AC-3.4 (035) a busy desktop defers and the candidate expires', () => {
     for (const desktop of [{ busy: true, away: false }, { busy: false, away: true }, { busy: true, away: true }]) {
-      expect(decideDelivery(input({ desktop }))).toEqual({ outcome: 'deliver', channels: { desktop: 'defer', telegram: 'now', phone: 'now' } })
+      expect(decideDelivery(input({ desktop }))).toEqual({ outcome: 'deliver', channels: { desktop: 'defer', telegram: 'now', phone: 'now', whatsapp: { skip: 'channel-off' } } })
     }
     // Only the desktop waits: with it as the only channel the verdict is still a deferral.
-    const only = acceptInitiativePatch({ ...defaultInitiativeSettings(), enabled: true }, { channels: { telegram: false, phone: false } })
+    const only = acceptInitiativePatch({ ...defaultInitiativeSettings(), enabled: true }, { channels: { telegram: false, phone: false, whatsapp: false } })
     expect(decideDelivery(input({ settings: only, desktop: { busy: true, away: false } }))).toMatchObject({ outcome: 'deliver', channels: { desktop: 'defer' } })
     // A spent desktop budget is checked before the wait.
-    expect(decideDelivery(input({ desktop: { busy: true, away: false }, counts: { desktop: 3, telegram: 0, phone: 0 } }))).toMatchObject({ channels: { desktop: { skip: 'budget' } } })
+    expect(decideDelivery(input({ desktop: { busy: true, away: false }, counts: { desktop: 3, telegram: 0, phone: 0, whatsapp: 0 } }))).toMatchObject({ channels: { desktop: { skip: 'budget' } } })
     // A deferred candidate that is later offered again past its expiry is dropped.
     expect(decideDelivery(input({ candidate: { ...candidate, expiresAt: morning.getTime() }, now: new Date(morning.getTime() + 1) }))).toEqual({ outcome: 'drop', reason: 'expired' })
     expect(decideDelivery(input({ candidate: { ...candidate, expiresAt: morning.getTime() } })).outcome).toBe('deliver')
@@ -316,12 +317,12 @@ describe('delivery policy, part two (spec 035 T7)', () => {
   it('AC-8.15 (035) policy for results', () => {
     for (const kind of ['followup-result', 'approval-expired'] as const) {
       // Outside the budget.
-      expect(decideDelivery(input({ candidate: ofKind(kind), counts: { desktop: 9, telegram: 9, phone: 9 } })).outcome).toBe('deliver')
+      expect(decideDelivery(input({ candidate: ofKind(kind), counts: { desktop: 9, telegram: 9, phone: 9, whatsapp: 9 } })).outcome).toBe('deliver')
       // Quiet hours are respected unless the follow-up was marked urgent.
       expect(decideDelivery(input({ candidate: ofKind(kind), now: night }))).toEqual({ outcome: 'fold', reason: 'quiet' })
       expect(decideDelivery(input({ candidate: ofKind(kind, { urgent: true }), now: night })).outcome).toBe('deliver')
       // A channel that is unavailable is skipped, the others still deliver.
-      expect(decideDelivery(input({ candidate: ofKind(kind), telegramBound: false }))).toMatchObject({ outcome: 'deliver', channels: { desktop: 'now', telegram: { skip: 'channel-off' }, phone: 'now' } })
+      expect(decideDelivery(input({ candidate: ofKind(kind), telegramBound: false }))).toMatchObject({ outcome: 'deliver', channels: { desktop: 'now', telegram: { skip: 'channel-off' }, phone: 'now', whatsapp: { skip: 'channel-off' } } })
     }
     // Urgent does not lift quiet hours for an ordinary initiative.
     expect(decideDelivery(input({ candidate: ofKind('initiative', { urgent: true }), now: night }))).toEqual({ outcome: 'fold', reason: 'quiet' })
@@ -331,14 +332,14 @@ describe('delivery policy, part two (spec 035 T7)', () => {
     const candidateN = ofKind('notable', { notable, category: 'notes' })
     const allowed = { ...defaultInitiativeSettings(), enabled: true, notableAtNight: true }
     // By day: the normal channels, no budget, but the allowance.
-    expect(decideDelivery(input({ candidate: candidateN, counts: { desktop: 9, telegram: 9, phone: 9 } })).outcome).toBe('deliver')
+    expect(decideDelivery(input({ candidate: candidateN, counts: { desktop: 9, telegram: 9, phone: 9, whatsapp: 9 } })).outcome).toBe('deliver')
     expect(decideDelivery(input({ candidate: candidateN, allowance: { used: 5, limit: 5 } }))).toEqual({ outcome: 'fold', reason: 'over-allowance' })
     expect(decideDelivery(input({ candidate: candidateN, allowance: { used: 4, limit: 5 } })).outcome).toBe('deliver')
     // At night: quiet unless the person allowed it, and then Telegram only.
     expect(decideDelivery(input({ candidate: candidateN, now: night }))).toEqual({ outcome: 'fold', reason: 'quiet' })
     expect(decideDelivery(input({ candidate: candidateN, now: night, settings: allowed }))).toEqual({
       outcome: 'deliver',
-      channels: { desktop: { skip: 'quiet' }, telegram: 'now', phone: { skip: 'quiet' } }
+      channels: { desktop: { skip: 'quiet' }, telegram: 'now', phone: { skip: 'quiet' }, whatsapp: { skip: 'channel-off' } }
     })
     expect(decideDelivery(input({ candidate: candidateN, now: night, settings: allowed, telegramBound: false }))).toEqual({ outcome: 'fold', reason: 'quiet' })
     expect(decideDelivery(input({ candidate: candidateN, now: night, settings: allowed, allowance: { used: 5, limit: 5 } }))).toEqual({ outcome: 'fold', reason: 'over-allowance' })
@@ -656,5 +657,67 @@ describe('the mail check (spec 035 T60)', () => {
     expect(mailCheckDue(input({ settings: base }))).toEqual({ due: false, why: 'off' })
     // A clock moved backwards is not due.
     expect(mailCheckDue(input({ lastCheckAt: noon.getTime() + 5 * MIN }))).toEqual({ due: false, why: 'interval' })
+  })
+})
+
+describe('the contacts source and the WhatsApp channel (spec 043)', () => {
+  it('AC-9.1 (043) the source contacts and the channel whatsapp have switches, old settings load', () => {
+    const base = defaultInitiativeSettings()
+    expect(base.sources.contacts).toBe(true)
+    expect(base.channels.whatsapp).toBe(true)
+    // A file saved before 043 has neither key: both come back as their defaults.
+    const old = { enabled: true, sources: { heartbeat: false }, channels: { phone: false } }
+    expect(sanitizeInitiativeSettings(old)).toMatchObject({ enabled: true, sources: { heartbeat: false, contacts: true }, channels: { phone: false, whatsapp: true } })
+    // A bad value keeps the previous one; a good one changes it.
+    expect(acceptInitiativePatch(base, { sources: { contacts: 'no' } }).sources.contacts).toBe(true)
+    expect(acceptInitiativePatch(base, { sources: { contacts: false }, channels: { whatsapp: false } })).toMatchObject({ sources: { contacts: false }, channels: { whatsapp: false } })
+  })
+})
+
+describe('the contacts candidates in the policy (spec 043)', () => {
+  const morning = new Date(2026, 10, 10, 10, 0)
+  const night = new Date(2026, 10, 10, 23, 30)
+  const contact: Candidate = { id: 'k1', source: 'contacts', kind: 'contact', itemKey: 'inbox:whatsapp:personal', category: 'contact-inbox', text: 'Hi.', why: 'w', createdAt: morning.getTime() }
+  const input = (over: Partial<PolicyInput> = {}): PolicyInput => ({
+    candidate: contact,
+    now: morning,
+    settings: { ...defaultInitiativeSettings(), enabled: true },
+    focus: 'unknown',
+    desktop: { busy: false, away: false },
+    phoneAvailable: false,
+    telegramBound: true,
+    whatsappAvailable: true,
+    counts: { desktop: 0, telegram: 0, phone: 0, whatsapp: 0 },
+    allowance: { used: 0, limit: 5 },
+    sent: [],
+    silenced: new Set(),
+    pausedChannels: new Set(),
+    ...over
+  })
+
+  it('AC-9.4 (043) the allowance pool counts the contacts source and the channel budget does not', () => {
+    expect(decideDelivery(input({ counts: { desktop: 9, telegram: 9, phone: 9, whatsapp: 9 } })).outcome).toBe('deliver')
+    expect(decideDelivery(input({ allowance: { used: 5, limit: 5 } }))).toEqual({ outcome: 'fold', reason: 'over-allowance' })
+    expect(decideDelivery(input({ allowance: { used: 4, limit: 5 } })).outcome).toBe('deliver')
+    expect(decideDelivery(input({ now: night }))).toEqual({ outcome: 'fold', reason: 'quiet' })
+    expect(decideDelivery(input({ silenced: new Set(['contact-inbox']) }))).toEqual({ outcome: 'drop', reason: 'silenced' })
+    expect(decideDelivery(input({ sent: [{ source: 'contacts', itemKey: 'inbox:whatsapp:personal', day: '2026-11-10' }] }))).toEqual({ outcome: 'drop', reason: 'duplicate' })
+    expect(decideDelivery(input({ settings: { ...defaultInitiativeSettings(), enabled: true, sources: { ...defaultInitiativeSettings().sources, contacts: false } } }))).toEqual({ outcome: 'drop', reason: 'source-off' })
+  })
+
+  it('AC-9.4 (043) a request in quiet hours folds into the greeting and its 24 h life is unchanged', async () => {
+    const { requestCandidate } = await import('../src/shared/contacts/source')
+    const request = requestCandidate({ space: 'whatsapp:personal', requestId: 'r1', name: 'Ana', id: 'q', now: night.getTime(), language: 'en' })
+    expect(decideDelivery(input({ candidate: request, now: night }))).toEqual({ outcome: 'fold', reason: 'quiet' })
+    expect(decideDelivery(input({ candidate: request, now: new Date(night.getTime() + 23 * 3_600_000) })).outcome).toBe('deliver')
+    expect(decideDelivery(input({ candidate: request, now: new Date(night.getTime() + 24 * 3_600_000 + 1) }))).toEqual({ outcome: 'drop', reason: 'expired' })
+  })
+
+  it('AC-9.8 (043) WhatsApp is a channel only when it is online and its switch is on', () => {
+    const verdict = decideDelivery(input())
+    expect(verdict).toMatchObject({ outcome: 'deliver', channels: { whatsapp: 'now' } })
+    expect(decideDelivery(input({ whatsappAvailable: false }))).toMatchObject({ channels: { whatsapp: { skip: 'channel-off' } } })
+    const off = acceptInitiativePatch({ ...defaultInitiativeSettings(), enabled: true }, { channels: { whatsapp: false } })
+    expect(decideDelivery(input({ settings: off }))).toMatchObject({ channels: { whatsapp: { skip: 'channel-off' } } })
   })
 })

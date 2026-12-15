@@ -21,6 +21,10 @@ export interface SnapshotSources {
   mailHeaders?(): MailHeader[]
   /** Every enabled routine and reminder with its next and last run (spec 035 AC-10.4). */
   scheduled?(): ScheduledItem[]
+  /** Spec 043 AC-9.5: one line per number with counts only. */
+  contacts?(): string[]
+  /** Spec 050 AC-5.2: given only when the calendar source is on; the events from now to the end of the next day. */
+  calendarEvents?(): Promise<NonNullable<Snapshot['calendar']>>
 }
 
 export async function gatherSnapshot(sources: SnapshotSources): Promise<Snapshot> {
@@ -29,6 +33,7 @@ export async function gatherSnapshot(sources: SnapshotSources): Promise<Snapshot
   const scheduled = sources.scheduled?.() ?? []
   // A routine about to fire reads the mail itself: the headers are not offered before it does (AC-10.3).
   const mail = sources.mailHeaders && !coveredFamilies(scheduled, now).has('mail') ? sources.mailHeaders() : undefined
+  const calendar = sources.calendarEvents ? await sources.calendarEvents() : undefined
   return {
     reminders: sources.reminders(),
     routines: sources.routines(),
@@ -40,6 +45,8 @@ export async function gatherSnapshot(sources: SnapshotSources): Promise<Snapshot
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map(({ title, updatedAt }) => ({ title, updatedAt })),
     ...(scheduled.length ? { scheduled } : {}),
+    ...(sources.contacts ? { contacts: sources.contacts() } : {}),
+    ...(calendar ? { calendar } : {}),
     ...(mail ? { mailHeaders: mail.map(({ from, subject, date, account }) => ({ from, subject, date, ...(account ? { account } : {}) })) } : {}),
     memory: (await sources.memories()).map((line) => `- ${line}`).join('\n')
   }

@@ -8,7 +8,7 @@ export { dayKey }
 /** The model's fixed list (plan §12 O-11, proposed). */
 export const HEARTBEAT_CATEGORIES: readonly string[] = ['reminder', 'routine', 'approval', 'company', 'notes', 'conversation', 'other']
 /** One category per event source, added by code (Q7; plan §12 O-11, proposed). */
-export const EVENT_CATEGORIES: readonly string[] = ['routine-finished', 'approval-pending', 'house-notice', 'mail', 'followup']
+export const EVENT_CATEGORIES: readonly string[] = ['routine-finished', 'approval-pending', 'house-notice', 'mail', 'followup', 'contact-request', 'contact-inbox', 'contact-flood']
 /** The fixed list of levels, from lowest; the threshold is `urgent` (plan §12 O-11, proposed). */
 export const NOTABLE_LEVELS: readonly string[] = ['notable', 'urgent']
 /** The lowest level that is sent as a notable message; below it an item is an ordinary candidate (AC-9.2, plan §12 O-11, proposed). */
@@ -18,14 +18,15 @@ export const NOTABLE_THRESHOLD = 'urgent'
 export const CANDIDATE_TEXT_MAX = 600
 export const CANDIDATE_WHY_MAX = 200
 
-export const CANDIDATE_KINDS = ['initiative', 'notable', 'followup-result', 'approval-expired'] as const
+// `contact` (spec 043): what the contacts source tells; it spends the day's allowance pool like a notable message and not the per-channel budget.
+export const CANDIDATE_KINDS = ['initiative', 'notable', 'followup-result', 'approval-expired', 'contact', 'recommendation'] as const
 export type CandidateKind = (typeof CANDIDATE_KINDS)[number]
 
 const text = z.string().min(1)
 
 export const CandidateSchema = z.strictObject({
   id: text,
-  source: z.enum([...INITIATIVE_SOURCES, 'dream', 'followup']),
+  source: z.enum([...INITIATIVE_SOURCES, 'dream', 'followup', 'recommendation']),
   kind: z.enum(CANDIDATE_KINDS),
   itemKey: text,
   category: z.string().refine((c) => HEARTBEAT_CATEGORIES.includes(c) || EVENT_CATEGORIES.includes(c)),
@@ -38,6 +39,8 @@ export const CandidateSchema = z.strictObject({
   desktopAlreadyNotified: z.boolean().optional(),
   /** A follow-up result: the conversation it came from (plan §10 G10). */
   threadId: z.string().optional(),
+  /** Spec 043: the WhatsApp number an item belongs to (`whatsapp:company:<id>`); absent means the personal one. */
+  space: z.string().optional(),
   /** A follow-up result: the person asked for the follow-up, so there is nothing to silence (plan §12 O-8). */
   asked: z.boolean().optional(),
   createdAt: z.number(),

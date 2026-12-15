@@ -22,6 +22,8 @@ export interface HeartbeatPassDeps {
   recordSpend(usd: number): void
   /** Identifiers, counts and outcomes only. */
   audit(event: AuditEvent): void
+  /** Spec 057 (AC-2.1): told what the pass did, after its audit entry, so a recommendation pass may follow. A failure here never reaches the pass. */
+  onFinished?(outcome: PassOutcome): void
 }
 
 export type PassOutcome = { kind: 'blocked'; by: 'no-key' | 'offline' | 'read-only' | 'cap' } | { kind: 'silent' } | { kind: 'found'; candidates: HeartbeatCandidate[] }
@@ -35,6 +37,11 @@ export async function heartbeatPass(deps: HeartbeatPassDeps, signal: AbortSignal
     outcome: 'ok',
     detail: { outcome: outcome.kind, ...(outcome.kind === 'blocked' ? { by: outcome.by } : {}), ...(outcome.kind === 'found' ? { candidates: outcome.candidates.length } : {}) }
   })
+  try {
+    deps.onFinished?.(outcome)
+  } catch {
+    // The hook is not the pass: a failure there changes nothing here.
+  }
   return outcome
 }
 

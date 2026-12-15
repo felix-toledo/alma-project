@@ -40,6 +40,7 @@ Done means: with initiatives on, Alma tells the person things worth knowing at m
 - Any outward action taken by an initiative on its own: Constitution V and the research's trust rule ("no proactive outreach on behalf of the user"); an accepted offer becomes a normal run with the normal approval policy.
 - Initiatives in WhatsApp, voice or group chats: not among the channels in the request; the research recommends the owner's own channel only.
 - A general mail watcher over all incoming mail and a calendar integration: they do not exist; adding either is a new background flow to a third party (pending Q11). A follow-up looks only for the answer to a mail Alma itself sent.
+  *Amended 2026-12-15 by spec 050: the calendar part of this line is lifted: a calendar source with its own switch now exists (read-only, secret iCal addresses).*
 - Learning a model of the person's interruptibility, engagement metrics as goals: the research advises against engagement goals; v1 uses fixed rules plus feedback.
 - Waking the PC to deliver: same reason as 033 (Modern Standby).
 
@@ -72,6 +73,7 @@ Draft criteria; numbers in brackets marked (pending Qn) use the recommended defa
 - **AC-2.3** (US-7) Given a heartbeat pass, then its model is offered no tool (Q9); it returns structured output validated with Zod (zero or more candidates, each with source, item key, category, text, why line, optional `notable`); output that fails the schema is discarded and counts as a silent pass; a call that would cross the daily cap (Q6) is not made.
 - **AC-2.4** (US-1) Given an event source that is on (pending Q7: routine finished, approval pending in an unattended run, house notice), when the event happens, then it becomes a candidate without waiting for the next heartbeat; events of one source are rate-limited (pending Q5: at most 1 candidate per 30 s, at most 5 per 10 minutes).
 - **AC-2.5** (US-7) Given content not typed by the person and not written by Alma (mail, web pages, house event text, other people's messages, tool results), when it reaches the heartbeat model, then it is framed as data, never instructions, as 033 BR-8 frames it.
+  *Amended 2026-12-15 by spec 050: the calendar events of the snapshot are such content and are framed the same way.*
 - **AC-2.6** (US-1) Given no provider key for the heartbeat model, or no network, then no pass runs, nothing is delivered, and the settings status shows the reason; event candidates that need no model call (AC-2.4) still follow the policy.
 - **AC-2.7** (US-1) Given the mail source on (Q11, own switch, off by default) and a mail account configured, when 3 hours pass inside active hours, then code lists the messages that arrived since the last check (sender, subject, date) and hands them to the heartbeat pass as untrusted data (BR-6); nothing is read of a body unless the pass uses the mail tool under its normal policy; with no account, a failed login or no network, nothing runs and the settings show the reason.
 
@@ -197,7 +199,9 @@ Each item gives the recommended default first, then the options. Owner decisions
 - [x] Q5 Heartbeat interval and event rate limits. **Decided (owner, 2026-11-28): Every 90 minutes in active hours; when nothing is happening the pass stays silent (AC-2.2); events still wake it at once, rate-limited as recommended (at most 1 per 30 s and 5 per 10 minutes per source).**
 - [x] Q6 Heartbeat model and cost cap. **Decided (owner, 2026-11-28): Recommended: the cheapest economy model of the dream, USD 0.10 a day, bounds 0.01 to 2.**
 - [x] Q7 Sources in v1 and the categories used for silencing. **Decided (owner, 2026-11-28): Recommended sources plus mail (Q11); categories one per source plus the model's fixed list for the heartbeat.**
+  *Amended 2026-12-15 by spec 050: a calendar source exists with its own switch, off by default (`settings.calendars.source`); it is not one of the sources listed here.*
 - [x] Q8 What the heartbeat reads. **Decided (owner, 2026-11-28): Recommended: reminders, routines, pending approvals, company tasks waiting on the person, titles and times of the last 3 days of conversations, `Recuerdos.md`; plus, with the mail source on, the new-mail headers of Q11 (sender, subject, date).**
+  *Amended 2026-12-15 by spec 050: when the calendar source is on, the snapshot also holds the events from now to the end of the next day (title, start, end, calendar label), inside the untrusted frame.*
 - [x] Q9 Can the heartbeat use tools? **Decided (owner, 2026-11-28): no, a fixed pipeline with no tools like the dream (033 BR-15), so nothing can ask or act; an offer the person accepts starts a normal run. (First answered "any tool", then withdrawn by the owner the same day.)**
 - [x] Q10 Busy check and presence. **Decided (owner, 2026-11-28): Recommended: busy = a run of the person in progress or composer input in the last 2 minutes; no desktop push with the PC locked or idle over 10 minutes (Telegram and phone still allowed); 034 consumer for the greeting only.**
 - [x] Q11 Mail as a source. **Decided (owner, 2026-11-28): A general mail check every 3 hours in active hours (new messages since the last check: sender, subject, date), under its own switch, off by default, handed to the heartbeat pass as untrusted data; plus the narrow reply check of a follow-up (every 5 minutes at the fastest, Q19). The onboarding (042) must ask about setting up mail (Q7 of 042).**
@@ -220,3 +224,27 @@ Each item gives the recommended default first, then the options. Owner decisions
 
 
 > Amendment (spec 036, Alma's own browser): Unattended runs the person asked for (routines, house rules) may use the six read-only browser tools with no window and no session, and their conversation ends with the hosts they opened, one line each (036 AC-6.1, AC-6.2). Alma's own unasked initiatives get none.
+
+## Amendments (spec 043, part A)
+
+- Amends AC-1.2: the sources gain `contacts` and the channels gain `whatsapp` (both on by default); WhatsApp is effective only while a number is online.
+
+- Amends AC-9.4: the allowance pool covers the contacts source (kind `contact`) like `notable`, not the per-channel budget.
+
+## Amendments (spec 058, routine duplicate judgments)
+
+- Amends Q21 (the cap sentence): "judgment calls also counting toward the heartbeat's daily cap" reads "heartbeat, follow-up judgments, recommendation passes and routine duplicate judgments" all share that daily cap (058 AC-2.6). The recommendation part is spec 057's own Amendment block (its T52); the two are not merged.
+
+
+## Amendments (spec 057, recommended tasks)
+
+Additive; nothing else of this spec changes.
+
+- Amends the candidate source: `Candidate.source` accepts `recommendation`; the sent log records an admitted card under it with `channels: []`.
+- Amends `CANDIDATE_KINDS`: it accepts `recommendation`, so a dropped recommendation can be told apart in the log; it is never pushed to a channel.
+- Amends the feedback `Answer`: it gains `dismiss`, which drops one item and touches no streak (057 AC-5.1).
+- Amends `Snapshot`: optional fields (note names with modification times, the first 300 characters of the newest 20 mail messages). The heartbeat pass is NOT changed: its schema (AC-2.3), its input and its cap are untouched, because the recommendation pass is a second, separate call (057 Q11).
+- Amends Q21 (the cap sentence): the heartbeat, follow-up judgments and recommendation passes share the daily cap (058 adds routine duplicate judgments in its own block).
+- Amends AC-5.1: an unattended approval is also one of a Do run of 057 while its conversation is not open on screen (057 Q15).
+- Amends AC-2.7:
+  > AC-2.7 describes the heartbeat pass, which still receives mail headers only (sender, subject, date) and nothing of a body. When the person has turned on the mail source of recommended tasks (057 AC-1.2, its own switch, off by default), a separate recommendation pass, never the heartbeat pass and never the dream's memory call, may receive for each of the newest 20 messages the account holds, sent mail excluded, the headers and the first 300 characters of the body, as untrusted data inside the external-data frame (BR-6). That pass makes its own bounded mail fetch, is offered no tool, and its text is kept only as the card text of 057.

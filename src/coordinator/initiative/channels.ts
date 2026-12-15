@@ -100,5 +100,29 @@ export function phoneChannel(deps: PhoneStrategyDeps): InitiativeChannelStrategy
   }
 }
 
+export interface WhatsAppStrategyDeps {
+  /** WhatsApp is on and online on some number. */
+  available(): boolean
+  /** Writes to the owner's own self chat of that number, with the robot mark and no pacing: it is not a message to anyone else (spec 043 AC-9.8). Throws when that number is offline. */
+  send(space: string, text: string): Promise<void>
+  /** Appends the line to the WhatsApp conversation so a reply has its context. */
+  appendLine(space: string, text: string): void
+}
+
+/** WhatsApp (spec 043 AC-9.8): the text and its why line, only to the owner's own self chat of the right number; never to anyone else. */
+export function whatsappChannel(deps: WhatsAppStrategyDeps): InitiativeChannelStrategy {
+  return {
+    name: 'whatsapp',
+    available: () => deps.available(),
+    async deliver(candidate, why) {
+      // An item of the Telegram bot or of nothing in particular belongs to the personal number.
+      const space = candidate.space?.startsWith('whatsapp:') ? candidate.space : 'whatsapp:personal'
+      const text = `${candidate.text}\n\n${why}`
+      await deps.send(space, text)
+      deps.appendLine(space, text)
+    }
+  }
+}
+
 /** Thrown to the engine, which logs only its name. */
 class UnboundChat extends Error {}

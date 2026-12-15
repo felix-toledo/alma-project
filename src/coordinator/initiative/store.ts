@@ -12,7 +12,7 @@ const AnswerSchema = z.enum(['useful', 'notNow', 'never'])
 
 export const SentEntrySchema = z.strictObject({
   id: z.string(),
-  source: z.enum([...INITIATIVE_SOURCES, 'dream', 'followup']),
+  source: z.enum([...INITIATIVE_SOURCES, 'dream', 'followup', 'recommendation']),
   itemKey: z.string(),
   category: z.string(),
   kind: z.enum(CANDIDATE_KINDS),

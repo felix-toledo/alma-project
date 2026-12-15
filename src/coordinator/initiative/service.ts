@@ -8,8 +8,9 @@ import { dailyAllowance, recordPrompt } from '../../shared/initiative/allowance'
 import { type Candidate, CandidateSchema, dayEdge, dayKey, dedupeKey } from '../../shared/initiative/candidate'
 import { type Answer, applyAnswer, type CategoryRecord, type ChannelRun, noteDelivered, noteEngaged, reenable } from '../../shared/initiative/feedback'
 import { candidateOf, heartbeatDue } from '../../shared/initiative/heartbeat'
+import { awayFromDesktop, type DesktopActivity } from '../../shared/initiative/away'
 import { inQuietHours } from '../../shared/initiative/quiet'
-import { decideDelivery, isDesktopBusy, type PolicyInput } from '../../shared/initiative/policy'
+import { decideDelivery, inAllowancePool, isDesktopBusy, type PolicyInput } from '../../shared/initiative/policy'
 import type { FocusState } from '../../shared/initiative/quiet'
 import { INITIATIVE_CHANNELS, type InitiativeChannel } from '../../shared/initiative/settings'
 import { buildDayGreeting, dayGreetingTexts, foldedBlock, type GreetingItems } from '../../shared/initiative/greeting'
@@ -32,7 +33,10 @@ export interface InitiativeServiceDeps {
   settings(): Settings
   now(): Date
   channels: readonly InitiativeChannelStrategy[]
+  /** Windows Focus when a reader exists (plan §12 O-2: production answers `unknown`, so the clock decides). A throw counts as `unknown`. */
   focus(): FocusState
+  /** The last idle and lock reading from main (plan §12 O-3), in memory only; `undefined` when there is none. */
+  activity?(): DesktopActivity | undefined
   /** Identifiers and outcomes only (AC-7.2). */
   log(line: string): void
   audit(event: AuditEvent): void
@@ -52,12 +56,14 @@ export interface InitiativeServiceDeps {
   mail?: { tick(): Promise<void>; consumed(): void; status(): InitiativeStatusView['mail'] }
   /** What the day holds, without the folded items. */
   greetingItems?(): Omit<GreetingItems, 'folded'>
+  /** Spec 050 AC-5.3: today's events as one line, or null when the source is off or nothing could be read. */
+  calendarLine?(): Promise<string | null>
 }
 
 const FRESH: CategoryRecord = { notNowStreak: 0, silenced: false }
 const IDLE: ChannelRun = { unanswered: 0, paused: false }
 /** Plan §10 G6: a desktop prompt resumes the desktop and the phone, a Telegram message resumes Telegram. */
-const RESUMES: Record<InitiativeChannel, readonly InitiativeChannel[]> = { desktop: ['desktop', 'phone'], phone: ['desktop', 'phone'], telegram: ['telegram'] }
+const RESUMES: Record<InitiativeChannel, readonly InitiativeChannel[]> = { desktop: ['desktop', 'phone'], phone: ['desktop', 'phone'], telegram: ['telegram'], whatsapp: ['whatsapp'] }
 
 /** The newest folded items kept; the greeting tells at most a few anyway (plan §10 G4). */
 const FOLDED_KEEP = 20
@@ -81,6 +87,14 @@ export class InitiativeService implements PresenceConsumer {
   private offline = false
 
   constructor(private readonly deps: InitiativeServiceDeps) {}
+
+  private focus(): FocusState {
+    try {
+      return this.deps.focus()
+    } catch {
+      return 'unknown'
+    }
+  }
 
   private busy(now: Date): boolean {
     return isDesktopBusy({ runActive: this.deps.runActive?.() ?? false, lastTypingAt: this.lastTypingAt, now: now.getTime() })
@@ -109,7 +123,7 @@ export class InitiativeService implements PresenceConsumer {
     if (this.passing && (!this.config.enabled || this.deps.settings().approvalMode === 'blocked')) this.controller?.abort()
     if (!heartbeat || this.passing) return
     const now = this.deps.now()
-    const due = heartbeatDue({ now, lastPassAt: this.deps.store.state.heartbeat.lastPassAt, settings: this.config, focus: this.deps.focus(), personRunActive: this.deps.runActive?.() ?? false, spentTodayUsd: heartbeat.spentToday() })
+    const due = heartbeatDue({ now, lastPassAt: this.deps.store.state.heartbeat.lastPassAt, settings: this.config, focus: this.focus(), personRunActive: this.deps.runActive?.() ?? false, spentTodayUsd: heartbeat.spentToday() })
     if (!due.due) return
     this.passing = true
     try {
@@ -258,7 +272,8 @@ export class InitiativeService implements PresenceConsumer {
       if (!this.config.enabled || !dream?.canFallback()) return
       const now = this.deps.now()
       const { language } = this.deps.settings()
-      const items: GreetingItems = { reminders: [], routines: [], approvals: 0, companyTasks: [], ...this.deps.greetingItems?.(), folded: this.liveFolded(now) }
+      const calendar = (await this.deps.calendarLine?.().catch(() => null)) ?? undefined
+      const items: GreetingItems = { reminders: [], routines: [], approvals: 0, companyTasks: [], ...this.deps.greetingItems?.(), ...(calendar ? { calendar } : {}), folded: this.liveFolded(now) }
       const text = buildDayGreeting(items, dayGreetingTexts(language, greetingHello(language, now)), now)
       // What was folded is told once: only a greeting that was delivered uses it up (AC-3.3).
       if (await dream.fallbackWake(text, telegramAfter)) this.deps.store.update((s) => ({ ...s, folded: [] }))
@@ -308,13 +323,14 @@ export class InitiativeService implements PresenceConsumer {
       candidate,
       now,
       settings: config,
-      focus: this.deps.focus(),
-      desktop: { busy: this.busy(now), away: false },
+      focus: this.focus(),
+      desktop: { busy: this.busy(now), away: awayFromDesktop(this.deps.activity?.(), now.getTime()) },
       phoneAvailable: open('phone'),
+      whatsappAvailable: open('whatsapp'),
       telegramBound: open('telegram'),
       counts: this.counts(state, now, own),
       // A notable item already took its place in the pool when it was first decided.
-      allowance: ((pool) => (own && candidate.kind === 'notable' ? { ...pool, used: Math.max(0, pool.used - 1) } : pool))(this.allowance(now)),
+      allowance: ((pool) => (own && inAllowancePool(candidate.kind) ? { ...pool, used: Math.max(0, pool.used - 1) } : pool))(this.allowance(now)),
       sent: own ? state.sent.filter((e) => e.id !== own) : state.sent,
       silenced: new Set(this.silenced(state)),
       pausedChannels: new Set(this.paused(state))
@@ -384,7 +400,7 @@ export class InitiativeService implements PresenceConsumer {
           ? 'offline'
           : heartbeat.spentToday() >= this.config.heartbeatCapUsd
             ? 'cap'
-            : inQuietHours(now, this.config.quietHours, this.deps.focus())
+            : inQuietHours(now, this.config.quietHours, this.focus())
               ? 'quiet'
               : undefined
     return blockedBy ? { blockedBy } : {}
@@ -461,7 +477,7 @@ export class InitiativeService implements PresenceConsumer {
       // A held item is written down with its words, so a restart or a failed delivery does not lose it.
       if (deferred) this.deps.store.update((s) => ({ ...s, sent: [...s.sent, entry], deferred: [...s.deferred, { candidate, why, day: dayKey(now) }] }))
       // A notable message is something Alma starts on its own: it uses the day's allowance, not the budget (AC-9.3, AC-9.4).
-      if (candidate.kind === 'notable') this.useAllowance()
+      if (inAllowancePool(candidate.kind)) this.useAllowance()
       const reached: InitiativeChannel[] = []
       let threadId: string | undefined
       for (const channel of planned) {

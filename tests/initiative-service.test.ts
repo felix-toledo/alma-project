@@ -163,7 +163,7 @@ describe('initiative service: offer (spec 035 T12)', () => {
   })
 
   it('AC-1.2 (035) a channel that is off is never used', async () => {
-    const { channels, service } = harness({ initiatives: { channels: { desktop: true, telegram: false, phone: false } } })
+    const { channels, service } = harness({ initiatives: { channels: { desktop: true, telegram: false, phone: false, whatsapp: false } } })
     await service.offer(candidate())
     expect(channels.desktop.delivered.map((d) => d.id)).toEqual(['c1'])
     for (const channel of [channels.telegram, channels.phone]) {
@@ -471,7 +471,7 @@ describe('initiative service: feedback and prompt counting (spec 035 T15)', () =
   })
 
   it('AC-4.6 (035) a channel pauses after five unanswered and resumes when the person writes', async () => {
-    const { world, channels, service } = harness({ initiatives: { channels: { desktop: true, telegram: false, phone: false } } })
+    const { world, channels, service } = harness({ initiatives: { channels: { desktop: true, telegram: false, phone: false, whatsapp: false } } })
     for (const [n, day] of [[1, 10], [2, 10], [3, 10], [4, 11], [5, 11]] as const) {
       world.now = at(12, 0, day)
       await service.offer(unique(n))
@@ -489,7 +489,7 @@ describe('initiative service: feedback and prompt counting (spec 035 T15)', () =
   })
 
   it('AC-4.6 (035) opening or answering an initiative resumes the channel too', async () => {
-    const { world, store, service } = harness({ initiatives: { channels: { desktop: true, telegram: false, phone: false } } })
+    const { world, store, service } = harness({ initiatives: { channels: { desktop: true, telegram: false, phone: false, whatsapp: false } } })
     for (const [n, day] of [[1, 10], [2, 10], [3, 10], [4, 11], [5, 11]] as const) {
       world.now = at(12, 0, day)
       await service.offer(unique(n))
@@ -519,7 +519,7 @@ describe('initiative service: feedback and prompt counting (spec 035 T15)', () =
     const { world, service } = harness()
     await service.offer(unique(1))
     const status = service.status()
-    expect(status).toMatchObject({ enabled: true, counts: { desktop: 1, telegram: 1, phone: 1 }, budget: 3, allowance: { used: 0, limit: 5 }, silenced: [], pausedChannels: [] })
+    expect(status).toMatchObject({ enabled: true, counts: { desktop: 1, telegram: 1, phone: 1, whatsapp: 0 }, budget: 3, allowance: { used: 0, limit: 5 }, silenced: [], pausedChannels: [] })
     expect(JSON.stringify(status)).not.toContain('SECRET')
     expect(world.logs.join('')).not.toContain('SECRET')
   })
@@ -584,7 +584,7 @@ describe('initiative service: the heartbeat tick (spec 035 T26)', () => {
     // Initiatives off, or the heartbeat source off: nothing.
     const off = beat([{ kind: 'silent' }], 0, { initiatives: { enabled: false } })
     await off.service.tick()
-    const noSource = beat([{ kind: 'silent' }], 0, { initiatives: { sources: { heartbeat: false, routines: true, approvals: true, house: true, mail: false } } })
+    const noSource = beat([{ kind: 'silent' }], 0, { initiatives: { sources: { heartbeat: false, routines: true, approvals: true, house: true, mail: false, contacts: true } } })
     await noSource.service.tick()
     expect(off.calls.n + noSource.calls.n).toBe(0)
   })
@@ -672,7 +672,7 @@ describe('initiative service: the Telegram strategy (spec 035 T46)', () => {
     expect(unbound.desktop.delivered).toHaveLength(1)
     // Off in the settings: never used, not even asked.
     const off = telegramWorld()
-    off.world.settings = { ...off.world.settings, initiatives: { ...off.world.settings.initiatives, channels: { desktop: true, telegram: false, phone: true } } }
+    off.world.settings = { ...off.world.settings, initiatives: { ...off.world.settings.initiatives, channels: { desktop: true, telegram: false, phone: true, whatsapp: false } } }
     await off.service.offer(candidate())
     expect(off.notified).toEqual([])
   })
@@ -742,7 +742,7 @@ describe('initiative service: notable delivery (spec 035 T49)', () => {
     expect(t.notified[0].why).toContain('fuera de lo común')
     // It counts toward the allowance, not the per-channel budget.
     expect(t.service.allowance().used).toBe(1)
-    expect(t.service.status().counts).toEqual({ desktop: 0, telegram: 0, phone: 0 })
+    expect(t.service.status().counts).toEqual({ desktop: 0, telegram: 0, phone: 0, whatsapp: 0 })
   })
 
   it('AC-9.2 (035) the heartbeat\'s notable candidates take the same path', async () => {
@@ -862,7 +862,7 @@ describe('initiative mail source (spec 035 T61)', () => {
   })
 
   it('AC-2.7 (035) a source that is off is never read; no account, no network and a failed login run nothing and say why', async () => {
-    for (const over of [{ mail: false }, { enabled: false }]) {
+    for (const over of [{ mail: false, contacts: true }, { enabled: false }]) {
       const r = mailRig(over)
       await r.source.tick()
       expect(r.listed).toEqual([])
@@ -1093,5 +1093,69 @@ describe('initiative state store: a bad section costs only itself (spec 035 plan
     writeFileSync(file, '{"sent": SECRET-BODY')
     new InitiativeStore(file, () => {}, () => 1)
     expect(readFileSync(`${file}.bad`, 'utf8')).toContain('SECRET-BODY')
+  })
+})
+
+describe('the contacts source on the engine (spec 043)', () => {
+  const inbox = (id: string, over: Partial<Candidate> = {}): Candidate => candidate({ id, source: 'contacts', kind: 'contact', category: 'contact-inbox', itemKey: `inbox:${id}`, text: 'Messages are waiting', why: 'w', ...over })
+
+  it('AC-9.6 (043) feedback on a contacts candidate silences its category: never, and two not-now', async () => {
+    const never = harness()
+    await never.service.offer(inbox('k1'))
+    expect(never.channels.desktop.delivered).toHaveLength(1)
+    never.service.feedback('k1', 'never')
+    await never.service.offer(inbox('k2'))
+    expect(never.channels.desktop.delivered).toHaveLength(1)
+    expect(never.service.status().silenced).toContain('contact-inbox')
+
+    const twice = harness()
+    for (const id of ['n1', 'n2']) {
+      await twice.service.offer(inbox(id))
+      twice.service.feedback(id, 'notNow')
+    }
+    await twice.service.offer(inbox('n3'))
+    expect(twice.channels.desktop.delivered.map((d) => d.id)).toEqual(['n1', 'n2'])
+  })
+
+  it('AC-9.4 (043) a contacts candidate uses the allowance pool and not the channel budget', async () => {
+    const t = harness()
+    for (let i = 0; i < 5; i++) await t.service.offer(inbox(`p${i}`))
+    expect(t.service.status().counts.desktop).toBe(0)
+    expect(t.service.allowance().used).toBeGreaterThan(0)
+  })
+})
+
+describe('initiative service: Focus and away readers (spec 035 T58, T59; plan §12 O-2, O-3)', () => {
+  it('AC-3.2 (035) a reader that answers on makes the engine quiet, and one that fails means the clock decides', async () => {
+    const on = harness({ deps: { focus: () => 'on' } })
+    await on.service.offer(candidate())
+    expect(on.channels.desktop.delivered).toHaveLength(0)
+    expect(on.store.state.folded.map((f) => f.id)).toEqual(['c1'])
+    const broken = harness({
+      deps: {
+        focus: () => {
+          throw new Error('no reader')
+        }
+      }
+    })
+    await broken.service.offer(candidate())
+    expect(broken.channels.desktop.delivered.map((d) => d.id)).toEqual(['c1'])
+    // Nothing of the failure but a name reaches the log.
+    expect(broken.world.logs.join('\n')).not.toContain('no reader')
+  })
+
+  it('AC-3.4 (035) a locked or idle desktop is away: only the desktop waits, and it delivers when the person is back', async () => {
+    const reading: { locked: boolean; idleSec: number; at: number } | undefined = { locked: true, idleSec: 0, at: 0 }
+    const t = harness({ deps: { activity: () => ({ ...reading, at: t.world.now.getTime() }) } })
+    await t.service.offer(candidate())
+    expect(t.channels.desktop.delivered).toHaveLength(0)
+    expect(t.channels.telegram.delivered).toHaveLength(1)
+    reading.locked = false
+    await t.service.tick()
+    expect(t.channels.desktop.delivered.map((d) => d.id)).toEqual(['c1'])
+    // Without a reading (switch off, no news from main) the desktop is treated as present.
+    const unknown = harness({ deps: { activity: () => undefined } })
+    await unknown.service.offer(candidate())
+    expect(unknown.channels.desktop.delivered).toHaveLength(1)
   })
 })

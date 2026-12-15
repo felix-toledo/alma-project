@@ -10,6 +10,8 @@ export interface GreetingItems {
   /** How many approvals are waiting. */
   approvals: number
   companyTasks: string[]
+  /** Spec 050 AC-5.3: today's events as one ready-made line (built by code, no model); absent when the source is off. */
+  calendar?: string
   /** Candidates folded since the last greeting, oldest first (plan §10 G4). */
   folded: { text: string; why: string }[]
 }
@@ -56,6 +58,7 @@ export function buildDayGreeting(items: GreetingItems, texts: GreetingTexts, _no
   const sections = [
     list(texts.reminders, items.reminders),
     list(texts.routines, items.routines),
+    items.calendar ? [items.calendar] : [],
     items.approvals > 0 ? [texts.approvals(items.approvals)] : [],
     list(texts.companyTasks, items.companyTasks)
   ]
