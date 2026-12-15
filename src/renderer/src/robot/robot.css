@@ -1,0 +1,23 @@
+.robot-dock {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+}
+.robot-dock.small { width: 130px; height: 156px; }
+.robot-dock.medium { width: 180px; height: 216px; }
+.robot-dock.large { width: 240px; height: 288px; }
+.robot-dock.bottom-right { right: 16px; bottom: 120px; }
+.robot-dock.bottom-left { left: 16px; bottom: 120px; }
+.robot-dock.top-right { right: 16px; top: 56px; }
+.robot-dock.top-left { left: 16px; top: 56px; }
+.alma-robot-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  cursor: grab;
+}
+.robot-presets { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
+.robot-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; padding: 10px 0; }
+.robot-colors label { display: grid; gap: 6px; }
+.robot-colors input[type='color'] { width: 100%; min-height: 44px; border: var(--bw, 1px) solid var(--border-glass); border-radius: var(--radius-sm, 12px); background: transparent; padding: 4px; cursor: pointer; }
