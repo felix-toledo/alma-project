@@ -3,6 +3,7 @@
 import { APPROVAL_INPUT_LIMIT, canAnswerFrom } from '../../shared/companyAuthoring'
 import { sizeLabel } from '../../shared/browser/files'
 import type { BrowserSubmitView } from '../../shared/browser/submit'
+import { type DoActCard, hostOfOrigin } from '../../shared/recommendation/browser'
 import type { Language } from '../../shared/i18n/language'
 import { translate, translateText } from '../../shared/i18n/messages'
 import type { InputRequestSpec } from '../../shared/input/request'
@@ -28,6 +29,19 @@ function browserSubmitText(language: Language, view: BrowserSubmitView): string 
     .join('\n')
 }
 
+/** One acting call of a Do run, as lines: the site, the page, the control, the value as the card shows it and that it is signed in (spec 057 AC-6.17, AC-6.26). */
+function browserActText(language: Language, view: DoActCard): string {
+  return [
+    translate(language, 'recommendation.act.title', { host: hostOfOrigin(view.origin) }),
+    translate(language, 'browser.submit.page', { title: view.pageTitle }),
+    translate(language, 'recommendation.act.control', { name: view.control }),
+    view.value !== undefined ? translate(language, 'recommendation.act.value', { value: view.value }) : '',
+    view.signedIn ? translate(language, 'recommendation.act.signedIn') : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 /** The approval question as plain text; WhatsApp adds how to answer it. A company proposal that does not fit is not cut: it is left to the desktop (spec 029 BR-23). */
 export function approvalPrompt(language: Language, approval: PendingApproval, options: { askYesNo?: boolean } = {}): string {
   const input = JSON.stringify(approval.input, null, 1)
@@ -41,7 +55,7 @@ export function approvalPrompt(language: Language, approval: PendingApproval, op
     approval.reason ?? '',
     translate(language, 'chan.tool', { name: approval.toolName }),
     approval.webRead ? translate(language, 'browser.approval.read') : '',
-    approval.preview?.browserSubmit ? browserSubmitText(language, approval.preview.browserSubmit) : shown,
+    approval.preview?.browserSubmit ? browserSubmitText(language, approval.preview.browserSubmit) : approval.preview?.browserAct ? browserActText(language, approval.preview.browserAct) : shown,
     options.askYesNo ? translate(language, 'wa.yesNo') : ''
   ]
     .filter(Boolean)

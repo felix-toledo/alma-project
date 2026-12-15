@@ -122,3 +122,15 @@ message to someone else needs explicit approval.
 - **Security / privacy:** this is not the official API; Baileys can violate WhatsApp terms and the number can be suspended (R-05). Messages the model reads through `whatsapp_recent` (third parties' text, including groups) are sent to the model provider; `whatsapp_recent` needs no approval. Incoming message text is untrusted input to the agent (prompt injection), mitigated only by the label in the tool output and the approval on `send_whatsapp`. `libsignal` is a git dependency. Unlinking from the app or the phone removes the session.
 - **Platform:** Alma must be running; messages sent while it is closed are not answered (and, being older than 2 minutes, are ignored on return). Needs internet.
 - **Amended by [054](../054-channel-input-prompts-and-secret-replies/spec.md) (2026-12-03):** a choice asked in a run the owner started on WhatsApp is answered with numbers in the self chat (a later slice of 054, not built yet); a secret is never taken on WhatsApp (054 AC-6.1, BR-8), the person is told they are needed at the desktop.
+
+## Amendments (spec 043, part A)
+
+- Amends AC-3.3: still no reply to anyone else, but their private messages (text or media) are also handed to the external inbox (`ContactsService.inbound`, memory only).
+- **BR-4**: `whatsapp_recent` output frames each message as external data with a per-turn boundary.
+- Amends AC-5.10: same, the lines are framed as third-party text.
+- **BR-12**: unchanged for `send_whatsapp` (still `publish`, always asks); the paced sender of 043 serves automatic replies only in part B.
+
+## Amendments (spec 043, part B)
+
+- Amends AC-3.3: with part B built, a message from a listed contact of that number is answered by the contact agent (paced, marked, with the first-contact disclosure); anyone else still gets no reply.
+- Amends BR-12: automatic replies exist for trusted contacts only, with the pacing and caps of 043; `send_whatsapp` is unchanged.

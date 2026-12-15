@@ -145,3 +145,9 @@ settings.
 - **Security / privacy:** only the owner's private chat is served; denied attempts are audited (`channel.denied`, throttled, no names or text), binding is audited (`channel.bind`). Messages, voice notes and photos travel through Telegram's servers (not end-to-end encrypted for bots). Photos requested from cameras and reminders go to Telegram. The token appears in the download URL used for voice notes and photos (not logged by Alma). A person who holds the phone or the Telegram account can drive the agents and approve actions. See `docs/security/CONTROLS.md` and `PRIVACY.md`.
 - **Platform:** Alma must be running (window or tray); nothing is received while it is closed (pending updates are dropped on the next start). Needs internet access to `api.telegram.org`.
 - **Amended by [054](../054-channel-input-prompts-and-secret-replies/spec.md) (2026-12-03):** a request for input (a secret, a choice or a value) can now come to this chat: a secret is the owner's next text message, taken before it becomes a turn (not sent to the model, not stored in the thread, not logged), deleted from the chat and handed to the main process; a choice is inline buttons with their own callback prefix `ip:`; the message says that Telegram is not end-to-end encrypted. AC-6.x approvals are unchanged.
+
+## Amendments (spec 043, part A)
+
+- **BR-2**: the owner is the bound chat id **and** `from.id` (`telegram.ownerUserId`, filled once by the coordinator); a username alone never identifies the owner.
+- Amends AC-1.6: a denied private chat no longer gets the "No estás autorizado" reply; the message goes to the external inbox and nothing is sent back. `/start <code>` with a one-time code made on the desktop re-binds the bot.
+- Amends AC-1.9: unbinding also clears `ownerUserId`.

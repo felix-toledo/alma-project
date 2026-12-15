@@ -70,6 +70,7 @@ them; and WhatsApp traffic Alma generates stays within human-looking pacing and 
 - Instagram DMs, mail and the paired phone: other channels, other specs.
 - Official WhatsApp Business API: not used; the channel stays Baileys (011).
 - Calendar answers for contacts: 050 Q18; availability stays a note in the FAQ folder (Q6).
+  *Amended 2026-12-15 by spec 050: unchanged (Q18): no calendar tool is offered in a contact conversation.*
 - The other sources of 035 using the new WhatsApp strategy beyond what 035 already decided (035 Q24): this spec builds the strategy and its switch; it changes no other rule of 035.
 
 **Delivery order (owner's plan, `PLAN-pendientes.md`: "if it does not fit whole, the first half first").** One spec, two shippable parts; each leaves `pnpm run check:fast` green and, with no contact listed and initiatives off, changes nothing the person sees except the effects named in part A.

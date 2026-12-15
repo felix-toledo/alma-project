@@ -2,6 +2,8 @@
 import { Bot, InlineKeyboard, InputFile, Keyboard, type Context } from 'grammy'
 import { audit } from '../../shared/audit'
 import { canAnswerFrom } from '../../shared/companyAuthoring'
+import { emptySpace } from '../../shared/contacts/space'
+import { classifySender } from '../../shared/contacts/tier'
 import type { HomeSnapshot, HomeThing } from '../../shared/home'
 import type { Language } from '../../shared/i18n/language'
 import { type MessageKey, type ParamsArg, translate } from '../../shared/i18n/messages'
@@ -20,6 +22,7 @@ import {
   type MenuView
 } from './home-menu'
 import type { Answer as InitiativeAnswer } from '../../shared/initiative/feedback'
+import type { ContactsPort } from '../contacts/service'
 import type { MessageRef, TelegramPromptPort } from '../input/broker'
 import type { InputRequestSpec } from '../../shared/input/request'
 import { APPROVAL_INPUT_LIMIT, approvalButtons, approvalPrompt, approvalToast, describeTelegramError, type InputStatus, inputPromptText, inputStatusLine } from './texts'
@@ -49,6 +52,10 @@ export interface TelegramDeps {
   /** Records the answer to an initiative (spec 035 AC-4.1); false when the id is unknown or already answered. */
   initiativeFeedback?(id: string, answer: InitiativeAnswer): boolean
   onStatus(status: TelegramStatus): void
+  /** Spec 043: what every private chat that is not the owner's is handed to (the external inbox); without it strangers are ignored. */
+  contacts?: ContactsPort
+  /** Spec 043 AC-3.9: the owner's answer to a contact's request from the buttons; false when it was already answered. */
+  answerRequest?(id: string, answer: 'allow' | 'refuse'): Promise<boolean>
   /** Requests for input (spec 054): the owner's text goes here before it becomes a turn. */
   inputs?: {
     offerTelegramText(chatId: number, ref: MessageRef, text: string): Promise<'consumed' | 'ordinary'>
@@ -90,10 +97,15 @@ const normalizeUser = (name: string): string => name.trim().replace(/^@/, '').to
 export function authorizeChat(
   telegram: TelegramSettings,
   chat: { id: number; type: string } | undefined,
-  username: string | undefined
+  username: string | undefined,
+  /** The sender's numeric id (spec 043 AC-1.2): once stored, both it and the chat must match. In a private chat it equals the chat id when unknown. */
+  userId?: number
 ): 'ok' | 'bind' | 'denied' {
   if (!chat || chat.type !== 'private') return 'denied'
-  if (telegram.chatId !== null) return chat.id === telegram.chatId ? 'ok' : 'denied'
+  if (telegram.chatId !== null) {
+    const tier = classifySender({ channel: 'telegram', chatType: chat.type, chatId: chat.id, fromId: userId ?? chat.id }, { settings: emptySpace(), ownerChatId: telegram.chatId, ownerUserId: telegram.ownerUserId })
+    return tier === 'owner' ? 'ok' : 'denied'
+  }
   if (username && telegram.allowedUsers.map(normalizeUser).includes(username.toLowerCase())) return 'bind'
   return 'denied'
 }
@@ -224,6 +236,15 @@ ${initiative.why}`.slice(0, TELEGRAM_LIMIT)
     return true
   }
 
+  /** A contact's request with Allow and Refuse beside it (spec 043 AC-3.4, AC-3.9). The words are the contact's: the line says so. */
+  async notifyRequest(id: string, text: string): Promise<boolean> {
+    const chatId = this.deps.settings().telegram.chatId
+    if (!this.bot || chatId === null) return false
+    const keyboard = new InlineKeyboard().text(this.text('contacts.request.allow'), `cr:${id}:allow`).text(this.text('contacts.request.refuse'), `cr:${id}:refuse`)
+    await this.bot.api.sendMessage(chatId, text, { reply_markup: keyboard })
+    return true
+  }
+
   /** Sends a picture (a camera still) to the bound chat. */
   async notifyPhoto(jpeg: Buffer, caption: string): Promise<boolean> {
     const chatId = this.deps.settings().telegram.chatId
@@ -232,31 +253,72 @@ ${initiative.why}`.slice(0, TELEGRAM_LIMIT)
     return true
   }
 
+  /** True for the owner. The first allowed user binds their chat and numeric id; an old bind gets its id filled in once (spec 043 AC-1.2, AC-1.5). */
   private check(ctx: Context): boolean {
-    const verdict = authorizeChat(this.deps.settings().telegram, ctx.chat, ctx.from?.username)
+    const telegram = this.deps.settings().telegram
+    const verdict = authorizeChat(telegram, ctx.chat, ctx.from?.username, ctx.from?.id)
     if (verdict === 'bind') {
       audit({ action: 'channel.bind', actor: 'remote', target: 'telegram', outcome: 'ok' })
-      this.deps.patch({ chatId: ctx.chat!.id })
+      this.deps.patch({ chatId: ctx.chat!.id, ...(typeof ctx.from?.id === 'number' ? { ownerUserId: ctx.from.id } : {}) })
+    } else if (verdict === 'ok' && (telegram.ownerUserId ?? null) === null && typeof ctx.from?.id === 'number') {
+      audit({ action: 'channel.bind', actor: 'remote', target: 'telegram', outcome: 'ok', detail: { filled: 'userId' } })
+      this.deps.patch({ ownerUserId: ctx.from!.id })
     }
     // Strangers can write to a bot at will: one line a minute, and only the kind of chat (no names, no text).
     if (verdict === 'denied') audit({ action: 'channel.denied', actor: 'remote', target: 'telegram', outcome: 'denied', detail: { chat: ctx.chat?.type ?? 'unknown' }, throttle: true })
     return verdict !== 'denied'
   }
 
-  private async deny(ctx: Context): Promise<void> {
-    if (ctx.chat?.type !== 'private') return
-    const who = ctx.from?.username ? `@${ctx.from.username}` : this.text('tg.noUser')
-    await ctx.reply(this.text('tg.denied', { who }))
+  /** Someone who is not the owner: no reply, ever (spec 043 AC-4.2). A private chat goes to the external inbox; a group is ignored. */
+  private async deny(ctx: Context, content: { text?: string; media?: boolean } = {}): Promise<void> {
+    if (ctx.chat?.type !== 'private' || !ctx.from || !this.deps.contacts) return
+    // Not awaited: a contact's turn (a model run and a paced reply) must not hold up the owner's own updates.
+    void this.deps.contacts.inbound('telegram', {
+      inbound: { channel: 'telegram', chatType: ctx.chat.type, chatId: ctx.chat.id, fromId: ctx.from.id },
+      text: content.text ?? '',
+      media: content.media ?? false,
+      send: async (reply) => {
+        try {
+          for (const piece of splitForTelegram(reply)) await ctx.reply(piece)
+          return 'sent'
+        } catch {
+          return 'dropped'
+        }
+      }
+    }).catch((error: Error) => console.error('[telegram] contacts:', error.name))
+  }
+
+  /** The owner pressed send on a drafted answer (spec 043 AC-3.6): a private chat's id is the person's id. */
+  async sendToContact(handle: string, text: string): Promise<'sent' | 'dropped'> {
+    if (!this.bot) return 'dropped'
+    try {
+      for (const piece of splitForTelegram(text)) await this.bot.api.sendMessage(Number(handle), piece)
+      return 'sent'
+    } catch {
+      return 'dropped'
+    }
   }
 
   private async onStart(ctx: Context): Promise<void> {
-    if (!this.check(ctx)) return this.deny(ctx)
+    // A one-time code from the desktop re-binds the bot to this chat (AC-1.4). Any other /start is an ordinary message.
+    const code = typeof ctx.match === 'string' ? ctx.match.trim() : ''
+    if (code && ctx.chat?.type === 'private' && ctx.from && this.deps.contacts?.redeemBind(code)) {
+      audit({ action: 'channel.bind', actor: 'remote', target: 'telegram', outcome: 'ok', detail: { via: 'code' } })
+      this.deps.patch({ chatId: ctx.chat.id, ownerUserId: ctx.from.id })
+      return void (await ctx.reply(this.text('tg.start'), { reply_markup: new Keyboard().text(this.text('tg.homeButton')).resized() }))
+    }
+    // An invite code from the owner makes the sender a trusted contact, bound by its numeric id (AC-2.5). A wrong code is an ordinary message.
+    if (code && ctx.chat?.type === 'private' && ctx.from && authorizeChat(this.deps.settings().telegram, ctx.chat, ctx.from.username, ctx.from.id) === 'denied' && this.deps.contacts?.redeemInvite?.('telegram', code, { id: ctx.from.id })) {
+      audit({ action: 'channel.bind', actor: 'remote', target: 'telegram', outcome: 'ok', detail: { via: 'invite' } })
+      return void (await ctx.reply(this.text('chan.contact.invited')))
+    }
+    if (!this.check(ctx)) return this.deny(ctx, { text: ctx.message?.text ?? '' })
     await ctx.reply(this.text('tg.start'), { reply_markup: new Keyboard().text(this.text('tg.homeButton')).resized() })
   }
 
   /** The Casa panel: rooms, scenes and cameras as buttons, from the same snapshot the Home window shows. */
   private async onHome(ctx: Context): Promise<void> {
-    if (!this.check(ctx)) return this.deny(ctx)
+    if (!this.check(ctx)) return this.deny(ctx, { text: ctx.message?.text ?? '' })
     const home = this.deps.home
     if (!home?.enabled()) return void (await ctx.reply(this.text('tg.homeOff')))
     const snapshot = home.snapshot()
@@ -266,13 +328,13 @@ ${initiative.why}`.slice(0, TELEGRAM_LIMIT)
   }
 
   private async onNew(ctx: Context): Promise<void> {
-    if (!this.check(ctx)) return this.deny(ctx)
+    if (!this.check(ctx)) return this.deny(ctx, { text: ctx.message?.text ?? '' })
     this.deps.conversation(true)
     await ctx.reply(this.text('chan.newDone'))
   }
 
   private async onVoice(ctx: Context): Promise<void> {
-    if (!this.check(ctx)) return this.deny(ctx)
+    if (!this.check(ctx)) return this.deny(ctx, { media: true })
     const media = ctx.message?.voice ?? ctx.message?.audio
     if (!media || !this.deps.transcribe) {
       await ctx.reply(this.text('chan.noVoice'))
@@ -292,7 +354,7 @@ ${initiative.why}`.slice(0, TELEGRAM_LIMIT)
 
   /** A photo becomes a file in the inbox, and the agent is told where it is (look_at_image reads it). */
   private async onPhoto(ctx: Context): Promise<void> {
-    if (!this.check(ctx)) return this.deny(ctx)
+    if (!this.check(ctx)) return this.deny(ctx, { media: true })
     if (!this.deps.saveImage) return void (await ctx.reply(this.text('tg.noPhotos')))
     try {
       const photo = ctx.message!.photo!.at(-1)!
@@ -311,14 +373,14 @@ ${ctx.message!.caption}` : ''}`)
     const text = ctx.message?.text
     const chatId = ctx.chat?.id
     // authorizeChat alone (no binding, no audit): a request can only be open in a chat that is already bound
-    if (text !== undefined && chatId !== undefined && this.deps.inputs && authorizeChat(this.deps.settings().telegram, ctx.chat, ctx.from?.username) === 'ok') {
+    if (text !== undefined && chatId !== undefined && this.deps.inputs && authorizeChat(this.deps.settings().telegram, ctx.chat, ctx.from?.username, ctx.from?.id) === 'ok') {
       if ((await this.deps.inputs.offerTelegramText(chatId, { chatId, messageId: ctx.message!.message_id }, text)) === 'consumed') return
     }
     return this.onText(ctx, text ?? '')
   }
 
   private async onText(ctx: Context, text: string): Promise<void> {
-    if (!this.check(ctx)) return this.deny(ctx)
+    if (!this.check(ctx)) return this.deny(ctx, { text })
     // /home opens the panel instead of asking the agent. It is caught here (not with bot.command) because grammY
     // runs both a command handler and the text handler for a command, which would send the panel twice.
     if (isHomeOpenText(text, this.deps.settings().language)) return this.onHome(ctx)
@@ -395,6 +457,13 @@ ${ctx.message!.caption}` : ''}`)
     if (data.startsWith('hm:')) {
       if (!this.check(ctx)) return void (await ctx.answerCallbackQuery())
       return this.onHomeCallback(ctx, data)
+    }
+    const contactRequest = /^cr:([\w-]+):(allow|refuse)$/.exec(data)
+    if (contactRequest) {
+      // Only the bound chat and its numeric id decide (010 AC-6.4); anyone else's tap does nothing.
+      if (!this.check(ctx)) return void (await ctx.answerCallbackQuery())
+      const done = await this.deps.answerRequest?.(contactRequest[1], contactRequest[2] as 'allow' | 'refuse')
+      return void (await ctx.answerCallbackQuery(done ? { text: this.text('tg.answered') } : undefined))
     }
     const initiative = /^in:([\w-]+):(useful|notNow|never)$/.exec(data)
     if (initiative) return this.onInitiativeCallback(ctx, initiative[1], initiative[2] as InitiativeAnswer)

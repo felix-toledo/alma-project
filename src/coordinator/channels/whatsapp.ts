@@ -5,6 +5,10 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import makeWASocket, { Browsers, DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion, jidNormalizedUser, useMultiFileAuthState, type WAMessage } from 'baileys'
 import { toDataURL } from 'qrcode'
+import { bareAnswerTarget } from '../../shared/contacts/request'
+import type { SpaceKey } from '../../shared/contacts/space'
+import type { ContactsPort } from '../contacts/service'
+import { type PacedSocket, sendPaced } from '../contacts/paced-sender'
 import type { LiveEvent, Settings, Thread, WhatsAppSettings, WhatsAppStatus } from '../../shared/types'
 import { type MessageKey, type ParamsArg, translate } from '../../shared/i18n/messages'
 import { parseYesNo } from '../../shared/i18n/vocab'
@@ -33,6 +37,10 @@ export interface WhatsAppDeps {
   onEvent(listener: (event: LiveEvent) => void): () => void
   respondApproval(approvalId: string, decision: 'allow' | 'deny'): void
   onStatus(status: WhatsAppStatus): void
+  /** Which number this is for the contacts rules (spec 043): `whatsapp:personal` or `whatsapp:company:<id>`. */
+  space?: SpaceKey
+  /** Spec 043: who wrote decides what happens; without it every message in the self chat is the owner's, as before. */
+  contacts?: ContactsPort
 }
 
 export interface RecentMessage {
@@ -74,6 +82,8 @@ export class WhatsAppChannel {
   private pendingApproval: string | null = null
   private offEvents: (() => void) | null = null
   private retry: ReturnType<typeof setTimeout> | null = null
+  /** Ends every paced reply still waiting when the channel stops: a reply is never sent late (spec 043 AC-6.6). */
+  private halt = new AbortController()
 
   constructor(private deps: WhatsAppDeps) {}
 
@@ -136,6 +146,8 @@ export class WhatsAppChannel {
     this.retry = null
     this.offEvents?.()
     this.offEvents = null
+    this.halt.abort()
+    this.halt = new AbortController()
     this.socket?.end(undefined)
     this.socket = null
     this.setStatus({ state: 'off' })
@@ -180,19 +192,28 @@ export class WhatsAppChannel {
     const jid = message.key.remoteJid
     if (!jid || !message.message || jid === 'status@broadcast') return
     const at = Number(message.messageTimestamp ?? 0) * 1000
-    if (at && Date.now() - at > STALE_MS) return
+    const ageMs = at ? Date.now() - at : 0
+    if (at && ageMs > STALE_MS) return
     if (!message.key.fromMe) {
       // Someone else wrote to the user: remember it (since Alma started) so the agent can be asked about it.
       const text = textOf(message)
-      if (!text) return
-      this.learnName(message.key.participant ?? jid, message.pushName)
-      this.recent.push({ chat: jid, from: message.pushName || this.names.get(jidNormalizedUser(message.key.participant ?? jid)) || jid.split('@')[0], text, at: at || Date.now() })
-      if (this.recent.length > RECENT_LIMIT) this.recent.shift()
+      if (text) {
+        this.learnName(message.key.participant ?? jid, message.pushName)
+        this.recent.push({ chat: jid, from: message.pushName || this.names.get(jidNormalizedUser(message.key.participant ?? jid)) || jid.split('@')[0], text, at: at || Date.now() })
+        if (this.recent.length > RECENT_LIMIT) this.recent.shift()
+      }
+      // A private message from anyone else goes to the contacts rules: stored for the owner, never answered (spec 043 AC-4.1).
+      if (!jid.endsWith('@g.us') && !this.isSelfChat(socket, jid)) void this.handOver(message, jid, ageMs, text)
       return
     }
     if (!this.isSelfChat(socket, jid) || this.sent.has(message.key.id ?? '')) return
     let text = textOf(message)
     if (text.startsWith(MARK.trim())) return
+    // Only the linked account's own self chat is an owner turn, on any number (spec 043 AC-1.1).
+    if (this.deps.contacts) {
+      const verdict = await this.deps.contacts.inbound(this.space, { inbound: { channel: 'whatsapp', space: this.space, jid, isGroup: false, fromSelfAccount: true, ageMs, markedByAlma: false }, text: '', media: false })
+      if (verdict !== 'owner') return
+    }
     if (!text && message.message.audioMessage) {
       if (!this.deps.transcribe) return void this.reply(jid, this.text('chan.noVoice'))
       try {
@@ -205,6 +226,14 @@ export class WhatsAppChannel {
       }
     }
     if (!text) return
+    // A bare yes or no decides a contact's request only when it is the one thing waiting (spec 043 AC-3.9); with more, it says so and decides nothing.
+    const bare = parseYesNo(text)
+    const requestIds = bare ? (this.deps.contacts?.pendingRequestIds?.() ?? []) : []
+    if (bare && requestIds.length > 0) {
+      const target = bareAnswerTarget({ approvals: this.pendingApproval ? 1 : 0, requests: requestIds.length })
+      if (target.kind === 'many') return void this.reply(jid, this.text('contacts.request.useApp'))
+      if (target.kind === 'request') return void (await this.deps.contacts?.answerRequest?.(requestIds[0], bare === 'yes' ? 'allow' : 'refuse'))
+    }
     if (this.pendingApproval) {
       const answer = parseYesNo(text)
       if (answer) {
@@ -228,6 +257,44 @@ export class WhatsAppChannel {
     await this.reply(jid, answer)
   }
 
+  private get space(): SpaceKey {
+    return this.deps.space ?? 'whatsapp:personal'
+  }
+
+  private async handOver(message: WAMessage, jid: string, ageMs: number, text: string): Promise<void> {
+    const m = message.message
+    const media = !text && !!(m?.imageMessage || m?.audioMessage || m?.videoMessage || m?.documentMessage || m?.stickerMessage)
+    if (!text && !media) return
+    try {
+      await this.deps.contacts?.inbound(this.space, {
+        inbound: { channel: 'whatsapp', space: this.space, jid, ...(message.key.participant ? { participant: message.key.participant } : {}), isGroup: false, fromSelfAccount: false, ageMs, markedByAlma: text.startsWith(MARK.trim()) },
+        text,
+        media,
+        send: (reply) => this.sendPacedTo(jid, reply, message.key.id ? { remoteJid: jid, id: message.key.id, ...(message.key.participant ? { participant: message.key.participant } : {}) } : undefined)
+      })
+    } catch (error) {
+      console.error('[whatsapp] contacts:', (error as Error).name)
+    }
+  }
+
+  /** Read, wait, composing, send (spec 043 AC-6.1); dropped when the channel stops or reconnects on the way. */
+  private async sendPacedTo(jid: string, text: string, readKey?: { remoteJid: string; id: string; participant?: string }): Promise<'sent' | 'dropped'> {
+    const sleep = (ms: number, signal: AbortSignal): Promise<boolean> =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(!signal.aborted), ms)
+        signal.addEventListener('abort', () => (clearTimeout(timer), resolve(false)), { once: true })
+      })
+    const outcome = await sendPaced({ socket: () => this.socket as unknown as PacedSocket | null, sleep, random: Math.random }, { jid, text, readKey, signal: this.halt.signal })
+    if (outcome.result !== 'sent') return 'dropped'
+    if (outcome.id) this.sent.add(outcome.id)
+    return 'sent'
+  }
+
+  /** The owner pressed send on a drafted answer (spec 043 AC-3.6): the same pacing, no inbound message to mark read. */
+  sendToContact(handle: string, text: string): Promise<'sent' | 'dropped'> {
+    return this.sendPacedTo(`${handle}@s.whatsapp.net`, text)
+  }
+
   private async reply(jid: string, text: string): Promise<void> {
     if (!this.socket) return
     for (const piece of splitForTelegram(text, 4000)) {
@@ -249,6 +316,14 @@ export class WhatsAppChannel {
 
   // ---------------------------------------------------------------------------
   // For the agent's tools
+
+  /** The owner's own self chat on this number, with the robot mark and no pacing: not a message to anyone else (spec 043 AC-9.8). False when offline. */
+  async notifyOwner(text: string): Promise<boolean> {
+    const socket = this.socket
+    if (!socket?.user || this.status.state !== 'online') return false
+    await this.reply(jidNormalizedUser(socket.user.id), text)
+    return true
+  }
 
   /** `to`: a phone number with country code, or a contact name WhatsApp told us about. */
   async resolve(to: string): Promise<{ jid: string; label: string }> {
