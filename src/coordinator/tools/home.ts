@@ -2,6 +2,7 @@
 // cameras, and make modes and rules. Everything goes through the same HomeService the window uses.
 import * as z from 'zod/v4'
 import { formatDateTime } from '../../shared/i18n/format'
+import { cleanFlowData } from '../home/flow-secrets'
 import { translate } from '../../shared/i18n/messages'
 import { extractJson, isSensitive, planFromVision, type HomeThing } from '../../shared/home'
 import { attachmentIdInPath } from '../attachments/store'
@@ -266,6 +267,7 @@ function describeStep(step: Awaited<ReturnType<NonNullable<ToolContext['home']>[
     case 'form':
       lines.push(...Object.entries(step.errors).map(([field, error]) => `ERROR${field ? ` in ${field}` : ''}: ${error}`))
       if (step.qr) lines.push('There is a QR code to scan with the manufacturer\'s app: it is already open in the Home window. Ask the user to scan it and confirm, then call again with this flow_id and data {} .')
+      if (step.fields.some((f) => f.type === 'password')) lines.push('Password fields: do not ask for them and do not put them in data; Alma shows the user a card for each one when you continue.')
       if (step.fields.length) lines.push('Fields:', ...step.fields.map((f) => `- ${f.name} (${f.type}${f.required ? ', required' : ''})${f.label ? `: ${f.label}` : ''}${f.hint ? ` — ${f.hint}` : ''}${f.options ? ` · options: ${f.options.map((o) => `${o.value}=${o.label}`).join(' | ')}` : ''}${f.default !== undefined && f.default !== '' ? ` · default ${JSON.stringify(f.default)}` : ''}`))
       else if (!step.qr) lines.push('(No fields: call again with this flow_id and data {} to continue.)')
       break
@@ -285,17 +287,39 @@ function describeStep(step: Awaited<ReturnType<NonNullable<ToolContext['home']>[
   return lines.join('\n')
 }
 
+/** Continues a form step: the model's data loses any password field, and each password is typed by the person in a card (spec 059). */
+async function continueWithSecrets(service: NonNullable<ToolContext['home']>, flowId: string, data: Record<string, unknown>, ctx: ToolContext) {
+  const current = await service.hub.stepFlow(flowId, undefined, undefined, languageOf(ctx))
+  if (current.kind !== 'form') return service.hub.stepFlow(flowId, data, undefined, languageOf(ctx))
+  const { data: clean } = cleanFlowData(data, current.fields)
+  for (const field of current.fields.filter((f) => f.type === 'password')) {
+    if (!ctx.inputs) throw new ToolError('tool.home.secretNeedsPerson', { field: field.label ?? field.name })
+    const requestId = await service.beginSecret()
+    if (!requestId) throw new ToolError('tool.home.secretNeedsPerson', { field: field.label ?? field.name })
+    const outcome = await ctx.inputs.raise(
+      { kind: 'secret', requestId, label: { key: 'home.secret.card.title', params: { field: field.label ?? field.name, integration: current.title || current.handler } }, destination: { host: current.handler, slot: field.name } },
+      ctx.inputOrigin ?? 'desktop',
+      ctx.signal
+    )
+    const value = outcome === 'given' ? service.flowSecrets.take(requestId) : undefined
+    if (value !== undefined && value !== '') clean[field.name] = value
+    else if (field.required) throw new ToolError(outcome === 'expired' ? 'tool.home.secretExpired' : 'tool.home.secretCancelled', { field: field.label ?? field.name })
+  }
+  return service.hub.stepFlow(flowId, clean, undefined, languageOf(ctx))
+}
+
 export const homeAddDeviceTool = defineTool({
   name: 'home_add_device',
   description:
-    'Adds a device or a brand account (Tuya/Smart Life, eWeLink/Sonoff, Tapo/ONVIF cameras, Hue…) following the Home Assistant steps. First call: only `brand`. Each answer says what data it asks for; ask the user for it (they type the passwords and codes themselves) and keep calling with flow_id + data until it says “Added”. If it asks to scan a QR, the QR is shown in the Home window.',
+    'Adds a device or a brand account (Tuya/Smart Life, eWeLink/Sonoff, Tapo/ONVIF cameras, Hue…) following the Home Assistant steps. First call: only `brand`. Each answer says what data it asks for; ask the user for the other fields and keep calling with flow_id + data until it says “Added”. Password fields are NEVER asked in the chat nor passed in data: when you continue a step, Alma shows the user a card to type them and puts them in the step itself. If the user writes a password in the chat, do not use it and tell them to type it in the card. If it asks to scan a QR, the QR is shown in the Home window.',
   risk: 'write',
   standalone: true,
   schema: AddInput,
   async run(input, ctx) {
     const service = live(ctx)
     let step: Awaited<ReturnType<typeof service.hub.stepFlow>>
-    if (input.flow_id) step = await service.hub.stepFlow(input.flow_id, input.menu !== undefined ? undefined : input.data, input.menu, languageOf(ctx))
+    if (input.flow_id && input.menu === undefined && input.data !== undefined) step = await continueWithSecrets(service, input.flow_id, input.data, ctx)
+    else if (input.flow_id) step = await service.hub.stepFlow(input.flow_id, input.menu !== undefined ? undefined : input.data, input.menu, languageOf(ctx))
     else {
       if (!input.brand) throw new ToolError('tool.home.needBrand')
       const wanted = fold(input.brand)

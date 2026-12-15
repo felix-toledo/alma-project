@@ -244,5 +244,6 @@ export const home = {
   'integration.xiaomi_miio.hint': 'Xiaomi account or IP and token.',
   'integration.zha.name': 'Zigbee (ZHA)',
   'integration.zha.hint': 'Needs a USB Zigbee adapter.',
-  'home.engine.crashed': 'Home Assistant stopped several times (code {code}). {tail}'
+  'home.engine.crashed': 'Home Assistant stopped several times (code {code}). {tail}',
+  'home.secret.card.title': 'Type it yourself: {field} for {integration}'
 } as const

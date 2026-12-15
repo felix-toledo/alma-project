@@ -244,5 +244,6 @@ export const home = {
   'integration.xiaomi_miio.hint': 'Cuenta Xiaomi o IP y token.',
   'integration.zha.name': 'Zigbee (ZHA)',
   'integration.zha.hint': 'Necesita un adaptador Zigbee USB.',
-  'home.engine.crashed': 'Home Assistant se detuvo varias veces (código {code}). {tail}'
+  'home.engine.crashed': 'Home Assistant se detuvo varias veces (código {code}). {tail}',
+  'home.secret.card.title': 'Escribila vos: {field} de {integration}'
 } as const

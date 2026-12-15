@@ -483,3 +483,7 @@ export function ruleMatches(rule: JudgmentRule, change: { entityId: string; to: 
   if (rule.lastFiredAt && now.getTime() - rule.lastFiredAt < rule.cooldownMin * 60_000) return false
   return true
 }
+
+/** What the window sends for a form step: an empty optional field is left out, since HA takes an empty password as a password (spec 059). */
+export const submittedValues = (step: Pick<FlowStep, 'fields'>, values: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(values).filter(([name, value]) => !(value === '' && step.fields.some((f) => f.name === name && !f.required))))

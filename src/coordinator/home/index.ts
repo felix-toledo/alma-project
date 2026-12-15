@@ -8,6 +8,7 @@ import type { CoordinatorRequest, HomeRulesView, LiveEvent, Settings } from '../
 import type { Host } from '../tools/types'
 import type { Picture } from '../vision'
 import { HomeEngine } from './engine'
+import { FlowSecrets } from './flow-secrets'
 import { HomeHub, type StateChange } from './hub'
 import { autoPlace, PlanError, PlanStore, replaceFloorShape, sanitizePlan } from './plan'
 import { ToolError } from '../tools/types'
@@ -36,6 +37,8 @@ export class HomeService {
   readonly triggers: HomeTriggers
   /** Where pictures (camera stills, photos the user sends) are kept. */
   readonly inbox: string
+  /** Passwords typed in a card for a Home Assistant step (spec 059), held until the step takes them. */
+  readonly flowSecrets = new FlowSecrets()
   private connecting: Promise<void> = Promise.resolve()
 
   constructor(private deps: HomeDeps) {
@@ -145,6 +148,12 @@ export class HomeService {
 
   // ---------------------------------------------------------------------------
   // Window requests
+
+  /** Asks main for a request id with a sink that hands the typed value back here (spec 059); null when main refused. */
+  async beginSecret(): Promise<string | null> {
+    const reply = await this.deps.host.request({ action: 'home.secret.begin' })
+    return reply.ok && reply.message ? reply.message : null
+  }
 
   async handle(request: CoordinatorRequest): Promise<unknown> {
     switch (request.method) {

@@ -2,7 +2,7 @@
 // from the step itself (text, passwords, lists, a QR to scan), so every brand Home Assistant knows works here.
 import { ArrowLeft, ExternalLink, Loader2, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { popularIntegrations, type FlowField, type FlowStep, type HomeIntegration } from '../../../shared/home'
+import { popularIntegrations, submittedValues, type FlowField, type FlowStep, type HomeIntegration } from '../../../shared/home'
 import { useLanguage, useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
 import { Markdown } from '../components/Markdown'
@@ -175,7 +175,7 @@ export function AddDevice({ onClose, initialStep }: Props): React.JSX.Element {
               className="column"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!missing.length) void call(() => request<FlowStep>({ method: 'home.flow.step', flowId: step.flowId, data: values }))
+                if (!missing.length) void call(() => request<FlowStep>({ method: 'home.flow.step', flowId: step.flowId, data: submittedValues(step, values) }))
               }}
             >
               {step.description && (
