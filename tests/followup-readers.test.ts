@@ -17,6 +17,10 @@ const mailbox = vi.hoisted(() => ({
 }))
 vi.mock('imapflow', () => ({
   ImapFlow: class {
+    // The real client is an EventEmitter: the gateway listens for 'error' (spec 056 AC-4.1).
+    on() {
+      return this
+    }
     async connect() {
       if (mailbox.fail) throw mailbox.fail
     }
