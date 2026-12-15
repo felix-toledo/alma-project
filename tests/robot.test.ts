@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeLook, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotState, toolCostume, trackActivity } from '../src/shared/robot'
+import { normalizeLook, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
 
 describe('robot look', () => {
   it('falls back to the default for missing or invalid saved values', () => {
@@ -85,5 +85,18 @@ describe('robot activity', () => {
     const failed = trackActivity(QUIET_ACTIVITY, { type: 'run.finished', threadId: 't', error: 'x' }, 3000)
     expect(robotState('off', false, failed, 3100).mood).toBe('idle')
     expect(robotState('speaking', true, home, 1100)).toEqual({ mood: 'speaking', costume: 'home' })
+  })
+})
+
+describe('robot pointer', () => {
+  it('lets every click through when the pointer is off the robot', () => {
+    expect(robotPointer({ overRobot: false, overControl: true })).toEqual({ grab: false, seeThrough: false })
+    expect(robotPointer({ overRobot: false, overControl: false })).toEqual({ grab: false, seeThrough: false })
+  })
+  it('gives a control under the robot the click and turns the robot see-through', () => {
+    expect(robotPointer({ overRobot: true, overControl: true })).toEqual({ grab: false, seeThrough: true })
+  })
+  it('spins the robot only when nothing clickable is under it', () => {
+    expect(robotPointer({ overRobot: true, overControl: false })).toEqual({ grab: true, seeThrough: false })
   })
 })
