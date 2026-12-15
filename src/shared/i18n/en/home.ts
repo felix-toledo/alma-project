@@ -245,5 +245,18 @@ export const home = {
   'integration.zha.name': 'Zigbee (ZHA)',
   'integration.zha.hint': 'Needs a USB Zigbee adapter.',
   'home.engine.crashed': 'Home Assistant stopped several times (code {code}). {tail}',
-  'home.secret.card.title': 'Type it yourself: {field} for {integration}'
+  'home.secret.card.title': 'Type it yourself: {field} for {integration}',
+  'home.tab.monitor': 'Monitor ({count})',
+  'home.monitor.count': '{count} cameras · {online} online',
+  'home.monitor.none': 'No cameras yet',
+  'home.monitor.noneHint': 'Add a camera from "Add device" and it will show up here.',
+  'home.monitor.noSignal': 'No signal',
+  'home.monitor.offline': 'Camera offline',
+  'home.monitor.retry': 'Retry',
+  'home.monitor.open': 'View {name} large',
+  'home.monitor.grid': 'View all',
+  'home.monitor.full': 'Full screen',
+  'home.monitor.exitFull': 'Exit full screen',
+  'home.monitor.prev': 'Previous camera',
+  'home.monitor.next': 'Next camera'
 } as const

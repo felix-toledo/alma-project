@@ -7,7 +7,9 @@ import type { PublicSettings, VaultEntry } from '../../../shared/types'
 import { useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
 import { Icon } from '../umbra/Icon'
+import { monitorTiles } from '../../../shared/camera-monitor'
 import { AddDevice } from './AddDevice'
+import { CameraMonitor } from './CameraMonitor'
 import { DevicePanel } from './DevicePanel'
 import { FloorPlan } from './FloorPlan'
 import { control, KIND_ICON, statusText, toggleThing, TOGGLEABLE } from './homeLib'
@@ -16,7 +18,7 @@ import type { useHome } from './useHome'
 import './home.css'
 
 type HomeData = ReturnType<typeof useHome>
-type Tab = 'plan' | 'devices' | 'rules'
+type Tab = 'plan' | 'devices' | 'monitor' | 'rules'
 
 interface Props {
   settings: PublicSettings
@@ -33,7 +35,7 @@ const TAB_KEY = 'alma.home.tab'
 const savedTab = (): Tab => {
   try {
     const tab = localStorage.getItem(TAB_KEY)
-    return tab === 'devices' || tab === 'rules' ? tab : 'plan'
+    return tab === 'devices' || tab === 'monitor' || tab === 'rules' ? tab : 'plan'
   } catch {
     return 'plan'
   }
@@ -220,6 +222,7 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
   }
 
   const empty = !floor || floor.rooms.length === 0
+  const cameras = monitorTiles(home.snapshot.things, home.snapshot.areas, t('home.noRoom'))
   const byRoom = new Map<string, HomeThing[]>()
   for (const thing of home.snapshot.things) {
     const name = home.snapshot.areas.find((a) => a.id === thing.areaId)?.name ?? t('home.noRoom')
@@ -237,9 +240,15 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
           </span>
         </div>
         <nav className="home-tabs" role="tablist" aria-label={t('sidebar.mode.home')}>
-          {(['plan', 'devices', 'rules'] as Tab[]).map((id) => (
+          {(['plan', 'devices', 'monitor', 'rules'] as Tab[]).map((id) => (
             <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
-              {id === 'plan' ? t('home.tab.plan') : id === 'devices' ? t('home.tab.devices', { count: home.snapshot.things.length }) : t('home.tab.rules', { count: home.rules.automations.length + home.rules.judgment.length })}
+              {id === 'plan'
+                ? t('home.tab.plan')
+                : id === 'devices'
+                  ? t('home.tab.devices', { count: home.snapshot.things.length })
+                  : id === 'monitor'
+                    ? t('home.tab.monitor', { count: cameras.length })
+                    : t('home.tab.rules', { count: home.rules.automations.length + home.rules.judgment.length })}
             </button>
           ))}
         </nav>
@@ -435,6 +444,8 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
             {selectedThing && <DevicePanel thing={selectedThing} areas={home.snapshot.areas} baseUrl={home.engine?.url} onClose={() => setSelected(null)} />}
           </div>
         )}
+
+        {tab === 'monitor' && <CameraMonitor tiles={cameras} baseUrl={home.engine?.url} />}
 
         {tab === 'rules' && <RulesPanel rules={home.rules} scenes={home.snapshot.scenes} />}
       </div>
