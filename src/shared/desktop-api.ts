@@ -2,10 +2,33 @@ import type { ReadFailure } from './attach/rules'
 import type { BrowserPanelApi } from './browser/bar'
 import type { MailAccountError, MailAccountInput } from './mail/accounts'
 import type { UiPrefsPatch } from './settings-registry'
+import type { SkillProblem, SkillReview, ZipProblem } from './skills'
+import type { CatalogRow, SwitchResult } from './mcp-catalog'
 import type { InputOutcome } from './input/request'
-import type { CoordinatorMessage, InputRequestView, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from './types'
+import type { CoordinatorMessage, InputRequestView, InstagramStatus, McpServerStatus, PublicSettings, RequestEnvelope, SecretProviderId } from './types'
 
 /** What `mail.saveAccount` answers: the account's id and the new settings, or why it was refused (spec 049 AC-1.3, AC-1.4). */
+/** The window's doors into the skills folder (spec 056 §3.8): every write is main's. */
+export interface SkillsDesktopApi {
+  setEnabled(name: string, on: boolean): Promise<void>
+  /** Opens a native picker and reads the choice into a review; nothing is copied before `confirmImport`. undefined = cancelled. */
+  review(kind: 'folder' | 'zip'): Promise<SkillReview | { ok: false; problems: ZipProblem[] } | undefined>
+  confirmImport(reviewId: string, resolution: 'create' | 'rename' | 'replace', newName?: string): Promise<{ ok: true } | { ok: false; problems: SkillProblem[] }>
+  discardReview(reviewId: string): Promise<void>
+  restoreStarters(): Promise<void>
+  restoreOriginal(name: string): Promise<void>
+  showNewVersion(name: string): Promise<string>
+  remove(name: string): Promise<{ ok: true } | { ok: false; problems: SkillProblem[] }>
+}
+
+/** The bundled MCP catalog (spec 056 S5). The window sends the live statuses; it starts or ends a sign-in itself after a switch. */
+export interface CatalogDesktopApi {
+  list(statuses: McpServerStatus[]): Promise<CatalogRow[]>
+  switchOn(id: string, answers?: Record<string, string>, secrets?: Record<string, string>): Promise<SwitchResult>
+  switchOff(id: string): Promise<{ ok: boolean }>
+  remove(id: string): Promise<{ ok: boolean }>
+}
+
 export type SaveAccountAnswer = { ok: true; id: string; settings: PublicSettings } | { ok: false; error: MailAccountError }
 
 /** What `attach.inspect` says about a path the page holds (spec 030 AC-1.9). */
@@ -20,6 +43,8 @@ export type PathRead = { ok: true; name: string; size: number; base64: string } 
 /** The API the preload exposes to the renderer as `window.desktop`. */
 export interface DesktopApi {
   platform: string
+  /** Gives the window its keyboard and mouse back after a native confirm/alert (Electron leaves it dead on Windows). */
+  refocus(): void
   coordinator: {
     send(message: RequestEnvelope): void
     /** 80 ms of mono 16 kHz Int16 microphone audio for the voice assistant. */
@@ -56,6 +81,8 @@ export interface DesktopApi {
     connect(): Promise<InstagramStatus>
     disconnect(): Promise<InstagramStatus>
   }
+  skills: SkillsDesktopApi
+  catalog: CatalogDesktopApi
   browser: {
     /** «Forget» in Settings (spec 037 AC-4.4): the cookies and storage of a saved site, a sign-in provider or (`'all'`) every site go at once. */
     forget(target: { host: string; provider?: string } | 'all'): Promise<void>

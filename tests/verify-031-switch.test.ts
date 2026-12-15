@@ -173,7 +173,7 @@ describe('031 verify: the sub-switch (US-2)', () => {
 
   it('AC-1.5 (031 verify) [structural] main strips the coordinator\'s settings.patch before applying it', () => {
     const source = readFileSync(join(root, 'src', 'main', 'index.ts'), 'utf8')
-    expect(source).toMatch(/settings\.update\(stripRemotePatch\(message\.patch\)\)/)
+    expect(source).toMatch(/settings\.update\(stripRemotePatch\(message\.patch\)(, 'coordinator')?\)/)
   })
 
   it('AC-1.5 (031 verify) no tool, agent or coordinator module outside the remote channel reads or writes the sub-switch', () => {

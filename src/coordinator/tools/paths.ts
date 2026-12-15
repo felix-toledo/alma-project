@@ -43,3 +43,27 @@ export function displayPath(workspace: string, absolute: string): string {
 export function inboxFileName(name: string): string {
   return sanitizeFileName(name)
 }
+
+// Spec 056 BR-10, AC-2.14: no agent tool writes inside the skills folder; only the skill tools do, through main.
+const protectedDirs: string[] = []
+/** Called once at start-up with the skills folder. */
+export function protectFolder(dir: string): void {
+  protectedDirs.push(dir)
+}
+export const protectedFolders = (): string[] => protectedDirs
+
+/** Refuses a target that resolves (symlinks and junctions followed) inside a protected folder. */
+export function denyInside(target: string): void {
+  const real = realpathOfExistingAncestor(target)
+  for (const dir of protectedDirs) {
+    const guarded = existsSync(dir) ? realpathSync(dir) : resolve(dir)
+    if (isInside(guarded, real) || isInside(resolve(dir), real)) throw new ToolError('tool.skill.protected')
+  }
+}
+
+/** For the tools that write: the workspace rules, plus the protected folders. */
+export function resolveForWrite(workspace: string, path: string): string {
+  const target = resolveInWorkspace(workspace, path)
+  denyInside(target)
+  return target
+}

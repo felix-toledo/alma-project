@@ -19,13 +19,14 @@ import {
   type UtilityProcess
 } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { cpSync, existsSync, realpathSync, statSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type {
   CoordinatorToParent,
   HostRequest,
+  McpServerStatus,
   ParentToCoordinator,
   PublicSettings,
   RemoteSettings,
@@ -33,6 +34,7 @@ import type {
   Settings
 } from '../shared/types'
 import { audit, initAudit } from '../shared/audit'
+import { CatalogSchema, catalogIssues, type CatalogEntry } from '../shared/mcp-catalog'
 import { createSecretStage, fillSecrets, StagedSecrets } from '../shared/mcp-connect'
 import { unmaskMcp } from '../shared/mcp-secrets'
 import { translate } from '../shared/i18n/messages'
@@ -60,6 +62,9 @@ import { movedExclusions } from './remote-exclusions'
 import { type TrackerInput, type TrackerState, trackPresence } from './presence'
 import { renderSvgToPng } from './render'
 import { decrypt, encrypt, SECRET_PROVIDERS, secretsProtected, SettingsStore } from './settings'
+import { applyFromAgent, skillsHandlers, type SkillsIpcDeps } from './skills-ipc'
+import { createCatalog } from './catalog'
+import { createSkillsStore, type SkillsStore } from './skills-store'
 
 // Separate profile (settings + conversations) for testing or portable use.
 if (process.env.ALMA_USER_DATA) app.setPath('userData', process.env.ALMA_USER_DATA)
@@ -87,6 +92,19 @@ if (!app.requestSingleInstanceLock()) {
 protocol.registerSchemesAsPrivileged([{ scheme: 'alma-vault', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 
 const RESOURCES = join(__dirname, '../../resources')
+
+/** The bundled MCP catalog; a broken file means no catalog, never a broken start. */
+function loadCatalog(): CatalogEntry[] {
+  try {
+    const catalog = CatalogSchema.parse(JSON.parse(readFileSync(join(RESOURCES, 'mcp-catalog.json'), 'utf8')))
+    const issues = catalogIssues(catalog)
+    if (issues.length) throw new Error(issues.join('; '))
+    return catalog.entries
+  } catch (error) {
+    console.error('[catalog] not loaded:', (error as Error).message)
+    return []
+  }
+}
 const startHidden = process.argv.includes('--hidden')
 
 let settings: SettingsStore
@@ -119,11 +137,69 @@ function watchPresence(): void {
   powerMonitor.on('suspend', () => trackAndPost({ type: 'suspend', now: Date.now(), idleSec: idleSec() }))
   powerMonitor.on('unlock-screen', () => trackAndPost({ type: 'unlock', now: Date.now() }))
   powerMonitor.on('resume', () => trackAndPost({ type: 'resume', now: Date.now() }))
-  setInterval(() => trackAndPost({ type: 'poll', now: Date.now(), idleSec: idleSec() }), IDLE_POLL_MS)
+  setInterval(() => {
+    trackAndPost({ type: 'poll', now: Date.now(), idleSec: idleSec() })
+    // The same poll, no new timer: the initiative engine holds the desktop while the person is locked or away (035 AC-3.4).
+    postToCoordinator({ type: 'activity', locked: presence.locked, idleSec: idleSec() })
+  }, IDLE_POLL_MS)
+}
+
+/** The skills folder, its store and the doors that open from the window and from agents (spec 056). */
+let skillsStore: SkillsStore | undefined
+function skillsDeps(): SkillsIpcDeps {
+  skillsStore ??= createSkillsStore({
+    folder: join(app.getPath('userData'), 'skills'),
+    bundled: join(RESOURCES, 'skills'),
+    tempRoot: join(app.getPath('userData'), 'skills-tmp'),
+    state: { get: () => settings.get().skills, set: (next) => void settings.setSkills(next) },
+    audit: (action, detail, actor) => audit({ action, actor: actor === 'agent' ? 'agent' : 'user', target: detail.skill, outcome: 'ok', detail: { ...(detail.files === undefined ? {} : { files: detail.files }) } })
+  })
+  return {
+    store: skillsStore,
+    state: { get: () => settings.get().skills, set: (next) => void settings.setSkills(next) },
+    hasWindow: () => !!mainWindow,
+    changed: () => {
+      pushSettings(settings.get())
+      mainWindow?.webContents.send('settings:changed')
+    },
+    pick: async (kind) => {
+      const result = await dialog.showOpenDialog(mainWindow!, kind === 'folder' ? { properties: ['openDirectory'] } : { properties: ['openFile'], filters: [{ name: 'zip', extensions: ['zip'] }] })
+      return result.canceled ? undefined : result.filePaths[0]
+    }
+  }
+}
+
+/**
+ * The Catalog view's service (spec 056 S5). It saves through the window's own `updateSettings` (so the native confirmation of a
+ * local program is the one of 017). The window holds the live statuses and the sign-in requests (they travel to the coordinator
+ * on its own channel), so it sends the statuses with `catalog:list` and starts or ends a login itself after a switch.
+ */
+let catalogStatuses = new Map<string, McpServerStatus>()
+let catalogService: ReturnType<typeof createCatalog> | undefined
+function catalogApi(): ReturnType<typeof createCatalog> {
+  catalogService ??= createCatalog({
+    data: { entries: loadCatalog() },
+    settings: () => settings.get(),
+    status: (name) => catalogStatuses.get(name),
+    updateSettings: (patch) => void updateSettings(patch),
+    saveCatalogState: (next) => void settings.setCatalog(next),
+    login: async () => undefined,
+    logout: async () => undefined,
+    pathKind: (path) => {
+      try {
+        return statSync(path).isDirectory() ? 'folder' : 'file'
+      } catch {
+        return 'none'
+      }
+    }
+  })
+  return catalogService
 }
 
 function pushSettings(updated: Settings): void {
   postToCoordinator({ type: 'settings', settings: updated })
+  // A saved login a Do run used may have lost its right (057 AC-6.24).
+  browser?.settingsChanged()
   applyBackgroundSettings(updated)
   applyVoiceHotkey(updated)
 }
@@ -459,6 +535,8 @@ async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; m
   if (isBrowserRequest(request)) return browserManager().handle(request)
   if (isOAuthRequest(request)) return oauthHandler()(request)
   switch (request.action) {
+    case 'skills.apply':
+      return applyFromAgent(skillsDeps(), request.change)
     case 'settings.apply':
       return 'changes' in request ? applySettingsChanges(request) : applyAgentSettings(request)
     case 'ui.prefs':
@@ -578,7 +656,9 @@ function startCoordinator(): void {
     serviceName: 'Alma Coordinator',
     stdio: 'inherit'
   })
-  postToCoordinator({ type: 'init', dataDir: app.getPath('userData'), settings: settings.get(), packaged: app.isPackaged, defaultVaultPath: defaultVaultPath() })
+  // Spec 056: stale reviews go, and the starter skills are copied or upgraded (BR-19, BR-20) before the first run reads the folder.
+  void skillsDeps().store.sweep().then(() => skillsDeps().store.syncStarters()).then(() => pushSettings(settings.get())).catch((error: Error) => console.error('[skills] starter sync failed:', error.message))
+  postToCoordinator({ type: 'init', dataDir: app.getPath('userData'), settings: settings.get(), packaged: app.isPackaged, defaultVaultPath: defaultVaultPath(), catalog: loadCatalog() })
   coordinator.on('message', (message: CoordinatorToParent) => {
     switch (message.type) {
       case 'browser.siteAllow': {
@@ -611,7 +691,7 @@ function startCoordinator(): void {
         notify(message.title, message.body, message.threadId, message.always)
         break
       case 'settings.patch':
-        pushSettings(settings.update(stripRemotePatch(message.patch)))
+        pushSettings(settings.update(stripRemotePatch(message.patch), 'coordinator'))
         mainWindow?.webContents.send('settings:changed')
         break
       case 'remote.devices':
@@ -781,6 +861,11 @@ function changedKeys(patch: Record<string, unknown>): string[] {
 }
 
 function registerIpc(): void {
+  ipcMain.on('window:refocus', (event) => {
+    if (!isTrusted(event) || !mainWindow || mainWindow.isDestroyed()) return
+    mainWindow.blur()
+    mainWindow.focus()
+  })
   // Hand the renderer a direct MessagePort to the coordinator.
   ipcMain.on('coordinator:connect', (event) => {
     if (!isTrusted(event)) return
@@ -867,6 +952,36 @@ function registerIpc(): void {
   )
   handle('attach:inspect', (_event, path: unknown) => inspectGranted(path as string, attachGrants))
   handle('attach:read', (_event, path: unknown) => readGranted(path as string, attachGrants))
+
+  handle('catalog:list', (_event, statuses: unknown) => {
+    catalogStatuses = new Map((Array.isArray(statuses) ? (statuses as McpServerStatus[]) : []).map((s) => [s.name, s]))
+    return catalogApi().list()
+  })
+  handle('catalog:switch-on', async (_event, id: unknown, answers: unknown, secrets: unknown) => {
+    const result = await catalogApi().switchOn(String(id), (answers ?? {}) as Record<string, string>, (secrets ?? {}) as Record<string, string>)
+    mainWindow?.webContents.send('settings:changed')
+    return result
+  })
+  handle('catalog:switch-off', (_event, id: unknown) => {
+    const result = catalogApi().switchOff(String(id))
+    mainWindow?.webContents.send('settings:changed')
+    return result
+  })
+  handle('catalog:remove', async (_event, id: unknown) => {
+    const result = await catalogApi().remove(String(id))
+    mainWindow?.webContents.send('settings:changed')
+    return result
+  })
+
+  const skillsApi = (): ReturnType<typeof skillsHandlers> => skillsHandlers(skillsDeps())
+  handle('skills:set-enabled', (_event, name: unknown, on: unknown) => skillsApi().setEnabled(name, on))
+  handle('skills:review', (_event, kind: unknown) => skillsApi().review(kind))
+  handle('skills:confirm-import', (_event, id: unknown, resolution: unknown, newName: unknown) => skillsApi().confirmImport(id, resolution, newName))
+  handle('skills:discard-review', (_event, id: unknown) => skillsApi().discardReview(id))
+  handle('skills:restore-starters', () => skillsApi().restoreStarters())
+  handle('skills:restore-original', (_event, name: unknown) => skillsApi().restoreOriginal(name))
+  handle('skills:show-new-version', (_event, name: unknown) => skillsApi().showNewVersion(name))
+  handle('skills:delete', (_event, name: unknown) => skillsApi().remove(name))
 
   handle('dialog:pickFolder', async (): Promise<string | null> => {
     const result = await dialog.showOpenDialog(mainWindow!, { properties: ['openDirectory', 'createDirectory'] })

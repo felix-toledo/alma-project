@@ -1,5 +1,6 @@
 import * as z from 'zod/v4'
 import { translateText, type MessageKey, type ParamsArg } from '../../shared/i18n/messages'
+import type { RoutineJudgePort } from '../../shared/routines/judge'
 import type { AgentProfile, HostRequest, Language, McpServerStatus, PendingApproval, ProviderId, Routine, Settings, ToolText } from '../../shared/types'
 import type { AttachmentReader } from '../attachments/store'
 import type { RecentMessage } from '../channels/whatsapp'
@@ -7,11 +8,15 @@ import type { CompanyEngine } from '../company/engine'
 import type { Company } from '../../shared/types'
 import type { KnowledgeBase } from '../knowledge/base'
 import type { HomeService } from '../home'
+import type { SkillsReader } from '../skills-reader'
 import type { FollowupHost } from '../../shared/followup/tool'
 import type { SearchHost } from './search/types'
 import type { MailGateway } from './email'
 import type { RunKind } from '../../shared/browser/offers'
 import type { InputOrigin, InputOutcome, InputRequestSpec } from '../../shared/input/request'
+import type { ListResult } from '../../shared/calendar/format'
+import type { CatalogEntry } from '../../shared/mcp-catalog'
+import type { CalendarWritePort } from '../calendar/google/write-port'
 
 /**
  * read: never needs approval. write/exec: go through the approval policy.
@@ -32,6 +37,12 @@ export const languageOf = (ctx: Pick<ToolContext, 'language' | 'settings'>): Lan
 
 /** Scalars only: what a tool may put in the audit line of its own (ids and counts, never what the person wrote). */
 export type AuditDetail = Record<string, string | number | boolean | null>
+
+/** What `calendar_list_events` may use of the calendar service (spec 050): it can read events and nothing else, never an address. */
+export interface CalendarToolPort {
+  zone(): string
+  eventsBetween(range: { from: Date; to: Date }, opts: { calendars?: string[] }, signal: AbortSignal): Promise<ListResult>
+}
 
 /** What `create_company` / `edit_company` need from the shell (spec 029): injected so tests fake all of it. */
 export interface CompanyAuthoringHost {
@@ -87,6 +98,12 @@ export interface ToolContext {
   threadId?: string
   /** The agent running the tool. */
   agentId?: string
+  /** Read-only view of the skills folder (spec 056); absent where skills are not offered. */
+  skills?: SkillsReader
+  /** The bundled MCP catalog (spec 056); `connect_mcp` proposes its entries first. */
+  catalog?: readonly CatalogEntry[]
+  /** Spec 058: the cheap judge of "is this routine the same as a saved one"; absent means the code fallback decides. */
+  routineJudge?: RoutineJudgePort
   /** Persists the routine list (main owns settings). */
   saveRoutines?(routines: Routine[]): void
   /** Sends a message to the user's own Telegram chat; false if Telegram isn't connected. */
@@ -101,6 +118,10 @@ export interface ToolContext {
   sendTelegramPhoto?(jpeg: Buffer, caption: string): Promise<boolean>
   /** The attachments store, for `read_attachment` (spec 030): ids in, files out, no listing. */
   attachments?: AttachmentReader
+  /** Present only in a run the owner talks to (spec 050 BR-12). */
+  calendars?: CalendarToolPort
+  /** Present only where the calendar write tools are offered (spec 053 AC-5.9): events only, never a token. */
+  calendarsWrite?: CalendarWritePort
   /** Present only in a run that may create or edit companies (spec 029). */
   authoring?: CompanyAuthoringHost
   /** Web search state shared by every run (spec 044): the rests, the monthly spend and the rejected-key notice. */
@@ -117,12 +138,16 @@ export interface ToolContext {
   inputOrigin?: InputOrigin
   /** Spec 036: how the run began (attended or not, asked for or not, the channel). Absent means an attended desktop run. */
   runKind?: RunKind
+  /** A Do run (spec 057 AC-6.27): true when nobody is watching, so the hand-over is not possible; the card says so and the run ends. */
+  doNeedsPerson?(): boolean
   /** Spec 036 AC-4.9: what the person themself wrote in this conversation; never a tool result, a page or an automatic notice. */
   personTexts?: string[]
   /** Spec 036: what the browser tools of this run did, created with the run (hosts for the unattended note, whether a page was read, whether the provider notice was shown). */
   browserLog?: BrowserLog
   /** Spec 036 AC-7.5: shows the one-time notice of the provider that receives a screenshot; absent where there is no one to show it to. */
   providerNotice?(provider: ProviderId): Promise<void>
+  /** Spec 043 AC-5.5: the quarantined summariser's call (no tools); absent when no model is available. */
+  summarise?(framedTexts: string[]): Promise<string>
   /** The user's linked WhatsApp, when it's turned on. */
   whatsapp?: {
     resolve(to: string): Promise<{ jid: string; label: string }>
@@ -151,6 +176,8 @@ export interface ToolDefinition<I = unknown> {
   standingAllow?(input: I, ctx: ToolContext, preview?: PendingApproval['preview']): boolean
   /** Every outcome (including a call refused by `validate` or a missing required preview, before any card) is audited under this action, with the detail the tool reports, instead of the generic `tool.authorize` / `tool.run`. */
   auditAction?: string
+  /** The same, only in a Do run (spec 057 AC-6.18): the tool keeps its ordinary audit everywhere else. */
+  doAuditAction?: string
   /** The run cuts a result to the middle at this many characters instead of the default; only for a tool whose own limit is higher (`read_attachment`). */
   maxResultChars?: number
 }
@@ -199,6 +226,7 @@ export function defineTool<S extends z.ZodType>(tool: {
   alwaysAsk?(input: z.infer<S>, ctx: ToolContext): boolean
   standingAllow?(input: z.infer<S>, ctx: ToolContext, preview?: PendingApproval['preview']): boolean
   auditAction?: string
+  doAuditAction?: string
   maxResultChars?: number
 }): ToolDefinition {
   return tool as unknown as ToolDefinition

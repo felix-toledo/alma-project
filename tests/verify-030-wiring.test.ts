@@ -59,7 +59,7 @@ describe('AC-5.4 / AC-6.2 / AC-6.7 (030 verify) coordinator wiring', () => {
   })
 
   it('AC-1.3 (030 verify) chat.send hands the ids to the run and nothing else about the files', () => {
-    expect(coordinator).toContain('startRun(request.threadId, request.text, { attachments: request.attachments })')
+    expect(coordinator).toContain('startRun(request.threadId, request.text, { attachments: request.attachments, skill: request.skill })')
   })
 
   it('AC-4.7 (030 verify) the run context carries the store, so sub-agents (which inherit the context) can read by id', () => {

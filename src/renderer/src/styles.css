@@ -820,7 +820,8 @@ pre.code.diff-add {
 .modal-body {
   flex: 1;
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -830,6 +831,8 @@ pre.code.diff-add {
   gap: 2px;
   padding: 12px 8px;
   border-right: 1px solid var(--border);
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .tabs button {
@@ -844,10 +847,16 @@ pre.code.diff-add {
 
 .tab-content {
   overflow-y: auto;
+  min-height: 0;
   padding: 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.tab-content > *,
+.tabs > button {
+  flex-shrink: 0;
 }
 
 .card {
@@ -989,6 +998,26 @@ pre.code.diff-add {
   border-top: none;
 }
 
+.catalog-logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.catalog-logo svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
 /* ---------- media, posts, routines ---------- */
 
 .tool-media {
@@ -1071,8 +1100,47 @@ pre.code.diff-add {
   min-width: 0;
 }
 
+.proposal-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
 .proposal-flags {
   margin-top: 8px;
+}
+
+/* Calendars (spec 050): a 44 px target around a round swatch that is filled by a palette token only. */
+.calendar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.calendar-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.calendar-swatch span {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+
+.calendar-swatch.selected span {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* MCP server proposal on the approval card: model-written text wraps, the old and new entries sit side by side. */
@@ -1263,4 +1331,29 @@ pre.code.diff-add {
 :root[data-motion='off'] .backdrop,
 :root[data-motion='off'] .backdrop * {
   animation-play-state: paused;
+}
+
+.rec-view {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rec-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

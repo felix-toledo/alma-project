@@ -5,6 +5,8 @@ export interface SavedEntry {
   host: string
   /** Set for a sign-in provider's whole-account login (BR-5). */
   provider?: string
+  /** «Also for recommended tasks» (spec 057 AC-6.22): a Do run may use this saved login. Off unless the person set it; removed with the entry. */
+  forRecommended?: boolean
 }
 
 // BR-5: the sign-in hosts of the big providers; a host and its subdomains.

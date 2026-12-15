@@ -75,6 +75,18 @@ function SavedLogins({ config, save }: { config: Config; save: Save }): React.JS
           </span>
         ))}
       </div>
+      {config.saved.map((entry) => (
+        <label key={`rec-${entry.host}`} className="check">
+          <input
+            type="checkbox"
+            checked={entry.forRecommended === true}
+            disabled={!config.keepLogins}
+            onChange={(e) => void save({ saved: config.saved.map((s) => (s === entry ? { ...s, forRecommended: e.target.checked } : s)) })}
+          />
+          {t('browser.saved.forRecommended', { host: label(entry) })}
+        </label>
+      ))}
+      {config.saved.length > 0 && <p className="muted small">{t('browser.saved.forRecommendedHint')}</p>}
       {config.saved.length > 1 && (
         <button className="ghost" onClick={forgetAll}>
           {t('browser.saved.forgetAll')}

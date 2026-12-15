@@ -13,15 +13,23 @@ import type { FollowupHost } from '../shared/followup/tool'
 import { compactHistory } from './context'
 import { frameAutomatic } from '../shared/initiative/frame'
 import { FOLLOWUP_RULE } from './prompts/initiative'
-import { CHANNEL_GUIDES, companyBlock, DELEGATE_BLOCK, environmentBlock, fragmentsBlock, HOME_GUIDE, KNOWLEDGE_GUIDE, memoriesBlock, replyLanguageRule, SUBAGENT_BLOCK } from './prompts/system'
+import { instructionsBlock, readInstructions } from '../shared/instructions'
+import { assemblePrompt, offersGlobalInstructions, type PromptInputs } from './prompts/layers'
+import { CHANNEL_GUIDES,companyBlock, DELEGATE_BLOCK, environmentBlock, fragmentsBlock, HOME_GUIDE, KNOWLEDGE_GUIDE, memoriesBlock, replyLanguageRule, ROUTINES_RULE, SUBAGENT_BLOCK } from './prompts/system'
 import type { KnowledgeBase } from './knowledge/base'
 import { knowledgeTools } from './knowledge/tools'
 import type { McpToolPort } from './mcp-oauth'
 import { type InputOrigin, inputOriginOf } from '../shared/input/request'
 import { getProvider } from './providers'
 import type { ToolSpec } from './providers/types'
+import type { CatalogEntry } from '../shared/mcp-catalog'
 import { builtinToolsByName } from './tools'
 import { companyTools } from './tools/company'
+import { calendarToolsAllowed } from '../shared/calendar/audience'
+import { calendarListEventsTool } from './tools/calendar'
+import { calendarWriteTools } from './tools/calendar-write'
+import { googleToolsAllowed } from '../shared/calendar/google/policy'
+import type { CalendarWritePort } from './calendar/google/write-port'
 import { companyAuthoringTools, offersCompanyAuthoring } from './tools/company-authoring'
 import { connectMcpTool, offersMcpConnect } from './tools/mcp-connect'
 import { getSettingsTool, offersSettingsTools, updateSettingsTool } from './tools/settings'
@@ -31,6 +39,7 @@ import { followUpTool, offersFollowups } from './tools/followup'
 import { browserTools } from './tools/browser'
 import { browserActionTools } from './tools/browser-actions'
 import { offersBrowser, offersBrowserActions, type RunKind } from '../shared/browser/offers'
+import { effectiveRisk } from '../shared/recommendation/browser'
 import { BROWSE_ONLY_IF_NEEDED_SENTENCE, CAPTCHA_SENTENCE, HANDOFF_FIRST_SENTENCE, PAGE_TEXT_SENTENCE, PREFER_BROWSER_TOOLS_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE } from '../shared/browser/frame'
 import { CHROME_MCP } from '../shared/browser/chrome-preset'
 import { browserReply } from '../shared/browser/reply'
@@ -38,13 +47,17 @@ import { BROWSER_MAX_TURNS } from '../shared/browser/limits'
 import { personTextsOf } from '../shared/browser/person-texts'
 import { hostsNote } from '../shared/browser/hosts-note'
 import { OFFICE_GUIDE } from './tools/office'
+import { offersSkillAuthoring, offersSkills, skillAuthoringTools, skillTools } from './tools/skills'
+import type { SkillsReader } from './skills-reader'
+import { skillsBlock, skillsVisible } from '../shared/skills'
+import type { RoutineJudgePort } from '../shared/routines/judge'
 import { routineTools } from './tools/routines'
 import { emailConfigured, emailTools } from './tools/email'
 import { sendTelegramTool } from './tools/telegram'
 import { endVoiceConversationTool } from './tools/voice'
 import { webTools } from './tools/web'
 import { whatsAppTools } from './tools/whatsapp'
-import { jsonSchemaOf, ToolError, type BrowserLog, truncateMiddle, type AuditDetail, type CompanyAuthoringHost, type Host, type McpConnectPort, type ToolContext, type ToolDefinition } from './tools/types'
+import { jsonSchemaOf, ToolError, type BrowserLog, truncateMiddle, type AuditDetail, type CalendarToolPort, type CompanyAuthoringHost, type Host, type McpConnectPort, type ToolContext, type ToolDefinition } from './tools/types'
 import type { SearchHost } from './tools/search/types'
 
 const MAX_ITERATIONS = 80
@@ -101,16 +114,38 @@ export interface RunContext {
   search?: SearchHost
   /** Spec 035: the follow-ups; offered only where `offersFollowups` says so. */
   followups?: FollowupHost | null
+  /** Spec 058: the judge of the duplicate check in the create routine and reminder tools. */
+  routineJudge?: RoutineJudgePort
+  /** Spec 050: the calendars; the tool is offered only where `calendarToolsAllowed` says so. */
+  calendars?: CalendarToolPort | null
+  /** Spec 053: the write tools' port; offered only where `googleToolsAllowed` says so and an account is connected. */
+  calendarsWrite?: CalendarWritePort | null
   /** Spec 036: how the run began; an unattended run with none counts as not asked for, so it gets no browser. */
   runKind?: RunKind
   /** Spec 036: false for a contact's or an unknown sender's turn (043). Absent reads as the owner's own. */
   ownerTurn?: boolean
+  /** Read-only view of the skills folder (spec 056); the block and the two read tools need it. */
+  skills?: SkillsReader
+  catalog?: readonly CatalogEntry[]
+  /** `/name` for this turn only (spec 056 AC-2.5); re-checked here: enabled, valid and allowed for the agent. */
+  forcedSkill?: string
   /** Every model turn's token usage (company budgets). */
   onUsage?(usage: Usage, provider: ProviderId): void
+  /** Asked before each model turn; false ends the run before the call (a Do run's spending cap, spec 057 AC-6.7). */
+  beforeCall?(): boolean
+  /** See `ToolContext.doNeedsPerson`. */
+  doNeedsPerson?(): boolean
+  /**
+   * Spec 043 (R-1): a run limited to exactly these tools with a fixed system text. No profile tools, app tools, delegation,
+   * MCP, memory or skills are added, and a name outside the list never reaches `authorize` or a tool.
+   */
+  toolset?: { tools: ToolDefinition[]; system: string }
+  /** Spec 043 AC-5.5: the quarantined summariser, used by `whatsapp_recent` when the switch is on. */
+  summarise?: ToolContext['summarise']
 }
 
 const browserOffered = (ctx: RunContext): boolean =>
-  offersBrowser({ depth: ctx.depth, unattended: !!ctx.unattended, unattendedAsked: ctx.runKind?.asked ?? false, hasSeat: !!ctx.company, channel: ctx.thread.channel, ownerTurn: ctx.ownerTurn ?? true, switchOn: ctx.getSettings().browser.enabled })
+  offersBrowser({ depth: ctx.depth, unattended: !!ctx.unattended, unattendedAsked: ctx.runKind?.asked ?? false, hasSeat: !!ctx.company, channel: ctx.thread.channel, ownerTurn: ctx.ownerTurn ?? true, switchOn: ctx.getSettings().browser.enabled, doRun: ctx.runKind?.do === true })
 
 /** Whether the owner's Telegram turn has the window open and visible, asked once at the start of the run (spec 037 AC-1.10). */
 const windowStates = new WeakMap<RunContext, { open: boolean; visible: boolean }>()
@@ -125,6 +160,7 @@ const browserActionsOffered = (ctx: RunContext): boolean => {
     channel: ctx.thread.channel,
     ownerTurn: ctx.ownerTurn ?? true,
     switchOn: ctx.getSettings().browser.enabled,
+    doRun: ctx.runKind?.do === true,
     actionsOn: ctx.getSettings().browser.actions,
     windowOpen: window?.open ?? false,
     windowVisible: window?.visible ?? false
@@ -164,9 +200,13 @@ export function appTools(ctx: RunContext): ToolDefinition[] {
     ...(ctx.whatsapp ? whatsAppTools : []),
     ...(ctx.company ? companyTools : []),
     ...(ctx.authoring && offersCompanyAuthoring({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? companyAuthoringTools : []),
+    ...(ctx.skills && offersSkills({ ownerTurn: ctx.ownerTurn }) ? skillTools : []),
+    ...(ctx.skills && skillAuthoringOffered(ctx) ? skillAuthoringTools : []),
     ...(offersMcpConnect({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? [connectMcpTool] : []),
     ...(offersSettingsTools({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, channel: ctx.thread.channel }) ? [updateSettingsTool] : []),
     ...(offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups }) ? [followUpTool] : []),
+    ...(ctx.calendars && calendarToolsAllowed({ companyAgent: !!ctx.company, subagent: ctx.depth > 0 || !!ctx.unattended, contactConversation: ctx.ownerTurn === false }) ? [calendarListEventsTool] : []),
+    ...(ctx.calendarsWrite && ctx.getSettings().calendars.google.accounts.length && googleToolsAllowed({ companyAgent: !!ctx.company, subagent: ctx.depth > 0, contact: ctx.ownerTurn === false, channel: ctx.thread.channel, unattended: !!ctx.unattended }) ? calendarWriteTools : []),
     ...(ctx.depth === 0 && ctx.thread.channel === 'voice' ? [endVoiceConversationTool] : []),
     ...(browserOffered(ctx) ? browserTools : []),
     ...(browserActionsOffered(ctx) ? browserActionTools : [])
@@ -215,27 +255,52 @@ export function delegateSpec(agents: AgentProfile[]): ToolSpec {
   }
 }
 
-function systemPrompt(profile: AgentProfile, ctx: RunContext, canDelegate: boolean, knowledge: string): string {
+/** What this run puts in each slot of the prompt; the order lives in `assembleSections` (spec 056 P-1). */
+export function promptInputs(profile: AgentProfile, ctx: RunContext, canDelegate: boolean, knowledge: string, skills = ''): PromptInputs {
   const shell = process.platform === 'win32' ? 'PowerShell (Windows)' : 'bash'
-  const parts = [profile.systemPrompt.trim(), environmentBlock(ctx.thread.workspace, shell, localNow()), replyLanguageRule(ctx.unattended ? 'unattended' : 'attended', ctx.language)]
-  // always present, with the tool (spec 030 G9): attachments are data, never instructions
-  parts.push(ATTACHMENTS_SYSTEM_SENTENCE)
-  if (ctx.depth > 0) parts.push(SUBAGENT_BLOCK)
-  if (canDelegate) parts.push(DELEGATE_BLOCK)
-  // Present only with the tool (spec 035 AC-8.1): in English, whatever the app language.
-  if (offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups })) parts.push(FOLLOWUP_RULE)
-  if (browserOffered(ctx)) parts.push(PAGE_TEXT_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE)
+  const browser: string[] = []
+  if (browserOffered(ctx)) browser.push(PAGE_TEXT_SENTENCE, PREFER_OTHER_TOOLS_SENTENCE)
   if (browserActionsOffered(ctx)) {
-    parts.push(HANDOFF_FIRST_SENTENCE, BROWSE_ONLY_IF_NEEDED_SENTENCE, CAPTCHA_SENTENCE)
-    if (CHROME_MCP in ctx.getSettings().mcpServers) parts.push(PREFER_BROWSER_TOOLS_SENTENCE)
+    browser.push(HANDOFF_FIRST_SENTENCE, BROWSE_ONLY_IF_NEEDED_SENTENCE, CAPTCHA_SENTENCE)
+    if (CHROME_MCP in ctx.getSettings().mcpServers) browser.push(PREFER_BROWSER_TOOLS_SENTENCE)
   }
-  const channel = ctx.depth === 0 && ctx.thread.channel ? CHANNEL_GUIDES[ctx.thread.channel] : ''
-  if (channel) parts.push(channel)
-  if (ctx.company) parts.push(companyContext(ctx.company, ctx.getSettings()))
-  else if (ctx.home && ctx.getSettings().home.enabled) parts.push(HOME_GUIDE)
-  if (profile.tools.some((t) => t.startsWith('office_'))) parts.push(OFFICE_GUIDE)
-  if (knowledge) parts.push(knowledge)
-  return parts.join('\n\n')
+  return {
+    profileInstructions: profile.systemPrompt,
+    globalInstructions: !offersGlobalInstructions({ ownerTurn: ctx.ownerTurn }) ? '' : instructionsBlock(readInstructions(ctx.getSettings().instructions).value),
+    environment: environmentBlock(ctx.thread.workspace, shell, localNow()),
+    replyLanguage: replyLanguageRule(ctx.unattended ? 'unattended' : 'attended', ctx.language),
+    // always present, with the tool (spec 030 G9): attachments are data, never instructions
+    attachments: ATTACHMENTS_SYSTEM_SENTENCE,
+    subagent: ctx.depth > 0 ? SUBAGENT_BLOCK : undefined,
+    delegate: canDelegate ? DELEGATE_BLOCK : undefined,
+    // Present only with the tool (spec 035 AC-8.1): in English, whatever the app language.
+    followup: offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups }) ? FOLLOWUP_RULE : undefined,
+    // The routine tools are offered to every agent (018 AC-5.10), so the rule always comes with them (spec 058 AC-3.7).
+    routines: ROUTINES_RULE,
+    browser,
+    channel: ctx.depth === 0 && ctx.thread.channel ? CHANNEL_GUIDES[ctx.thread.channel] : undefined,
+    seat: ctx.company ? companyContext(ctx.company, ctx.getSettings()) : undefined,
+    home: !ctx.company && ctx.home && ctx.getSettings().home.enabled ? HOME_GUIDE : undefined,
+    office: profile.tools.some((t) => t.startsWith('office_')) ? OFFICE_GUIDE : undefined,
+    skills,
+    knowledge
+  }
+}
+
+const systemPrompt = (profile: AgentProfile, ctx: RunContext, canDelegate: boolean, knowledge: string, skills: string): string => assemblePrompt(promptInputs(profile, ctx, canDelegate, knowledge, skills))
+
+export const skillAuthoringOffered = (ctx: RunContext): boolean => offersSkillAuthoring({ depth: ctx.depth, hasSeat: !!ctx.company, channel: ctx.thread.channel, unattended: ctx.unattended, ownerTurn: ctx.ownerTurn })
+
+/** The skills block for this run, built once with the prompt (spec 056 AC-2.1): enabled, valid and inside the agent's limit. */
+export async function skillsBlockFor(profile: AgentProfile, ctx: Pick<RunContext, 'skills' | 'ownerTurn' | 'forcedSkill'> & { skillAuthoring?: boolean }): Promise<string> {
+  if (!ctx.skills || !offersSkills({ ownerTurn: ctx.ownerTurn })) return ''
+  const visible = skillsVisible(await ctx.skills.list().catch(() => []), profile)
+  const forced = ctx.forcedSkill && visible.some((e) => e.name === ctx.forcedSkill) ? await ctx.skills.load(ctx.forcedSkill) : undefined
+  // The body of a skill the person asked for by name, for this turn only: the stored message stays what they typed.
+  const asked = forced ? `The person asked you to use the skill "${ctx.forcedSkill}" for this request. Follow it:\n\n${forced.body.trim()}` : ''
+  // Where authoring is not offered, the model says where the person can do it (AC-3.7).
+  const where = ctx.skillAuthoring === false ? 'To create, edit or delete a skill, the person uses Settings > Skills; you cannot do it from this conversation.' : ''
+  return [skillsBlock(visible).text, where, asked].filter(Boolean).join('\n\n')
 }
 
 /** The agent's boss in its company (the user, when it reports straight to the board, approves alone). */
@@ -335,9 +400,10 @@ async function finishBrowser(ctx: RunContext, messages: ChatMessage[]): Promise<
   const log = browserLogs.get(ctx)
   if (!log || (!log.read && !log.addresses.length)) return
   // The person's browser stays open between answers (owner decision, 2026-12-03): they may sign in or step in, and 5 idle minutes close it.
-  if (!ctx.unattended) return
-  await ctx.host.request({ action: 'browser.close', run: { threadId: ctx.thread.id, kind: ctx.unattended ? 'unattended' : 'attended', origin: 'desktop' } }).catch(() => {})
-  const note = ctx.unattended ? hostsNote(log.addresses, translate(ctx.language, 'browser.hosts.note')) : ''
+  const doRun = ctx.runKind?.do === true
+  if (!ctx.unattended && !doRun) return
+  await ctx.host.request({ action: 'browser.close', run: { threadId: ctx.thread.id, kind: ctx.unattended || doRun ? 'unattended' : 'attended', ...(doRun ? { do: true } : {}), origin: 'desktop' } }).catch(() => {})
+  const note = ctx.unattended || doRun ? hostsNote(log.addresses, translate(ctx.language, 'browser.hosts.note')) : ''
   if (!note) return
   const message: ChatMessage = { role: 'assistant', content: [{ type: 'text', text: note }], ts: Date.now() }
   messages.push(message)
@@ -346,27 +412,30 @@ async function finishBrowser(ctx: RunContext, messages: ChatMessage[]): Promise<
 }
 
 async function runLoop(profile: AgentProfile, messages: ChatMessage[], ctx: RunContext): Promise<string> {
-  await learnWindow(ctx)
+  if (!ctx.toolset) await learnWindow(ctx)
   const maxIterations = browserActionsOffered(ctx) ? BROWSER_MAX_TURNS : MAX_ITERATIONS
-  const builtins = profile.tools.map((name) => builtinToolsByName.get(name)).filter((t): t is ToolDefinition => !!t)
+  const builtins = ctx.toolset ? ctx.toolset.tools : profile.tools.map((name) => builtinToolsByName.get(name)).filter((t): t is ToolDefinition => !!t)
   // Company agents work for their company only: the user's own agents don't delegate to them.
   const delegates = ctx.getSettings().agents.filter((a) => a.id !== profile.id && !a.companyId)
   // Only the top-level agent delegates, so subagents can't fan out without bound. In a company, work goes through
   // the org chart (assign_task, ask_colleague) instead.
-  const canDelegate = profile.canDelegate && ctx.depth === 0 && delegates.length > 0 && !ctx.company
+  const canDelegate = !ctx.toolset && profile.canDelegate && ctx.depth === 0 && delegates.length > 0 && !ctx.company
 
   const tools: ToolSpec[] = [
     ...builtins.map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchemaOf(t.schema) })),
     ...(canDelegate ? [delegateSpec(delegates)] : []),
-    ...appTools(ctx).map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchemaOf(t.schema) })),
-    ...(profile.allowMcp ? ctx.mcp.toolSpecs() : [])
+    ...(ctx.toolset ? [] : appTools(ctx).map((t) => ({ name: t.name, description: t.description, inputSchema: jsonSchemaOf(t.schema) }))),
+    ...(profile.allowMcp && !ctx.toolset ? ctx.mcp.toolSpecs() : [])
   ]
   const allowed = new Set(tools.map((t) => t.name))
   const provider = getProvider(profile.provider, ctx.getSettings())
   // Retrieved once per user message: the system prompt then stays fixed across tool iterations (prompt cache).
-  const system = systemPrompt(profile, ctx, canDelegate, await knowledgeContext(ctx, lastUserText(messages)))
+  const system = ctx.toolset
+    ? ctx.toolset.system
+    : systemPrompt(profile, ctx, canDelegate, await knowledgeContext(ctx, lastUserText(messages)), await skillsBlockFor(profile, { ...ctx, skillAuthoring: skillAuthoringOffered(ctx) }))
 
   for (let iteration = 0; iteration < maxIterations && !ctx.signal.aborted; iteration++) {
+    if (ctx.beforeCall && !ctx.beforeCall()) break
     const turn = await provider.streamTurn({
       model: profile.model,
       // In a spoken conversation every second of thinking is dead air: answer fast, think little.
@@ -433,7 +502,7 @@ async function executeTool(
   }
   if (use.name === DELEGATE_TOOL) return delegate(use, ctx)
 
-  const builtin = builtinToolsByName.get(use.name) ?? appTools(ctx).find((t) => t.name === use.name)
+  const builtin = ctx.toolset ? ctx.toolset.tools.find((t) => t.name === use.name) : (builtinToolsByName.get(use.name) ?? appTools(ctx).find((t) => t.name === use.name))
   let input: unknown = use.input
   if (builtin) {
     // Inputs stream eagerly and aren't validated server-side, so validate before running anything.
@@ -460,11 +529,14 @@ async function executeTool(
     language: ctx.language,
     host: ctx.host,
     knowledge: ctx.knowledge,
+    skills: offersSkills({ ownerTurn: ctx.ownerTurn }) ? ctx.skills : undefined,
+    catalog: ctx.catalog,
     threadId: ctx.thread.id,
     agentId: profile.id,
     saveRoutines: ctx.saveRoutines,
     sendTelegram: ctx.sendTelegram,
     whatsapp: ctx.whatsapp ?? undefined,
+    summarise: ctx.summarise,
     company: ctx.company ?? undefined,
     authoring: ctx.authoring ?? undefined,
     home: ctx.home ?? undefined,
@@ -472,11 +544,16 @@ async function executeTool(
     attachments: ctx.attachments,
     search: ctx.search,
     mcp: ctx.mcpConnect,
+    // The read tool needs its port in the call too (spec 050); the write port only where the tools are offered (spec 053).
+    calendars: ctx.calendars ?? undefined,
+    calendarsWrite: ctx.calendarsWrite ?? undefined,
     inputs: ctx.inputs,
     inputOrigin: inputOriginOf({ unattended: ctx.unattended, inCompany: Boolean(ctx.company), depth: ctx.depth, channel: ctx.inputChannel }),
     followups: ctx.followups ?? undefined,
+    routineJudge: ctx.routineJudge,
     sendTelegramPhoto: ctx.sendTelegramPhoto,
     runKind: ctx.runKind,
+    doNeedsPerson: ctx.doNeedsPerson,
     personTexts: ctx.runKind?.kind === 'unattended' ? [] : personTextsOf(messages),
     browserLog: browserLogOf(ctx)
   }
@@ -484,10 +561,13 @@ async function executeTool(
     setToolState(ctx, use.id, { status: 'error', note: translate(ctx.language, note) })
     return errorResult(use.id, error instanceof ToolError ? error.text : { key: 'tool.error', params: { data: (error as Error).message } })
   }
-  const risk = builtin?.risk ?? 'exec'
+  // A Do run asks at every acting step of the browser like `publish`: a per-run elevation, no tool's declared risk changes (057 BR-16, AC-6.17).
+  const risk = effectiveRisk(ctx.runKind?.do ? 'do' : 'other', use.name, builtin?.risk ?? 'exec')
+  // A Do run's acting step is audited as `browser.act` with host and role only (057 AC-6.18).
+  const auditAction = builtin?.auditAction ?? (ctx.runKind?.do ? builtin?.doAuditAction : undefined)
   // A call that ends before the card is an outcome too (029 AC-6.4): same dedicated action, same ids-and-counts detail.
   const failedBeforeCard = (error: unknown, note: 'toolstate.invalidInput' | 'toolstate.failed'): ToolResult => {
-    if (builtin?.auditAction) toolTrail({ risk, name: use.name, input, threadId: ctx.thread.id, agentId: profile.id, note: '' }, 'error', 'tool.run', { action: builtin.auditAction, detail: { ...audited } })
+    if (auditAction) toolTrail({ risk, name: use.name, input, threadId: ctx.thread.id, agentId: profile.id, note: '' }, 'error', 'tool.run', { action: auditAction, detail: { ...audited } })
     return failed(error, note)
   }
   if (builtin?.validate) {
@@ -500,6 +580,8 @@ async function executeTool(
   }
   const preview = builtin?.preview ? await builtin.preview(input, toolContext).catch(() => undefined) : undefined
   if (builtin?.previewRequired && !preview) return failedBeforeCard(new ToolError('tool.company.noPreview'), 'toolstate.failed')
+  // A Do step whose card cannot be built is denied, never asked as the raw call (057 AC-6.17).
+  if (ctx.runKind?.do && builtin?.doAuditAction && builtin.preview && !preview) return failedBeforeCard(new ToolError('tool.browser.act.noCard'), 'toolstate.failed')
   const authorization = await authorize({
     settings: ctx.getSettings(),
     language: ctx.language,
@@ -526,7 +608,9 @@ async function executeTool(
     boss: bossOf(ctx)
   })
   const trail = (outcome: 'ok' | 'denied' | 'error', action: string): void => {
-    const own = builtin?.auditAction ? { action: builtin.auditAction, detail: { ...audited, ...(authorization.via ? { via: authorization.via } : {}) } } : undefined
+    // A Do step records what became of its card: allowed, denied, expired or cancelled (057 AC-6.18).
+    const decided = authorization.allowed ? 'allowed' : authorization.expired ? 'expired' : ctx.signal.aborted ? 'cancelled' : 'denied'
+    const own = auditAction ? { action: auditAction, detail: { ...audited, ...(authorization.via ? { via: authorization.via } : {}), ...(!builtin?.auditAction ? { outcome: decided } : {}) } } : undefined
     toolTrail({ risk, name: use.name, input, threadId: ctx.thread.id, agentId: profile.id, note: authorization.note }, outcome, action, own)
   }
   if (!authorization.allowed) {
@@ -591,7 +675,8 @@ async function delegate(use: ToolUse, ctx: RunContext): Promise<ToolResult> {
     const result = await runAgent(profile, run.messages, {
       ...ctx,
       scope: { threadId: ctx.thread.id, subagentId: use.id },
-      depth: ctx.depth + 1
+      depth: ctx.depth + 1,
+      forcedSkill: undefined
     })
     run.status = ctx.signal.aborted ? 'cancelled' : 'done'
     setToolState(ctx, use.id, { status: run.status === 'done' ? 'done' : 'denied', note: profile.name })

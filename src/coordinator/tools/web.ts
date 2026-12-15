@@ -9,7 +9,6 @@ import { failureKind, planSteps } from '../../shared/search/rules'
 import * as brave from './search/brave'
 import { runChain } from './search/chain'
 import { anthropicStep } from './search/native'
-import * as exa from './search/exa'
 import * as tavily from './search/tavily'
 import { decodeEntities, stripTags } from './search/text'
 import type { SearchResult, Step } from './search/types'
@@ -215,8 +214,8 @@ function engineStep(engine: Engine): Step {
 function searchSteps(ctx: ToolContext): Step[] {
   const providers = ctx.settings?.providers
   const available = new Map<string, Step>(ENGINES.map((engine) => [engine.name, engineStep(engine)]))
-  const keys = { tavily: false, exa: false, brave: false }
-  for (const [slot, make] of [['tavily', tavily.step], ['exa', exa.step], ['brave', brave.step]] as const) {
+  const keys = { tavily: false, brave: false }
+  for (const [slot, make] of [['tavily', tavily.step], ['brave', brave.step]] as const) {
     const key = providers?.[slot]?.apiKey?.trim()
     if (!key) continue
     keys[slot] = true

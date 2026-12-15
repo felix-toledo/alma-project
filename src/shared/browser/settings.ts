@@ -66,7 +66,7 @@ export function sanitizeSaved(value: unknown): SavedEntry[] {
         : typeof provider === 'string' && SSO_PROVIDERS.some((known) => known.provider === provider)
           ? { host: provider, provider }
           : undefined
-    if (next && !out.some((seen) => seen.host === next.host && seen.provider === next.provider)) out.push(next)
+    if (next && !out.some((seen) => seen.host === next.host && seen.provider === next.provider)) out.push(field(entry, 'forRecommended') === true ? { ...next, forRecommended: true } : next)
   }
   return out
 }

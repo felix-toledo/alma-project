@@ -31,7 +31,21 @@ import { readShellManifest } from '../shared/remote/relay-shell'
 import { overlayRelayStatus } from '../shared/remote/relay-status'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CalendarService } from './calendar/service'
+import { hostCalendarCredentials } from './calendar/credentials'
+import { createIcsParser } from './calendar/ics-adapter'
+import { createIcalSource } from './calendar/source-ical'
+import { calendarFeeds } from './calendar/feeds'
+import { GoogleAccountsService } from './calendar/google/accounts-service'
+import { createGoogleCalendarApi } from './calendar/google/api'
+import { createGoogleAuth } from './calendar/google/auth'
+import { createGoogleSource } from './calendar/google/source'
+import { createWritePort } from './calendar/google/write-port'
+import { shouldNotifyReconnect } from '../shared/calendar/google/status'
+import { calendarExport } from '../shared/calendar/export'
 import { repairDanglingToolUses, runAgent } from './agent'
+import { previewPrompt } from './prompt-preview'
+import { createSkillsReader } from './skills-reader'
 import { ApprovalBroker, authorize } from './approval'
 import { readRemoteActivity } from './channels/remote/activity'
 import { deviceExportList } from './channels/remote/devices-admin'
@@ -56,6 +70,7 @@ import { testSearchKey } from './tools/search/probe'
 import { SearchSpendStore } from './tools/search/spend'
 import { SearchState } from './tools/search/state'
 import type { SearchHost } from './tools/search/types'
+import type { CatalogEntry } from '../shared/mcp-catalog'
 import { erasePersonalFiles, exportPersonalData } from './privacy'
 import { PresenceService } from './presence'
 import { presenceThreshold } from '../shared/presence'
@@ -66,12 +81,34 @@ import { FollowupService } from './followup/service'
 import { FollowupStore } from './followup/store'
 import { productionReaders } from './followup/readers'
 import { followupResult } from './followup/tell'
-import { desktopChannel, phoneChannel, telegramChannel } from './initiative/channels'
+import { renderContactsSnapshot } from '../shared/contacts/source'
+import { dayKey } from '../shared/initiative/candidate'
+import { type ContactsPort, ContactsService, } from './contacts/service'
+import { companyIdOf, makeContactTurn, makeOwnerRequestRun } from './contacts/turn'
+import { type SummariserDeps, summariseExternal } from './contacts/summariser'
+import { addContact as addContactRule, emptySpaceSettings, type SpaceSettings } from '../shared/contacts/settings'
+import { channelOf, type SpaceKey } from '../shared/contacts/space'
+import { secureRandom, } from '../shared/contacts/spotlight'
+import { ContactsSource } from './contacts/source'
+import { ContactsStore } from './contacts/store'
+import { desktopChannel, phoneChannel, telegramChannel, whatsappChannel } from './initiative/channels'
 import { heartbeatPass } from './initiative/heartbeat'
 import { gatherSnapshot } from './initiative/snapshot'
 import { scheduledItems } from '../shared/initiative/scheduled'
 import { UnattendedApprovals } from './initiative/approvals'
+import { costOf } from '../shared/company'
+import { dreamableThreads, unreadSlice } from '../shared/dream/input'
+import { estimateCallUsd } from '../shared/dream/model'
+import { canRead } from '../shared/recommendation/settings'
+import { lastPersonText } from '../shared/recommendation/task'
+import { MAIL_BODY_CHARS, MAX_MAIL, type RecommendationInput } from '../shared/recommendation/snapshot'
+import type { Snapshot } from '../shared/initiative/heartbeat'
+import { usable } from '../shared/mail/view'
+import { RECOMMENDATION_OUTPUT_TOKENS, recommendationPass } from './recommendation/pass'
+import { RecommendationService } from './recommendation/service'
+import { RecommendationStore } from './recommendation/store'
 import { InitiativeService } from './initiative/service'
+import type { DesktopActivity } from '../shared/initiative/away'
 import { InitiativeSources, MailSource } from './initiative/sources'
 import { InitiativeStore } from './initiative/store'
 import { hasKey } from '../shared/attach/readers'
@@ -82,14 +119,15 @@ import { CompanyEngine } from './company/engine'
 import { CompanyStore } from './company/store'
 import { HomeService } from './home'
 import { look } from './vision'
-import { mailHeadersSince, testAccount } from './tools/email'
+import { mailHeadersSince, mailRecent, testAccount } from './tools/email'
 import { companyMail, personalView } from '../shared/mail/view'
 import { applyProfile, type ProfileResult } from './onboarding'
 import { folderHasFiles, initVault } from './vault-fs'
 import { VoiceAssistant } from './voice/assistant'
 import { conversationEnded } from './voice/speech'
-import { KnowledgeBase } from './knowledge/base'
+import { DREAM_DIRS, KnowledgeBase } from './knowledge/base'
 import { WorkerEmbedder } from './knowledge/embedder'
+import { RoutineJudge } from './routines/judge'
 import { McpManager } from './mcp'
 import { hostOAuthPort, mcpConnectPort, mcpToolPort } from './mcp-oauth'
 import { getProvider } from './providers'
@@ -99,7 +137,7 @@ import { imageDataUrl } from './tools/media'
 import { AttachmentService, attachmentLog, composeUserMessage, countsAsOpened, scheduleSweep } from './attachments/service'
 import { PhoneFiles } from './attachments/phone'
 import { AttachmentStore } from './attachments/store'
-import { inboxFileName, resolveInWorkspace } from './tools/paths'
+import { inboxFileName, protectFolder, resolveInWorkspace } from './tools/paths'
 import { shownError, type CompanyAuthoringHost, type Host } from './tools/types'
 import type { StateChange } from './home/hub'
 
@@ -114,13 +152,34 @@ let dream: DreamService | undefined
 let initiatives: InitiativeService | undefined
 let initiativeSources: InitiativeSources | undefined
 let initiativeStore: InitiativeStore | undefined
+/** The last idle and lock reading from main (spec 035 T58): memory only, never stored. */
+let desktopActivity: DesktopActivity | undefined
 /** Approvals of runs nobody started in that conversation: sent to Telegram and denied after 24 hours (spec 035 group 5). */
 let unattendedApprovals: UnattendedApprovals | undefined
+/** The recommended tasks (spec 057): the service and its store, built at boot. */
+let recommendations: RecommendationService | undefined
+let recommendationStore: RecommendationStore | undefined
+/** Aborts a recommendation pass under way (the master switch turned off). */
+let stopRecommendationPass: (() => void) | undefined
+/** The heartbeat's own snapshot, reused by the recommendation pass (AC-2.4). */
+let heartbeatSnapshot: (() => Promise<Snapshot>) | undefined
 /** What Alma follows up on (spec 035 group 8): its own store and tick, reading only. */
 let followups: FollowupService | undefined
+/** The cheap judge of the create-routine duplicate check (spec 058): the heartbeat's economy model and day pool. */
+const routineJudge = new RoutineJudge({
+  pickRow: () => pickDreamModel((provider) => hasKey(settings, provider, process.env), ECONOMY_MODELS),
+  provider: (row) => getProvider(row.provider, settings),
+  settings: () => settings,
+  spentToday: () => followups?.spentToday() ?? 0,
+  recordSpend: (usd) => followups?.recordSpend(usd),
+  random: secureRandom,
+  now: () => Date.now(),
+  audit
+})
 /** Conversations with a run the person started themselves: what "busy" means for the desktop (spec 035 Q10). */
 const personRuns = new Set<string>()
 let dataDir = ''
+let catalog: CatalogEntry[] = []
 let embedder: WorkerEmbedder | null = null
 let knowledge: KnowledgeBase | null = null
 const clients = new Set<MessagePortMain>()
@@ -183,10 +242,82 @@ const inputs = new InputBroker({
 
 const approvals = new ApprovalBroker((event) => {
   broadcast(event)
-  if (event.type === 'approval.request') notifyApproval(event.approval)
+  if (event.type === 'approval.request') {
+    notifyApproval(event.approval)
+    doApprovalWaiting(event.approval.approvalId, event.approval.threadId, true)
+  }
+  if (event.type === 'approval.resolved') doApprovalWaiting(event.approvalId, undefined, false)
 })
+const approvalThreads = new Map<string, string>()
+/** A Do run's approval waits or is settled: its card says so and its browser stays alive meanwhile (057 AC-6.4, AC-6.20). */
+function doApprovalWaiting(approvalId: string, threadId: string | undefined, waiting: boolean): void {
+  const thread = waiting ? threadId : approvalThreads.get(approvalId)
+  if (!thread || !recommendations?.isDoThread(thread)) return
+  if (waiting) approvalThreads.set(approvalId, thread)
+  else approvalThreads.delete(approvalId)
+  if (waiting) recommendations.approvalPending(thread)
+  else recommendations.approvalResolved(thread)
+  void host.request({ action: 'browser.approval', threadId: thread, pending: waiting }).catch(() => {})
+}
 // What Telegram, WhatsApp and the voice assistant see: nothing of a run a phone started in their conversation (spec 028 BR-34).
 const quiet = quietForPhoneRuns((threadId) => remote?.startedByPhone(threadId) ?? false, () => approvals.pending())
+const calendarCredentials = hostCalendarCredentials((request) => host.request(request))
+const googleAuth = createGoogleAuth({ host: hostOAuthPort((request) => host.request(request)), credentials: calendarCredentials, fetch: (url, init) => fetch(url, init), clientId: () => settings.calendars.google.clientId, now: () => Date.now(), newId: () => crypto.randomUUID() })
+const googleApi = createGoogleCalendarApi({ fetch: (url, init) => fetch(url, init) })
+const reconnectNoticed = new Set<string>()
+// One desktop notice per account until it is reconnected or removed (spec 053 AC-3.2, Q16).
+function notifyReconnect(account: { id: string; address: string }): void {
+  if (!shouldNotifyReconnect(reconnectNoticed, account.id)) return
+  reconnectNoticed.add(account.id)
+  broadcast({ type: 'calendar.needsReconnect', address: account.address })
+}
+const calendars = new CalendarService({
+  registry: () => settings.calendars.list,
+  saveRegistry: (list) => patchSettings({ calendars: { ...settings.calendars, list } }),
+  credentials: calendarCredentials,
+  sources: {
+    ical: createIcalSource({ fetch: (url, init) => fetch(url, init), parser: createIcsParser(), zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone, now: () => new Date() }),
+    google: createGoogleSource({
+      auth: googleAuth,
+      api: googleApi,
+      accounts: () => settings.calendars.google.accounts,
+      now: () => Date.now(),
+      onNeedsReconnect: notifyReconnect
+    })
+  },
+  googleAccounts: () => settings.calendars.google.accounts,
+  now: () => new Date(),
+  zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+  newId: () => crypto.randomUUID(),
+  audit
+})
+const googleAccounts = new GoogleAccountsService({
+  auth: googleAuth,
+  api: googleApi,
+  registry: () => settings.calendars.list,
+  saveRegistry: (list) => patchSettings({ calendars: { ...settings.calendars, list } }),
+  accounts: () => settings.calendars.google.accounts,
+  saveAccounts: (accounts) => patchSettings({ calendars: { ...settings.calendars, google: { ...settings.calendars.google, accounts } } }),
+  saveClientId: (clientId) => patchSettings({ calendars: { ...settings.calendars, google: { ...settings.calendars.google, clientId } } }),
+  newId: () => crypto.randomUUID(),
+  audit,
+  settled: (account, ids) => {
+    reconnectNoticed.delete(account)
+    calendars.settle(ids)
+  },
+  dropCache: (ids) => calendars.settle(ids)
+})
+const calendarWrite = createWritePort({
+  auth: googleAuth,
+  api: googleApi,
+  entries: () => settings.calendars.list,
+  accounts: () => settings.calendars.google.accounts,
+  zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+  changed: (entry) => calendars.invalidate(entry.id),
+  onNeedsReconnect: notifyReconnect
+})
+const calendarFeedsOf = calendarFeeds({ service: calendars, source: () => settings.calendars.source, language: () => settings.language, now: () => new Date() })
+
 const mcp = new McpManager((servers) => broadcast({ type: 'mcp.status', servers }), () => settings.language, { host: hostOAuthPort((request) => host.request(request)), audit })
 
 let vaultSync = Promise.resolve()
@@ -295,7 +426,7 @@ function activeVault(): KnowledgeBase {
 }
 
 /** Starts an agent run on a thread. Throws right away if one is already running; `done` settles when it ends. */
-function startRun(threadId: string, text: string, options: { noAsk?: boolean; autoApprove?: string[]; unattended?: boolean; attachments?: string[]; asked?: boolean } = {}): { done: Promise<void> } {
+function startRun(threadId: string, text: string, options: { noAsk?: boolean; autoApprove?: string[]; unattended?: boolean; attachments?: string[]; asked?: boolean; skill?: string; doRun?: { cardId: string } } = {}): { done: Promise<void> } {
   if (runs.has(threadId)) throw new Error(translate(settings.language, 'error.runBusy'))
   const thread = store.get(threadId)
   const agent = settings.agents.find((a) => a.id === thread.agentId) ?? settings.agents[0]
@@ -321,8 +452,10 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
   broadcast({ type: 'thread.updated', summary: summarize(thread) })
 
   const controller = new AbortController()
+  // ponytail: the next call is estimated as the last one's cost; a price-table estimate from the history if a run's calls grow fast.
+  let lastCallUsd = 0
   runs.set(threadId, controller)
-  const ownRun = !options.unattended && !company && !thread.companyId
+  const ownRun = !options.unattended && !options.doRun && !company && !thread.companyId
   if (ownRun) personRuns.add(threadId)
   broadcast({ type: 'run.started', threadId })
 
@@ -340,6 +473,9 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     inputChannel: thread.channel,
     host,
     knowledge: company ? vaultFor(company.vault) : knowledge,
+    skills: skillsReader(),
+    catalog,
+    forcedSkill: options.skill,
     emit: broadcast,
     persist: () => store.save(thread.id),
     rememberAlwaysAllow,
@@ -353,14 +489,30 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     autoApprove: options.autoApprove,
     unattended: options.unattended,
     // Spec 036 plan §8: every startRun call site is a person's turn (attended) or a routine or house rule the person set up (asked); a company run has a seat and gets no browser.
-    runKind: runKindOf({ unattended: options.unattended, asked: options.asked, channel: thread.channel }),
+    runKind: runKindOf({ unattended: options.unattended, asked: options.asked, channel: thread.channel, doRun: options.doRun !== undefined }),
+    // A Do run (spec 057): the cap is asked before each model call, and nobody-watching hand-overs end the step.
+    beforeCall: options.doRun ? () => recommendations?.beforeCall(threadId, lastCallUsd) ?? true : undefined,
+    doNeedsPerson: options.doRun ? () => recommendations?.needsPerson(threadId) ?? false : undefined,
     inboxDir: inboxDir(),
     attachments,
     search: searchHost,
     // Offered to attended runs only; `offersFollowups` decides (spec 035 plan §12 O-7).
     followups: followups ?? null,
+    routineJudge,
+    // Offered to the owner's own agent only; `calendarToolsAllowed` decides (spec 050 BR-12).
+    calendars,
+    // The write tools: `googleToolsAllowed` decides who is offered them (spec 053 AC-5.9).
+    calendarsWrite: calendarWrite,
     sendTelegramPhoto: (jpeg, caption) => telegram.notifyPhoto(jpeg, caption),
-    onUsage: company ? (usage, provider) => companies.recordUsage(company, profile.id, provider, usage) : undefined
+    summarise: (texts) => summariseExternal(summariserDeps(), texts, controller.signal),
+    onUsage: company
+      ? (usage, provider) => companies.recordUsage(company, profile.id, provider, usage)
+      : options.doRun
+        ? (usage, provider) => {
+            lastCallUsd = costOf(provider, usage)
+            recommendations?.recordUsage(threadId, lastCallUsd)
+          }
+        : undefined
   })
     .then(() => broadcast({ type: 'run.finished', threadId }))
     .catch((error: Error) => {
@@ -426,8 +578,9 @@ function createInitiatives(): InitiativeService {
     store: state,
     settings: () => settings,
     now: () => new Date(),
-    // Windows Focus cannot be read (plan §12 O-2): the clock alone decides.
+    // Windows Focus cannot be read (plan §12 O-2, owner confirmed the default): the clock alone decides.
     focus: () => 'unknown',
+    activity: () => desktopActivity,
     log,
     audit,
     runActive: () => personRuns.size > 0,
@@ -449,7 +602,7 @@ function createInitiatives(): InitiativeService {
               return row ? { provider: getProvider(row.provider, settings), row } : null
             },
             online: async () => (await host.request({ action: 'net.online' })).ok,
-            snapshot: () =>
+            snapshot: (heartbeatSnapshot = () =>
               gatherSnapshot({
                 now: () => new Date(),
                 reminders: () => todaysAgenda(settings.routines, routines.snapshot(), new Date()).reminders,
@@ -459,17 +612,27 @@ function createInitiatives(): InitiativeService {
                 threads: () => store.list().map(({ title, updatedAt }) => ({ title, updatedAt })),
                 memories: async () => (await knowledge?.memories()) ?? [],
                 mailHeaders: () => mail.headers(),
-                scheduled: () => scheduledItems(settings.routines, routines.snapshot(), new Date())
-              }),
+                calendarEvents: settings.calendars.source ? calendarFeedsOf.snapshotEvents : undefined,
+                scheduled: () => scheduledItems(settings.routines, routines.snapshot(), new Date()),
+                contacts: () => {
+                  const config = settings.initiatives
+                  if (!config.sources.contacts) return []
+                  const today = dayKey(new Date())
+                  const told = (initiativeStore?.state.sent ?? []).filter((e) => e.source === 'contacts' && e.day === today).map((e) => e.category)
+                  return renderContactsSnapshot(contacts().snapshot(told))
+                }
+              })),
             spentToday: () => followups?.spentToday() ?? 0,
             recordSpend: (usd) => followups?.recordSpend(usd),
-            audit
+            audit,
+            onFinished: (outcome) => void recommendations?.onHeartbeat(outcome)
           },
           signal
         )
     },
     // The greeting without a dream goes through the dream's own delivery (spec 035 AC-6.1).
     dream: { canFallback: () => dream?.canFallback() ?? false, fallbackWake: (text, telegramAfter) => dream?.fallbackWake(text, telegramAfter) ?? Promise.resolve(false) },
+    calendarLine: calendarFeedsOf.greetingLine,
     greetingItems: () => {
       const agenda = todaysAgenda(settings.routines, routines.snapshot(), new Date())
       return { reminders: agenda.reminders, routines: agenda.routines, approvals: approvals.pending().length, companyTasks: waitingCompanyTasks() }
@@ -509,6 +672,19 @@ function createInitiatives(): InitiativeService {
         notify: (initiative) => telegram.notifyInitiative(initiative),
         appendLine: (text) => appendMessage(channelConversation('telegram'), { role: 'assistant', content: [{ type: 'text', text }], ts: Date.now(), automatic: true })
       }),
+      // The owner's own self chat on a WhatsApp number, only while it is online (spec 043 AC-9.8).
+      whatsappChannel({
+        available: () => (settings.whatsapp.enabled && whatsapp.currentStatus().state === 'online') || [...companyChannels.values()].some((channel) => channel.currentStatus().state === 'online'),
+        send: async (space, text) => {
+          const channel = space.startsWith('whatsapp:company:') ? companyChannels.get(space.slice('whatsapp:company:'.length)) : whatsapp
+          if (!channel || !(await channel.notifyOwner(text))) throw new Error()
+        },
+        appendLine: (space, text) => {
+          const companyId = space.startsWith('whatsapp:company:') ? space.slice('whatsapp:company:'.length) : null
+          // A company's conversation belongs to its own head agent; only the personal one gets the line here.
+          if (!companyId) appendMessage(channelConversation('whatsapp'), { role: 'assistant', content: [{ type: 'text', text }], ts: Date.now(), automatic: true })
+        }
+      }),
       // A content-free push, only with remote access and the History scope on (spec 035 Q13).
       phoneChannel({ available: () => settings.remote.enabled && settings.remote.scopes.history, notify: async () => remote?.notifyInitiative() })
     ]
@@ -538,8 +714,12 @@ function createFollowups(): FollowupService {
     // `asked` and `urgent` are the model's claims: they are believed only when the person's last message in that conversation plainly asks (AC-10.5).
     lastUserText: (threadId) => {
       try {
-        const last = store.get(threadId).messages.findLast((m) => m.role === 'user' && m.content.some((block) => block.type === 'text'))
-        return last?.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+        const texts = store
+          .get(threadId)
+          .messages.filter((m) => m.role === 'user' && m.content.some((block) => block.type === 'text'))
+          .map((m) => m.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n'))
+        // The Do run's first message is a model's card text, never the person's request (spec 057 AC-6.13).
+        return lastPersonText(texts, recommendations?.isDoThread(threadId) ?? false)
       } catch {
         return undefined
       }
@@ -547,6 +727,105 @@ function createFollowups(): FollowupService {
     // What Alma starts on its own shares the day's pool with notable messages (AC-9.4).
     allowance: { read: () => initiatives?.allowance() ?? { used: 0, limit: 0 }, use: () => initiatives?.useAllowance() }
   })
+}
+
+/** The recommended tasks (spec 057): collaborators injected; every decision is in shared/recommendation. */
+function createRecommendations(): RecommendationService {
+  const log = (line: string): void => console.warn(line)
+  const store_ = new RecommendationStore(join(dataDir, 'recommendations.json'), log)
+  recommendationStore = store_
+  const economyRow = () => pickDreamModel((provider) => hasKey(settings, provider, process.env), ECONOMY_MODELS)
+  const judge = () => {
+    const row = economyRow()
+    return row ? { provider: getProvider(row.provider, settings), row } : null
+  }
+  // Aborted when the master switch is turned off, so a pass under way stops spending (spec 057 AC-1.6).
+  let passAbort = new AbortController()
+  stopRecommendationPass = () => {
+    passAbort.abort()
+    passAbort = new AbortController()
+  }
+  const online = async (): Promise<boolean> => (await host.request({ action: 'net.online' })).ok
+  const note = (text: string): ChatMessage => ({ role: 'assistant', content: [{ type: 'text', text }], ts: Date.now() })
+  return new RecommendationService({
+    store: store_,
+    recommendations: () => settings.recommendations,
+    settings: () => settings,
+    now: () => new Date(),
+    id: () => crypto.randomUUID(),
+    // ponytail: a fixed 20,000-character prompt estimate; the real size once the sources are read.
+    economy: () => {
+      const row = economyRow()
+      return row ? { estimateUsd: estimateCallUsd(row, 20_000, RECOMMENDATION_OUTPUT_TOKENS) } : null
+    },
+    online,
+    input: (origin, dream) => recommendationInput(origin, dream),
+    pass: (input, night) =>
+      recommendationPass(
+        {
+          settings: () => settings,
+          now: () => new Date(),
+          judge,
+          online,
+          spentToday: () => followups?.spentToday() ?? 0,
+          recordSpend: (usd) => followups?.recordSpend(usd),
+          readNote: async (path) => (await knowledge?.read(path).catch(() => null))?.content ?? null,
+          audit
+        },
+        input,
+        passAbort.signal,
+        night
+      ),
+    scheduled: () => scheduledItems(settings.routines, routines.snapshot(), new Date()),
+    spentToday: () => followups?.spentToday() ?? 0,
+    // 035's per-category records and sent log (AC-5.3, AC-3.2).
+    feedback: {
+      get: () => initiativeStore?.state.categories ?? {},
+      set: (next) => initiativeStore?.update((s) => ({ ...s, categories: next }))
+    },
+    sent: { add: (entry) => initiativeStore?.update((s) => ({ ...s, sent: [...s.sent, entry] })) },
+    broadcast: (view) => broadcast({ type: 'recommendation.panel', view }),
+    audit,
+    log,
+    mainHasKey: () => {
+      const agent = settings.agents.find((a) => a.id === settings.defaultAgentId) ?? settings.agents[0]
+      return agent ? hasKey(settings, agent.provider, process.env) : false
+    },
+    threadTitle: (title) => translate(settings.language, 'recommendation.thread.title', { title }),
+    createThread: (title) => {
+      const thread = store.create(settings.defaultAgentId, settings.defaultWorkspace)
+      thread.title = title
+      store.save(thread.id)
+      broadcast({ type: 'thread.updated', summary: summarize(thread) })
+      return thread.id
+    },
+    startRun: (threadId, text, options) => startRun(threadId, text, options),
+    openConversation: (threadId) => toParent({ type: 'landing', threadId }),
+    abort: (threadId) => runs.get(threadId)?.abort(),
+    lastAssistantText: (threadId) => (store.list().some((t) => t.id === threadId) ? lastAnswer(threadId) : ''),
+    appendLine: (threadId, text) => appendMessage(store.get(threadId), note(text)),
+    needsPersonText: () => translate(settings.language, 'recommendation.needsPerson'),
+    notifyDone: (title, threadId) => toParent({ type: 'notify', title, body: translate(settings.language, 'recommendation.state.ready'), threadId })
+  })
+}
+
+/** What a recommendation pass reads, gathered only when the pass is due and only the sources that are on (spec 057 AC-1.1, AC-2.4). */
+async function recommendationInput(origin: 'heartbeat' | 'dream', dream?: { startedAt: number; cursorsBefore: Record<string, number> }): Promise<RecommendationInput> {
+  const config = settings.recommendations
+  const now = Date.now()
+  const snapshot = (await heartbeatSnapshot?.()) ?? { reminders: [], routines: [], approvals: [], companyTasks: [], recentThreads: [], memory: '' }
+  const slices =
+    origin === 'dream' && dream && canRead(config, 'conversations')
+      ? dreamableThreads(store.list().map(({ id }) => store.get(id)), settings.agents).flatMap((thread) => unreadSlice(thread, dream.cursorsBefore[thread.id], dream.startedAt) ?? [])
+      : []
+  const notes = knowledge && canRead(config, 'notes') ? (await knowledge.tree()).filter((e) => e.kind === 'file' && /\.md$/i.test(e.path)).map((e) => ({ path: e.path, modifiedAt: e.mtime })) : []
+  const mail = canRead(config, 'mail')
+    ? (await Promise.all(usable(personalView(settings)).accounts.map((account) => mailRecent(account, MAX_MAIL, MAIL_BODY_CHARS).then((found) => found.map((m) => ({ ...m, account: account.label }))).catch(() => []))))
+        .flat()
+        .sort((a, b) => b.date - a.date)
+        .slice(0, 20)
+    : []
+  return { origin, settings: config, snapshot, slices, notes, mail, journalFolders: [DREAM_DIRS.es, DREAM_DIRS.en], now }
 }
 
 /** The nightly dream's service (spec 033): every collaborator injected, the decisions in shared/dream. */
@@ -587,7 +866,9 @@ function createDream(): DreamService {
     greetingExtras: () => initiatives?.greetingExtras() ?? null,
     // What the dream found worth interrupting for goes to the engine, after its commit point (spec 035 AC-9.2).
     notable: (items) => initiativeSources?.dreamNotable(items),
-    appendLine: (threadId, text) => say(store.get(threadId), text)
+    appendLine: (threadId, text) => say(store.get(threadId), text),
+    // Spec 057 AC-2.2: a recommendation pass may follow a dream that applied.
+    onFinished: (info) => void recommendations?.onDream(info)
   })
 }
 
@@ -652,6 +933,145 @@ function channelConversation(channel: 'telegram' | 'whatsapp', fresh = false): T
   return thread
 }
 
+// Spec 043: one service for every number and the bot. The channels exist before the data folder is known, so it is made on first use.
+let contactsService: ContactsService | undefined
+let contactsSource: ContactsSource | undefined
+
+function contacts(): ContactsService {
+  if (!contactsService) {
+    const log = (line: string): void => console.warn(line)
+    contactsSource = new ContactsSource({
+      settings: () => settings,
+      now: () => Date.now(),
+      id: () => crypto.randomUUID(),
+      offer: (candidate) => initiatives?.offer(candidate) ?? Promise.resolve(),
+      notify: (title, body) => toParent({ type: 'notify', title, body })
+    })
+    contactsService = new ContactsService({
+      settings: () => settings,
+      store: new ContactsStore(join(dataDir, 'contacts-state.json'), log),
+      now: () => Date.now(),
+      // The codes that bind a chat or invite a person come from here: never a predictable generator.
+      random: secureRandom,
+      id: () => crypto.randomUUID(),
+      audit,
+      log,
+      broadcast,
+      onInbox: (space, unread) => contactsSource?.inbox(space, unread),
+      onFlood: (space, sender) => contactsSource?.flood(space, sender),
+      space: (space) => settings.contacts.spaces[space] ?? emptySpaceSettings(),
+      ownerName: () => settings.contacts.ownerName,
+      companyIds: () => settings.companies.map((c) => c.id),
+      deleteThread: (id) => {
+        try {
+          store.delete(id)
+        } catch {
+          // already gone
+        }
+      },
+      contactTurn: (args) => contactTurn(args),
+      addContact: (space, contact) => changeContactSpace(space, (current) => addContactRule(current, { name: contact.name, raw: contact.handle }, channelOf(space), () => contact.id)),
+      blockHandle: (space, handle) => changeContactSpace(space, (current) => ({ ok: true, space: { ...current, contacts: current.contacts.filter((c) => c.handle !== handle), blocked: current.blocked.includes(handle) ? current.blocked : [...current.blocked, handle] } })),
+      onRequest: (request) => {
+        contactsSource?.request(request.space, request.name, request.id)
+        void telegram.notifyRequest(request.id, `${translate(settings.language, 'chan.contact.ownerRequest', { name: request.name, summary: request.summary })}\n(${translate(settings.language, 'contacts.request.byContact')})`).catch(() => {})
+      },
+      runOwnerRequest: (request) => runOwnerRequest(request),
+      sendToContact: (space, handle, text) => (space === 'telegram' ? telegram.sendToContact(handle, text) : space === 'whatsapp:personal' ? whatsapp.sendToContact(handle, text) : (companyChannels.get(space.slice('whatsapp:company:'.length))?.sendToContact(handle, text) ?? Promise.resolve('dropped' as const)))
+    })
+    setInterval(() => contactsService?.tick(), 30_000).unref()
+  }
+  return contactsService
+}
+
+/** The summariser's model call: the cheapest configured model, no tools (spec 043 AC-5.5). */
+function summariserDeps(): SummariserDeps {
+  return {
+    stream: async (system, prompt, signal) => {
+      const base = settings.agents.find((a) => a.id === settings.defaultAgentId) ?? settings.agents[0]
+      const row = pickDreamModel((provider) => hasKey(settings, provider, process.env), ECONOMY_MODELS)
+      const choice = row ? { provider: row.provider, model: row.model } : { provider: base.provider, model: base.model }
+      if (!hasKey(settings, choice.provider, process.env)) throw new Error()
+      return getProvider(choice.provider, settings).streamTurn({
+        model: choice.model, effort: 'low', system, tools: [], maxOutputTokens: 600, signal,
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }], ts: Date.now() }],
+        onText: () => {}, onThinking: () => {}, onToolStart: () => {}
+      })
+    }
+  }
+}
+
+/** Edits one number's list through the settings, which validate it again (spec 043 AC-2.3). */
+function changeContactSpace(space: SpaceKey, change: (current: SpaceSettings) => { ok: true; space: SpaceSettings } | { ok: false }): boolean {
+  const current = settings.contacts.spaces[space]
+  if (!current) return false
+  const next = change(current)
+  if (!next.ok) return false
+  patchSettings({ contacts: { ...settings.contacts, spaces: { ...settings.contacts.spaces, [space]: next.space } } })
+  return true
+}
+
+/** One turn of a trusted contact (spec 043 AC-3.1): its own thread, the three tools, the cheapest model unless the owner chose one. */
+const contactTurn = makeContactTurn({
+  settings: () => settings,
+  hasKey: (provider) => hasKey(settings, provider, process.env),
+  cheapest: () => {
+    const row = pickDreamModel((provider) => hasKey(settings, provider, process.env), ECONOMY_MODELS)
+    return row ? { provider: row.provider, model: row.model } : null
+  },
+  companies: { overBudget: (company, member) => companies.overBudget(company, member), recordSpendUsd: (company, member, usd) => companies.recordSpendUsd(company, member, usd) },
+  thread: (space, contact, company) => {
+    const base = settings.agents.find((a) => a.id === settings.defaultAgentId) ?? settings.agents[0]
+    const id = contacts().contactThread(
+      space,
+      contact.handle,
+      (known) => store.list().some((t) => t.id === known),
+      () => {
+        const thread = store.create(base.id, company?.vault ?? settings.defaultWorkspace, channelOf(space))
+        thread.title = contact.name
+        thread.contact = { space }
+        if (company) thread.companyId = company.id
+        store.save(thread.id)
+        broadcast({ type: 'thread.updated', summary: summarize(thread) })
+        return thread.id
+      }
+    )
+    return store.get(id)
+  },
+  run: ({ profile, thread, toolset, onUsage }) =>
+    runAgent(profile, thread.messages, {
+      getSettings: () => settings, language: settings.language, thread, scope: { threadId: thread.id }, signal: new AbortController().signal, depth: 0, approvals, mcp: mcpToolPort(mcp), host, knowledge: null,
+      emit: broadcast, persist: () => store.save(thread.id), rememberAlwaysAllow, saveRoutines, sendTelegram: async () => false, whatsapp: null, unattended: true, ownerTurn: false, toolset, onUsage
+    }),
+  save: (threadId) => store.save(threadId),
+  random: secureRandom,
+  now: () => Date.now()
+})
+
+/** The owner allowed a contact's request (spec 043 AC-3.6, AC-8.5). */
+const runOwnerRequest = makeOwnerRequestRun({
+  settings: () => settings,
+  head: (company) => companies.head(company),
+  createThread: (agentId, workspace, title, companyId) => {
+    const thread = store.create(agentId, workspace)
+    thread.title = title
+    if (companyId) thread.companyId = companyId
+    store.save(thread.id)
+    return thread.id
+  },
+  start: (threadId, prompt) => startRun(threadId, prompt, { asked: true }).done,
+  lastAnswer,
+  random: secureRandom,
+  selfChat: (space) => {
+    const id = companyIdOf(space)
+    const channel = id ? companyChannels.get(id) : undefined
+    return channel ? (text) => channel.notifyOwner(text) : null
+  }
+})
+
+/** What the channels may call; the service is made when the first message arrives. */
+const contactsPort = (): ContactsPort => ({ inbound: (space, message) => contacts().inbound(space, message), redeemBind: (code) => contacts().redeemBind(code), redeemInvite: (space, code, from) => contacts().redeemInvite(space, code, from), pendingRequestIds: () => contacts().pendingRequestIds(), answerRequest: (id, answer) => contacts().answerRequest(id, answer) })
+
 const telegram = new TelegramChannel({
   settings: () => settings,
   token: () => settings.providers.telegram.apiKey || process.env.TELEGRAM_BOT_TOKEN || '',
@@ -665,6 +1085,8 @@ const telegram = new TelegramChannel({
   initiativeFeedback: (id, answer) => initiatives?.feedback(id, answer, 'telegram') ?? false,
   respondApproval: quiet.respondApproval((approvalId, decision) => approvals.respond(approvalId, decision, 'telegram')),
   onStatus: (status) => broadcast({ type: 'telegram.status', status }),
+  contacts: contactsPort(),
+  answerRequest: (id, answer) => contacts().answerRequest(id, answer),
   inputs,
   home: {
     enabled: () => settings.home.enabled,
@@ -690,7 +1112,7 @@ let packaged = false
 let activeTransport: 'tailscale' | 'relay' = 'tailscale'
 const phoneTestWaiters = new Map<string, (ok: boolean) => void>()
 
-const relayDomain = (): string => effectiveRelayDomain({ build: RELAY_DOMAIN, override: process.env['ALMA_RELAY_DOMAIN'], packaged })
+const relayDomain = (): string => effectiveRelayDomain({ build: RELAY_DOMAIN, override: process.env.ALMA_RELAY_DOMAIN, packaged })
 /** The relay is the transport only when it is selected and this build offers it (a packaged app with the placeholder domain does not, AC-6.7). */
 const relaySelected = (): boolean => chooseTransport({ transport: settings.remote.transport, available: relayAvailable({ domain: relayDomain(), packaged }) }) === 'relay'
 /** The channel's status with the relay's state laid over it (PD-11), and the tab told when this build has no relay to offer. */
@@ -960,7 +1382,9 @@ function createWhatsApp(): WhatsAppChannel {
     transcribe: (audio, mime) => voice.transcribeFile(audio, mime),
     onEvent: quiet.onEvent(onEvent),
     respondApproval: quiet.respondApproval((approvalId, decision) => approvals.respond(approvalId, decision, 'whatsapp')),
-    onStatus: (status) => broadcast({ type: 'whatsapp.status', status })
+    onStatus: (status) => broadcast({ type: 'whatsapp.status', status }),
+    space: 'whatsapp:personal',
+    contacts: contactsPort()
   })
 }
 
@@ -970,6 +1394,8 @@ let companies: CompanyEngine
 let home: HomeService
 
 const inboxDir = (): string => join(dataDir, 'inbox')
+/** The skills folder lives next to the threads; only main writes it (spec 056 P-3). */
+const skillsReader = () => createSkillsReader(join(dataDir, 'skills'), () => settings.skills)
 
 // Created on init: the files people attach to a message (spec 030), indexed under inbox/attachments.
 let attachments: AttachmentStore
@@ -1109,7 +1535,9 @@ function companyWhatsApp(company: Company): WhatsAppChannel {
       transcribe: (audio, mime) => voice.transcribeFile(audio, mime),
       onEvent: quiet.onEvent(onEvent),
       respondApproval: quiet.respondApproval((approvalId, decision) => approvals.respond(approvalId, decision, 'whatsapp')),
-      onStatus: (status) => broadcast({ type: 'company.whatsapp', companyId: company.id, status })
+      onStatus: (status) => broadcast({ type: 'company.whatsapp', companyId: company.id, status }),
+      space: `whatsapp:company:${company.id}`,
+      contacts: contactsPort()
     })
     companyChannels.set(company.id, channel)
   }
@@ -1239,7 +1667,7 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       store.delete(request.threadId)
       return null
     case 'chat.send':
-      startRun(request.threadId, request.text, { attachments: request.attachments })
+      startRun(request.threadId, request.text, { attachments: request.attachments, skill: request.skill })
       return null
     case 'attachments.store':
     case 'attachments.remove':
@@ -1253,6 +1681,10 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       return null
     case 'runs.active':
       return [...runs.keys()]
+    case 'skills.list':
+      return skillsReader().list()
+    case 'prompt.preview':
+      return previewPrompt(settings, { agentId: request.agentId, channel: request.channel }, skillsReader())
     case 'approval.respond':
       approvals.respond(request.approvalId, request.decision, 'desktop')
       return null
@@ -1321,6 +1753,40 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       if (request.target === 'tailscale-download' && tailscaleController) return tailscaleController.download()
       await host.request({ action: 'remote.open', target: request.target })
       return null
+    case 'calendar.list':
+      return calendars.list()
+    case 'calendar.add':
+      return calendars.add({ address: request.address, label: request.label })
+    case 'calendar.update':
+      return calendars.update(request.id, { label: request.label, color: request.color, enabled: request.enabled })
+    case 'calendar.replaceAddress':
+      return calendars.replaceAddress(request.id, request.address)
+    case 'calendar.remove': {
+      const removed = settings.calendars.list.find((entry) => entry.id === request.id)
+      await calendars.remove(request.id)
+      await googleAccounts.afterRemove(removed)
+      return null
+    }
+    case 'calendar.google.saveClient':
+      return googleAccounts.saveClient(request.clientId, request.clientSecret)
+    case 'calendar.google.connect':
+      return googleAccounts.connect(request.access)
+    case 'calendar.google.reconnect':
+      return googleAccounts.connect(request.access, request.account)
+    case 'calendar.google.choose':
+      return googleAccounts.choose(request.account, request.picks)
+    case 'calendar.google.refreshList':
+      return googleAccounts.refreshList(request.account)
+    case 'calendar.google.disconnect':
+      return googleAccounts.disconnect(request.account)
+    case 'calendar.google.cancel':
+      googleAuth.cancel()
+      return null
+    case 'calendar.setSource':
+      patchSettings({ calendars: { ...settings.calendars, source: request.on } })
+      if (!request.on) calendars.dispose()
+      audit({ action: 'calendar.source', actor: 'user', outcome: 'ok', detail: { on: request.on } })
+      return null
     case 'mcp.status':
       return mcp.statuses()
     case 'mcp.reconnect':
@@ -1349,6 +1815,21 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       return dream?.status() ?? null
     case 'initiative.status':
       return initiatives?.status() ?? null
+    case 'recommendation.list':
+      return recommendations?.view() ?? null
+    case 'recommendation.do':
+      return (await recommendations?.do(request.id)) ?? null
+    case 'recommendation.stop':
+      return recommendations?.stop(request.id) ?? false
+    case 'recommendation.answer':
+      recommendations?.answer(request.id, request.answer)
+      return null
+    case 'recommendation.markDone':
+      recommendations?.markDone(request.id)
+      return null
+    case 'recommendation.open':
+      recommendations?.setOpenThread(request.threadId)
+      return null
     case 'initiative.feedback':
       initiatives?.feedback(request.id, request.answer)
       return null
@@ -1403,6 +1884,23 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       return writeProfile()
     case 'telegram.status':
       return telegram.currentStatus()
+    case 'contacts.inbox':
+      return contacts().inbox()
+    case 'contacts.inbox.clear':
+      contacts().clearInbox()
+      return null
+    case 'contacts.bindCode':
+      return contacts().makeBindCode()
+    case 'contacts.invite':
+      return contacts().makeInvite(request.name.trim().slice(0, 60))
+    case 'contacts.inbox.promote':
+      return contacts().fromInbox(request.id, 'promote')
+    case 'contacts.inbox.block':
+      return contacts().fromInbox(request.id, 'block')
+    case 'contacts.requests':
+      return contacts().requests()
+    case 'contacts.request.answer':
+      return contacts().answerRequest(request.id, request.answer)
     case 'whatsapp.status':
       return whatsapp.currentStatus()
     case 'whatsapp.logout':
@@ -1456,6 +1954,8 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       writeFileSync(join(folder, 'remote-devices.json'), `${JSON.stringify(deviceExportList(await loadRemoteDevices()), null, 2)}\n`)
       // Which transport is selected and whether the relay is on; never an id or a key (spec 027 AC-8.3).
       writeFileSync(join(folder, 'remote-transport.json'), `${JSON.stringify(transportExport(settings.remote), null, 2)}\n`)
+      // The calendar registry, never an address (spec 050 AC-6.9).
+      writeFileSync(join(folder, 'calendars.json'), `${JSON.stringify(calendarExport(settings.calendars), null, 2)}\n`)
       audit({ action: 'privacy.export', actor: 'user', outcome: 'ok' })
       return folder
     }
@@ -1469,8 +1969,11 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       presence?.clear()
       dream?.clear()
       initiatives?.clear()
+      contacts().clear()
       unattendedApprovals?.clear()
       followups?.clear()
+      recommendationStore?.clear()
+      if (recommendations) broadcast({ type: 'recommendation.panel', view: recommendations.view() })
       await voice.forgetProfile()
       // The browser's saved logins, its persistent session and the «Always allow» list go too (spec 037 AC-4.8).
       await host.request({ action: 'browser.session.erase' }).catch(() => ({ ok: false, message: '' }))
@@ -1533,9 +2036,11 @@ process.parentPort.on('message', (event) => {
     case 'init':
       settings = message.settings
       dataDir = message.dataDir
+      catalog = message.catalog
       packaged = message.packaged
       defaultVaultPath = message.defaultVaultPath
       initAudit(dataDir, 'coordinator')
+      protectFolder(join(dataDir, 'skills'))
       searchSpend = new SearchSpendStore(join(dataDir, 'search-spend.json'))
       attachments = new AttachmentStore(inboxDir(), { opened: (id, at) => store.markOpened(id, at), log: attachmentLog(audit) })
       store = new ThreadStore(message.dataDir, () => settings.language, (id) => attachments.deleteForThread(id))
@@ -1562,8 +2067,8 @@ process.parentPort.on('message', (event) => {
         unattendedApprovals = new UnattendedApprovals({
           onEvent: quiet.onEvent(onEvent),
           // A run no person started in that conversation; the Telegram conversation keeps 004's behaviour (AC-5.3).
-          isUnattended: (threadId) => runs.has(threadId) && !personRuns.has(threadId) && threadId !== settings.telegram.threadId,
-          enabled: () => settings.initiatives.enabled && settings.initiatives.sources.approvals,
+          isUnattended: (threadId) => (runs.has(threadId) && !personRuns.has(threadId) && threadId !== settings.telegram.threadId && !recommendations?.isDoThread(threadId)) || (recommendations?.isUnattended(threadId) ?? false),
+          enabled: () => (settings.initiatives.enabled && settings.initiatives.sources.approvals) || (recommendations?.hasRunning() ?? false),
           broker: approvals,
           telegram: {
             available: () => settings.telegram.enabled && settings.telegram.chatId !== null && telegram.currentStatus().state === 'online',
@@ -1583,6 +2088,9 @@ process.parentPort.on('message', (event) => {
         setInterval(() => void unattendedApprovals?.sweep(), 60_000).unref()
       }
       followups = createFollowups()
+      recommendations = createRecommendations()
+      // A Do run cannot have survived the restart (spec 057 AC-6.9).
+      recommendations.sweepStart()
       // Due checks run one at a time; a check never rejects (spec 035 AC-8.4).
       setInterval(() => void followups?.check(), 30_000).unref()
       presence = new PresenceService({
@@ -1617,6 +2125,7 @@ process.parentPort.on('message', (event) => {
       break
     case 'settings':
       settings = message.settings
+      if (!settings.recommendations.enabled) stopRecommendationPass?.()
       dream?.settingsChanged()
       presence?.consumersChanged()
       applyRetention()
@@ -1648,6 +2157,10 @@ process.parentPort.on('message', (event) => {
       break
     case 'run.stop':
       runs.get(message.threadId)?.abort()
+      break
+    case 'activity':
+      // Ignored (and forgotten) while the master switch is off: nothing is read for an engine that is not running.
+      desktopActivity = settings?.initiatives.enabled ? { locked: message.locked === true, idleSec: Number(message.idleSec), at: Date.now() } : undefined
       break
     case 'presence':
       // Sleep interrupts a running dream; the resume is a catch-up moment (spec 033 AC-4.4, AC-2.2).

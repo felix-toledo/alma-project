@@ -115,6 +115,8 @@ export const browser = {
   'browser.actions.hint': 'Alma puede hacer clic, escribir y completar formularios en la ventana del navegador mientras mirás. Todo lo que envía o confirma algo te pregunta antes; las contraseñas las escribís vos.',
   'browser.keep.switch': 'Guardar sesiones',
   'browser.keep.hint': 'Después de iniciar sesión durante una tarea, Alma pregunta si guardarla para la próxima vez. No se guarda nada más.',
+  'browser.saved.forRecommended': 'También para tareas recomendadas: {host}',
+  'browser.saved.forRecommendedHint': 'Permite que una tarea recomendada que inicies use este acceso mientras no estás. Cada clic y cada texto escrito te siguen preguntando. Necesita que las sesiones guardadas estén disponibles.',
   'browser.keep.unavailable': 'Las sesiones guardadas necesitan que las cookies del navegador estén cifradas, y esta versión todavía no puede hacerlo. No se guarda nada.',
   'browser.saved.title': 'Sesiones guardadas',
   'browser.saved.empty': 'Ninguna.',

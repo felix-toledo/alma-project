@@ -9,7 +9,10 @@ import { openNote } from '../vault/vaultLib'
 import type { Draft } from '../lib/state'
 import { CompanyProposalCard } from './CompanyProposalCard'
 import { McpServerCard } from './McpServerCard'
+import { SkillCard } from './SkillCard'
+import { BrowserActCard } from './BrowserActCard'
 import { BrowserSubmitCard } from './BrowserSubmitCard'
+import { CalendarWriteCard } from './CalendarWriteCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
 // biome-ignore lint/suspicious/noImportCycles: tool cards render nested message lists (sub-agent runs)
 import { MessageList } from './MessageList'
@@ -163,6 +166,7 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
               </>
             )}
           </div>
+          {approval.preview?.commandFromSkill && <div className="small muted">{t('skills.card.fromSkill', { name: approval.preview.commandFromSkill.name })}</div>}
           {approval.webRead && (
             <div className="small muted">
               <Icon icon={Globe} size="sm" /> {t('browser.approval.read')}
@@ -172,10 +176,16 @@ export function ToolCard({ thread, use, result, state, approval, drafts, approva
             <CompanyProposalCard proposal={approval.preview.company} />
           ) : approval.preview?.mcpServer ? (
             <McpServerCard view={approval.preview.mcpServer} values={secrets} onValues={setSecrets} />
+          ) : approval.preview?.skill ? (
+            <SkillCard view={approval.preview.skill} />
           ) : approval.preview?.settings ? (
             <SettingsChangeCard preview={approval.preview.settings} values={secrets} onValues={setSecrets} />
           ) : approval.preview?.browserSubmit ? (
             <BrowserSubmitCard view={approval.preview.browserSubmit} />
+          ) : approval.preview?.browserAct ? (
+            <BrowserActCard view={approval.preview.browserAct} />
+          ) : approval.preview?.calendar ? (
+            <CalendarWriteCard view={approval.preview.calendar} />
           ) : approval.preview ? (
             <PostPreview
               image={approval.preview.imageDataUrl ? <img className="post-image" src={approval.preview.imageDataUrl} alt={t('toolcard.postImage')} /> : undefined}

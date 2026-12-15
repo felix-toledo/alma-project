@@ -36,6 +36,10 @@ export interface AppState {
   telegram: TelegramStatus
   whatsapp: WhatsAppStatus
   voice: VoiceStatus
+  /** Messages waiting in the external inbox (spec 043); the list itself is read by its dialog. */
+  externalInbox: number
+  /** Owner requests waiting on the person (spec 043). */
+  requestsWaiting: number
 }
 
 export const initialState: AppState = {
@@ -52,7 +56,9 @@ export const initialState: AppState = {
   vaultVersion: 0,
   telegram: { state: 'off' },
   whatsapp: { state: 'off' },
-  voice: { state: 'off' }
+  voice: { state: 'off' },
+  externalInbox: 0,
+  requestsWaiting: 0
 }
 
 export type Action =
@@ -174,6 +180,10 @@ function applyEvent(state: AppState, event: LiveEvent): AppState {
       return { ...state, whatsapp: event.status }
     case 'voice.status':
       return { ...state, voice: event.status }
+    case 'contacts.inbox':
+      return { ...state, externalInbox: event.view.entries.length }
+    case 'contacts.requests':
+      return { ...state, requestsWaiting: event.items.filter((r) => r.state === 'pending' || r.state === 'reply-ready').length }
     case 'voice.play':
     case 'voice.stop':
     // Company views load their own snapshot when these arrive.
@@ -193,7 +203,11 @@ function applyEvent(state: AppState, event: LiveEvent): AppState {
     // The dream, initiative and follow-up cards in settings keep their own state.
     case 'dream.status':
     case 'initiative.status':
+    // The recommended-tasks view keeps its own state (spec 057).
+    case 'recommendation.panel':
     case 'followup.list':
+    // The desktop notice is raised by the app shell (spec 053 AC-3.2).
+    case 'calendar.needsReconnect':
       return state
   }
 }

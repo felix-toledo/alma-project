@@ -130,7 +130,7 @@ describe('web_search with three free engines (plan F4)', () => {
   it('says it is blocked only when every engine is, and says "no results" when one really answered empty', async () => {
     stub()
     for (const host of ['html.duckduckgo.com', 'lite.duckduckgo.com', 'www.bing.com']) answers[host] = ddgBlocked
-    await expect(webSearchTool.run({ query: 'x' }, ctx)).rejects.toThrow(/blocked[\s\S]*Add a Tavily or Exa key/)
+    await expect(webSearchTool.run({ query: 'x' }, ctx)).rejects.toThrow(/blocked[\s\S]*Add a Tavily or Brave key/)
     resetEnginePauses()
     answers['www.bing.com'] = () => new Response('<html>nothing</html>')
     await expect(webSearchTool.run({ query: 'x' }, ctx)).resolves.toContain('x')

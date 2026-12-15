@@ -4,7 +4,7 @@ import { dirname, extname } from 'node:path'
 import * as z from 'zod/v4'
 import { compose, ComposeSchema, libraryGuide, libraryPath, loadLibrary } from '../compose'
 import { generateImage, imageMimeType } from '../images'
-import { displayPath, resolveInWorkspace } from './paths'
+import { displayPath, resolveForWrite, resolveInWorkspace } from './paths'
 import { translate } from '../../shared/i18n/messages'
 import { defineTool, languageOf, ToolError, toolText } from './types'
 
@@ -55,7 +55,7 @@ export const generateImageTool = defineTool({
     const mime = imageMimeType(bytes)
     if (!mime) throw new ToolError('tool.image.notAnImage')
     const ext = mime === 'image/png' ? 'png' : mime === 'image/jpeg' ? 'jpg' : 'webp'
-    const target = resolveInWorkspace(ctx.workspace, `imagenes/${slugify(filename || prompt)}-${timestamp()}.${ext}`)
+    const target = resolveForWrite(ctx.workspace, `imagenes/${slugify(filename || prompt)}-${timestamp()}.${ext}`)
     await mkdir(dirname(target), { recursive: true })
     await writeFile(target, bytes)
     return toolText(ctx, 'tool.image.saved', { path: displayPath(ctx.workspace, target), model, kb: (bytes.length / 1024).toFixed(0), ratio: aspect_ratio })
@@ -72,8 +72,8 @@ ${libraryGuide()}`,
     const library = await loadLibrary(libraryPath(ctx.workspace, languageOf(ctx)), languageOf(ctx))
     const { svg, width, height, summary } = compose(input, library)
     const base = `imagenes/${slugify(input.filename || input.title || input.template || 'alma')}-${timestamp()}`
-    const svgPath = resolveInWorkspace(ctx.workspace, `${base}.svg`)
-    const pngPath = resolveInWorkspace(ctx.workspace, `${base}.png`)
+    const svgPath = resolveForWrite(ctx.workspace, `${base}.svg`)
+    const pngPath = resolveForWrite(ctx.workspace, `${base}.png`)
     await mkdir(dirname(svgPath), { recursive: true })
     await writeFile(svgPath, svg)
     const rendered = await ctx.host.request({ action: 'image.render', svg, width, height, outPath: pngPath })

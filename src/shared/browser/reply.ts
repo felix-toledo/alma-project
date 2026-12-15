@@ -27,6 +27,8 @@ export const browserSnapshot = z.strictObject({
   pageHost: z.string(),
   enteredBlocked: z.boolean(),
   role: z.string(),
+  /** A Do run's page is signed in with a saved login (057 AC-6.26). */
+  signedIn: z.boolean().optional(),
   file: z.strictObject({ name: z.string(), size: z.number() }).optional()
 })
 

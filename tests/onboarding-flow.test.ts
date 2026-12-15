@@ -52,7 +52,7 @@ describe('onboarding flow (spec 042)', () => {
     expect(finish(reopen(done))).toMatchObject({ status: 'done', profile: done.profile, written: done.written })
   })
 
-  it('AC-3.1 every optional step can be skipped and none is on by default', () => {
+  it('AC-3.1 every optional step can be skipped and none is on by default (except the dream, amended)', () => {
     let s = at('welcome')
     for (const step of STEPS) s = skipStep(s, step)
     expect(s.status).toBe('done')
@@ -60,7 +60,8 @@ describe('onboarding flow (spec 042)', () => {
     expect(skipStep(at('vault'), 'vault')).toMatchObject({ screen: 'mail-address', skipped: ['vault'] })
     expect(skipStep(at('vault', { skipped: ['vault'] }), 'vault').skipped).toEqual(['vault'])
     const d = defaultSettings('en')
-    expect(d.dream.enabled).toBe(false)
+    // The dream is the one exception: on by default by the owner's decision (033 BR-1 amended), the screen shows it on.
+    expect(d.dream.enabled).toBe(true)
     expect(d.initiatives.enabled).toBe(false)
     expect(d.voice.enabled).toBe(false)
     expect(d.initiatives.sources.mail).toBe(false)

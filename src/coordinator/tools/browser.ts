@@ -19,7 +19,7 @@ const CATEGORY_WORDS: Record<string, string> = { bank: 'banking', health: 'healt
 
 export const runOf = (ctx: ToolContext): BrowserRun => {
   const channel = ctx.runKind?.channel
-  return { threadId: ctx.threadId ?? '', kind: ctx.runKind?.kind ?? 'attended', origin: channel === 'telegram' || channel === 'whatsapp' || channel === 'voice' || channel === 'remote' ? channel : 'desktop' }
+  return { threadId: ctx.threadId ?? '', kind: ctx.runKind?.kind ?? 'attended', ...(ctx.runKind?.do ? { do: true } : {}), origin: channel === 'telegram' || channel === 'whatsapp' || channel === 'voice' || channel === 'remote' ? channel : 'desktop' }
 }
 
 export const en = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>): string => (translate as (language: 'en', key: string, params?: unknown) => string)('en', key, params)

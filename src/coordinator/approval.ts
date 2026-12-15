@@ -135,6 +135,8 @@ export interface AuthorizationRequest {
 export type Authorization = ({ allowed: true; note: string } | { allowed: false; note: string; denial: ToolText }) & {
   /** The channel the person answered through, when someone did and the caller named it. */
   via?: AnswerChannel
+  /** The card waited out its 24 hours: told apart from a refusal in the audit of a Do step (057 AC-6.18). */
+  expired?: true
 }
 
 function deny(language: Language, why: 'blocked' | 'cancelled' | 'rejectedByYou'): Authorization {
@@ -148,7 +150,9 @@ async function autoReview(request: AuthorizationRequest): Promise<{ verdict: 'al
   return provider.review({ model: config.model, system: REVIEW_SYSTEM, prompt, signal: request.signal })
 }
 
-async function askUser(request: AuthorizationRequest, flagged: boolean, reason?: string, allowAlways = true, source?: { provider: ProviderId; model: string }): Promise<Authorization> {
+async function askUser(request: AuthorizationRequest, flagged: boolean, reason?: string, allowAlwaysWanted = true, source?: { provider: ProviderId; model: string }): Promise<Authorization> {
+  // A Do run's acting step never offers «Always allow» (spec 057 AC-6.17).
+  const allowAlways = allowAlwaysWanted && !request.preview?.browserAct
   const language = request.language ?? request.settings.language
   const siteAllow = request.preview?.browserSubmit?.siteAllow
   request.setState('pending-approval', reason)
@@ -176,7 +180,7 @@ async function askUser(request: AuthorizationRequest, flagged: boolean, reason?:
     }
   )
   // The card note is new; the model hears the denial of 004 BR-14 (spec 035 plan §10 G12).
-  if (expired) return { allowed: false, note: translate(language, 'approvals.note.expired'), denial: { key: 'tool.denied.rejectedByYou' } }
+  if (expired) return { allowed: false, note: translate(language, 'approvals.note.expired'), denial: { key: 'tool.denied.rejectedByYou' }, expired: true }
   const answered = (authorization: Authorization): Authorization => (via ? { ...authorization, via } : authorization)
   // Spec 037 AC-2.9: a submission card's «Always allow» adds one entry; the broker already turned a channel's «always» into «allow».
   if (decision === 'always' && siteAllow) {

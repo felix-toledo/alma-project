@@ -1,4 +1,5 @@
 // Types shared by the main process, the coordinator utility process and the renderer.
+import type { InboxView, OwnerRequestView } from './contacts/view'
 import type { InputKind, InputLabel, InputOutcome } from './input/request'
 import type { Language } from './i18n/language'
 import type { OnboardingSettings } from './onboarding/settings'
@@ -7,6 +8,7 @@ export type { Language }
 import type { MessageKey } from './i18n/messages'
 import type { ChangeView, SettingsChangeInput } from './settings-change'
 import type { UiPrefsPatch } from './settings-registry'
+import type { CatalogEntry } from './mcp-catalog'
 import type { CompanyProposalView } from './companyAuthoring'
 import type { MessageAttachment } from './attach/compose'
 import type { RefusalReason } from './attach/rules'
@@ -15,12 +17,23 @@ import type { ChatSettings } from './chat/toolActivity'
 import type { BrowserActionRequest, BrowserHostRequest } from './browser/host'
 import type { BrowserSettings } from './browser/settings'
 import type { BrowserSubmitView } from './browser/submit'
+import type { CalendarSettings } from './calendar/settings'
+import type { CalendarColor } from './calendar/types'
+import type { CalendarCardView } from './calendar/google/card'
+import type { GoogleAccess } from './calendar/google/types'
 import type { DreamSettings, DreamStatusView } from './dream/settings'
 import type { FailureKind, KeyedProvider } from './search/rules'
 import type { SearchSettings } from './search/settings'
+import type { GlobalInstructions } from './instructions'
+import type { SkillChange, SkillView } from './skills'
 import type { FollowupView } from './followup/tool'
 import type { Answer as InitiativeAnswer } from './initiative/feedback'
 import type { InitiativeSettings } from './initiative/settings'
+import type { DoActCard } from './recommendation/browser'
+import type { PanelView } from './recommendation/panel'
+import type { RecommendationAnswer } from './recommendation/answer'
+import type { RecommendationSettings } from './recommendation/settings'
+import type { ContactsSettings } from './contacts/settings'
 import type { InitiativeStatusView } from './initiative/status'
 import type { FlowStep,HomeEngineStatus, HomePlan, HomeSettings, HomeSnapshot, JudgmentRule, CameraWatch, HomeAutomation } from './home'
 
@@ -49,6 +62,8 @@ export interface AgentProfile {
   companyId?: string
   /** Tools this agent runs without asking, whatever the approval mode. Publishing always asks. */
   autoApproveTools?: string[]
+  /** Spec 056: the skills this agent may use; undefined = every enabled skill. Names stay even when the skill is gone. */
+  skills?: string[]
 }
 
 export type ImageProviderId = 'xai' | 'openai' | 'meta'
@@ -120,6 +135,8 @@ export interface McpServerView {
   tools: string[]
   npx?: { pkg: string; version: string }
   replaces?: McpServerView
+  /** The proposal is the bundled catalog's own entry (spec 056 AC-5.11). */
+  fromCatalog?: true
   keptValueNames: string[]
   removedValueNames: string[]
 }
@@ -140,7 +157,6 @@ export interface ProviderSecrets {
   elevenlabs: { apiKey: string }
   /** Web search keys (spec 044), tried in this order before the keyless engines. Sealed like the others; the renderer only learns that one exists. */
   tavily: { apiKey: string }
-  exa: { apiKey: string }
   brave: { apiKey: string }
 }
 
@@ -201,6 +217,8 @@ export interface TelegramSettings {
   agentId: string
   /** The private chat bound on first contact; only it can talk to the bot afterwards. */
   chatId: number | null
+  /** The owner's numeric Telegram id, stored with `chatId` at bind; set by the coordinator only, never by the window (spec 043 AC-1.2). */
+  ownerUserId: number | null
   /** The Alma conversation Telegram messages go to; /nuevo starts another. */
   threadId: string | null
 }
@@ -329,6 +347,15 @@ export interface WhatsAppStatus {
   error?: string
 }
 
+/** Spec 056: the skills bookkeeping. On/off lives here, never in SKILL.md; absent = off. */
+export interface SkillsSettings {
+  enabled: Record<string, boolean>
+  starters: Record<string, { installedHash: string } | { deleted: true }>
+  seeded: boolean
+  /** Names saved through an import, so the tab can show their origin. */
+  imported?: string[]
+}
+
 export interface Settings {
   /** The app language, always resolved: what the person chose, or else the system language (spec 025). */
   language: Language
@@ -354,7 +381,7 @@ export interface Settings {
   attachments: { noticeAcknowledged: ProviderId[] }
   /** What the chat draws of the tools Alma uses (spec 040). */
   chat: ChatSettings
-  /** The nightly dream (spec 033): off by default, with a nightly cost cap in USD. */
+  /** The nightly dream (spec 033): on by default (owner), with a nightly cost cap in USD. */
   dream: DreamSettings
   /** Alma's own browser (spec 036): the switch (on by default), the person's blocked sites and the always-allowed ones. */
   browser: BrowserSettings
@@ -362,6 +389,12 @@ export interface Settings {
   search: SearchSettings
   /** Alma's initiatives (spec 035): off by default, with sources, channels, quiet hours and caps. */
   initiatives: InitiativeSettings
+  /** Recommended tasks (spec 057): off by default; only the person edits it, never a chat. */
+  recommendations: RecommendationSettings
+  /** The calendar registry (spec 050): no address in it, those are sealed in the credential store. */
+  calendars: CalendarSettings
+  /** Trusted contacts per number (spec 043); a chat never edits it. */
+  contacts: ContactsSettings
   /** First-run onboarding progress (spec 042): screen ids and non-secret answers only. */
   onboarding: OnboardingSettings
   /** Vault folders the user opened (absolute paths). */
@@ -372,6 +405,11 @@ export interface Settings {
   voice: VoiceSettings
   whatsapp: WhatsAppSettings
   remote: RemoteSettings
+  /** The person's two global instruction fields (spec 056). */
+  instructions: GlobalInstructions
+  skills: SkillsSettings
+  /** Which saved servers came from the bundled MCP catalog (spec 056 P-9). */
+  catalog: { active: Record<string, { server: string }> }
   companies: Company[]
   /** Company mailbox passwords by company id, encrypted at rest like the API keys; never sent to the window. */
   companySecrets: Record<string, string>
@@ -531,7 +569,6 @@ export interface PublicSettings extends Omit<Settings, 'providers' | 'companySec
     telegram: { hasKey: boolean; fromEnv: boolean }
     elevenlabs: { hasKey: boolean; fromEnv: boolean }
     tavily: { hasKey: boolean; fromEnv: boolean }
-    exa: { hasKey: boolean; fromEnv: boolean }
     brave: { hasKey: boolean; fromEnv: boolean }
   }
 }
@@ -643,6 +680,8 @@ export interface Thread {
   channel?: ThreadChannel
   /** The company a conversation belongs to when its agent alone does not say so (a company's WhatsApp chat). */
   companyId?: string
+  /** A trusted contact's own conversation (spec 043): the dream skips it and the owner's agents never read it. */
+  contact?: { space: string }
   createdAt: number
   updatedAt: number
   /** When the conversation was last opened (spec 030 BR-16); the attachment sweep counts 30 days from here. Never moves `updatedAt`. */
@@ -755,10 +794,18 @@ export interface PendingApproval {
     company?: CompanyProposalView
     /** The MCP server `connect_mcp` would save, and the entry it replaces (spec 052). */
     mcpServer?: McpServerView
+    /** The skill `create_skill`, `edit_skill` or `delete_skill` would write, in full, and the one it replaces (spec 056 AC-3.1). */
+    skill?: SkillView
+    /** A `run_command` whose text names a skill folder: the card says which skill it comes from (spec 056 BR-23). */
+    commandFromSkill?: { name: string }
     /** What `update_settings` would change, old to new, and whether it is a change that always asks (spec 041). */
     settings?: SettingsPreview
     /** What a browser submission or upload would send, every value masked when secret-like (spec 037 AC-2.2). */
     browserSubmit?: BrowserSubmitView
+    /** What one acting call of a Do run would do: the site, the page, the control and, for typing, the value (spec 057 AC-6.17). */
+    browserAct?: DoActCard
+    /** The calendar write the card asks about (spec 053 AC-5.1, AC-5.4). */
+    calendar?: CalendarCardView
   }
   /** Spec 037 AC-2.9: the card offers «Always allow» for this site and kind (desktop only). */
   siteAllow?: { host: string; kind: 'submit' | 'upload' }
@@ -784,7 +831,8 @@ export type CoordinatorRequest =
   | { method: 'threads.update'; threadId: string; title?: string; agentId?: string; workspace?: string; /** null = back to the agent's own model */ model?: ModelChoice | null }
   | { method: 'threads.delete'; threadId: string }
   /** `attachments`: ids from `attachments.store` (spec 030); the message may have no text when it has some. */
-  | { method: 'chat.send'; threadId: string; text: string; attachments?: string[] }
+  /** `skill`: the name the window resolved from a leading `/name` (spec 056 AC-2.5); the text stays as typed and the coordinator checks the skill again. */
+  | { method: 'chat.send'; threadId: string; text: string; attachments?: string[]; skill?: string }
   | { method: 'chat.stop'; threadId: string }
   | { method: 'approval.respond'; approvalId: string; decision: 'allow' | 'deny' | 'always' }
   | { method: 'approval.pending' }
@@ -811,12 +859,30 @@ export type CoordinatorRequest =
   /** Deletes every conversation, the received files and the voice print. Not the vault, nor keys or channels. */
   | { method: 'privacy.erase' }
   | { method: 'mcp.reconnect' }
+  /** Calendars (spec 050). The address travels from the window once, when typed, and never comes back. */
+  | { method: 'calendar.list' }
+  | { method: 'calendar.add'; address: string; label?: string }
+  | { method: 'calendar.update'; id: string; label?: string; color?: CalendarColor; enabled?: boolean }
+  | { method: 'calendar.replaceAddress'; id: string; address: string }
+  | { method: 'calendar.remove'; id: string }
+  | { method: 'calendar.setSource'; on: boolean }
+  /** Google accounts (spec 053). The client secret travels from the window once, when pasted, and never comes back. */
+  | { method: 'calendar.google.saveClient'; clientId: string; clientSecret: string }
+  | { method: 'calendar.google.connect'; access: GoogleAccess }
+  | { method: 'calendar.google.choose'; account: string; picks: { remoteId: string; label?: string }[] }
+  | { method: 'calendar.google.refreshList'; account: string }
+  | { method: 'calendar.google.disconnect'; account: string }
+  | { method: 'calendar.google.reconnect'; account: string; access?: GoogleAccess }
+  | { method: 'calendar.google.cancel' }
   /** Starts a login in the system browser; the only way one starts (spec 051 BR-3). */
   | { method: 'mcp.login'; name: string }
   | { method: 'mcp.logout'; name: string }
   | { method: 'mcp.cancelLogin'; name: string }
   | { method: 'models.list'; provider: ProviderId }
   | { method: 'runs.active' }
+  /** "What Alma is told" (spec 056 AC-1.7): the assembled prompt of an agent and channel, read-only; answers { sections }. */
+  | { method: 'skills.list' }
+  | { method: 'prompt.preview'; agentId: string; channel?: ThreadChannel }
   | { method: 'images.models'; provider?: ImageProviderId }
   /** A workspace image as a data URL, for previews (confined to the thread's workspace). */
   | { method: 'files.image'; threadId: string; path: string }
@@ -839,6 +905,15 @@ export type CoordinatorRequest =
   /** Writes the name and purpose of the onboarding as memory lines; answers { written, failed } (spec 042). */
   | { method: 'onboarding.writeProfile' }
   | { method: 'telegram.status' }
+  // Spec 043: the external inbox and the one-time code that re-binds Telegram
+  | { method: 'contacts.inbox' }
+  | { method: 'contacts.inbox.clear' }
+  | { method: 'contacts.bindCode' }
+  | { method: 'contacts.invite'; name: string }                                      // → { code, expiresAt } shown once
+  | { method: 'contacts.inbox.promote'; id: string }
+  | { method: 'contacts.inbox.block'; id: string }
+  | { method: 'contacts.requests' }                                                  // → OwnerRequestView[]
+  | { method: 'contacts.request.answer'; id: string; answer: 'allow' | 'refuse' | 'send' | 'discard' }
   | { method: 'whatsapp.status' }
   /** Unlinks this device from WhatsApp (a new QR appears). */
   | { method: 'whatsapp.logout' }
@@ -924,6 +999,13 @@ export type CoordinatorRequest =
   | { method: 'initiative.feedback'; id: string; answer: InitiativeAnswer }
   | { method: 'initiative.reenable'; category: string }
   | { method: 'initiative.typing' }
+  /** Recommended tasks (spec 057): the panel's list (answers a `PanelView`), the person's presses, and the conversation the window shows (null: none). */
+  | { method: 'recommendation.list' }
+  | { method: 'recommendation.do'; id: string }
+  | { method: 'recommendation.stop'; id: string }
+  | { method: 'recommendation.answer'; id: string; answer: Exclude<RecommendationAnswer, 'do'> }
+  | { method: 'recommendation.markDone'; id: string }
+  | { method: 'recommendation.open'; threadId: string | null }
   /** Spec 035 AC-8.9: the follow-ups Alma is keeping, and cancelling one; `followup.list` answers a `FollowupView[]`. */
   | { method: 'followup.list' }
   | { method: 'followup.cancel'; id: string }
@@ -964,11 +1046,15 @@ export type LiveEvent =
   | { type: 'approval.reason'; approvalId: string; reasonShown: string }
   | { type: 'thread.updated'; summary: ThreadSummary }
   | { type: 'mcp.status'; servers: McpServerStatus[] }
+  /** A Google calendar account needs its sign-in again; sent once per account (spec 053 AC-3.2). */
+  | { type: 'calendar.needsReconnect'; address: string }
   | { type: 'routines.state'; state: Record<string, RoutineState> }
   /** Files in the active vault changed (from the editor, a tool, or another app). */
   | { type: 'vault.changed' }
   | { type: 'knowledge.status'; status: KnowledgeStatus | null }
   | { type: 'telegram.status'; status: TelegramStatus }
+  | { type: 'contacts.inbox'; view: InboxView }
+  | { type: 'contacts.requests'; items: OwnerRequestView[] }
   | { type: 'whatsapp.status'; status: WhatsAppStatus }
   | { type: 'remote.status'; status: RemoteStatus }
   | { type: 'remote.pairing'; pairing: PairingView | null }
@@ -988,6 +1074,8 @@ export type LiveEvent =
   /** The dream's status changed (spec 033 AC-1.5). */
   | { type: 'dream.status'; status: DreamStatusView }
   | { type: 'initiative.status'; status: InitiativeStatusView }
+  /** The recommended-tasks panel changed (spec 057). */
+  | { type: 'recommendation.panel'; view: PanelView }
   /** The follow-ups changed (spec 035 AC-8.9). */
   | { type: 'followup.list'; items: FollowupView[] }
 
@@ -999,7 +1087,7 @@ export type CoordinatorMessage = ResponseEnvelope | EventEnvelope
 
 export type ParentToCoordinator =
   /** `defaultVaultPath`: the default vault folder under Documents, which only main can resolve (spec 029). */
-  | { type: 'init'; dataDir: string; settings: Settings; packaged: boolean; defaultVaultPath: string }
+  | { type: 'init'; dataDir: string; settings: Settings; packaged: boolean; defaultVaultPath: string; catalog: CatalogEntry[] }
   | { type: 'settings'; settings: Settings }
   | { type: 'client' }
   /** The person pressed Stop in the browser window (spec 036 AC-2.2): the run is cancelled as the chat's Stop does it. */
@@ -1011,6 +1099,8 @@ export type ParentToCoordinator =
   | { type: 'voice.trigger' }
   /** A presence event seen by main (spec 034); validated with PresenceEventSchema where the coordinator receives it. */
   | { type: 'presence'; event: PresenceEvent }
+  /** The idle and lock reading from the once-a-minute poll (spec 035 T58): numbers and a flag, kept in memory only and ignored while initiatives are off. */
+  | { type: 'activity'; locked: boolean; idleSec: number }
   /** The window opened on the greeting conversation it was told to land in (spec 033 BR-29). */
   | { type: 'landing.used'; threadId: string }
   /** A request for input was answered or cancelled on the desktop (spec 054). The value never travels here: it went window -> main. */
@@ -1019,6 +1109,8 @@ export type ParentToCoordinator =
 /** Things only the main process can do for the coordinator: it owns windows and the browser session. */
 export type HostRequest =
   | BrowserHostRequest
+  /** The approval card was the person's gate; main validates again and never trusts the model's patch. Reply message: 'applied', 'invalid:<code>' or 'noWindow' (spec 056 §3.7). */
+  | { action: 'skills.apply'; change: SkillChange; origin: { tool: string; threadId: string } }
   | BrowserActionRequest
   | { action: 'instagram.publish'; imagePath: string; caption: string; testMode: boolean }
   /** Rasterizes a composed SVG to a PNG at `outPath` (already checked to be inside the workspace). */
@@ -1045,6 +1137,8 @@ export type HostRequest =
   | { action: 'credential.set'; slot: string; value: string }
   | { action: 'credential.delete'; slot: string }
   | { action: 'credential.deleteWhere'; prefix: string }
+  /** `ok` when the sealed store can write to disk; false means values live in memory until Alma closes (spec 050 AC-6.1). */
+  | { action: 'credential.persistent' }
   /** A settings change an agent proposed and the person allowed on a card (spec 052). Main validates it again and asks its own native confirmations; the reply `message` is `applied`, `cancelled`, `invalid` or `noWindow`. */
   | { action: 'settings.apply'; patch: { mcpServers: Record<string, McpServerConfig> }; origin: { tool: string; threadId: string } }
   /** The same request for `update_settings` (spec 041): the list of changes, which main validates again against the settings of that moment. The reply `message` is `applied`, `applied:<slots left empty>` (with `;home:connected` or `;home:failed` after a typed Home Assistant token), `cancelled`, `invalid` or `noWindow`. */

@@ -10,7 +10,7 @@ import type { Block, CoordinatorToParent, TelegramSettings } from '../src/shared
 const SENTINEL = 'S3NT1N3L-hunter2-ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ'
 const LENGTH = /\b47\b/
 
-const telegramSettings: TelegramSettings = { enabled: true, allowedUsers: ['@Felix'], agentId: 'general', chatId: 7, threadId: 'tg-thread' }
+const telegramSettings: TelegramSettings = { enabled: true, allowedUsers: ['@Felix'], agentId: 'general', chatId: 7, ownerUserId: null, threadId: 'tg-thread' }
 
 const spec: InputRequestSpec = {
   kind: 'secret',

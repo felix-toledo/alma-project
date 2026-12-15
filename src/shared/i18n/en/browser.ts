@@ -115,6 +115,8 @@ export const browser = {
   'browser.actions.hint': 'Alma can click, type and fill in forms in the browser window while you watch. Anything that sends or commits something asks you first; passwords are typed by you.',
   'browser.keep.switch': 'Keep logins',
   'browser.keep.hint': 'After you sign in during a task, Alma asks whether to keep that login for next time. Nothing else is kept.',
+  'browser.saved.forRecommended': 'Also for recommended tasks: {host}',
+  'browser.saved.forRecommendedHint': 'Lets a recommended task you start use this login while you are away. Every click and typed value still asks you first. Needs saved logins to be available.',
   'browser.keep.unavailable': 'Saved logins need the browser’s cookies to be encrypted, and this build cannot do that yet. Nothing is kept.',
   'browser.saved.title': 'Saved logins',
   'browser.saved.empty': 'None.',

@@ -396,6 +396,24 @@ export async function testAccount(view: MailView, accountId: string, language: L
 
 // The read-only members the follow-ups and the mail source use (spec 035 BR-13): they have no way to send.
 export const mailRepliesSince = (account: ResolvedAccount, from: string, since: number): Promise<Reply[]> => realMailGateway.repliesSince(account, from, since)
+/**
+ * Spec 057 AC-2.4: the newest messages of the default folder with the first characters of their text. Read only; nothing is marked or sent.
+ * ponytail: each message's source is parsed to take 300 characters; a lighter body-part fetch if a mailbox makes the pass slow.
+ */
+export function mailRecent(account: ResolvedAccount, limit: number, chars: number): Promise<{ from: string; subject: string; date: number; body: string }[]> {
+  return withMailbox(account, undefined, undefined, async (client) => {
+    const uids = (await client.search({ all: true }, { uid: true })) || []
+    const found: { from: string; subject: string; date: number; body: string }[] = []
+    if (!uids.length) return found
+    for await (const message of client.fetch(uids.slice(-limit), { envelope: true, internalDate: true, source: true }, { uid: true })) {
+      const mail = message.source ? await simpleParser(message.source) : null
+      const text = mail?.text?.trim() || (mail?.html ? htmlToText(mail.html).text : '') || ''
+      found.push({ from: describeAddress(message.envelope?.from), subject: message.envelope?.subject ?? '', date: new Date(message.internalDate ?? message.envelope?.date ?? 0).getTime(), body: text.replace(/\s+/g, ' ').slice(0, chars) })
+    }
+    return found.reverse()
+  })
+}
+
 export const mailHeadersSince = (account: ResolvedAccount, since: number): Promise<Header[]> => realMailGateway.headersSince(account, since)
 export const mailBody = (account: ResolvedAccount, uid: number): Promise<string> => realMailGateway.body(account, uid)
 

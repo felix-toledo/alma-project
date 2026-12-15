@@ -18,7 +18,7 @@ const input = (over: Partial<PolicyInput> = {}): PolicyInput => ({
   desktop: { busy: false, away: false },
   phoneAvailable: true,
   telegramBound: true,
-  counts: { desktop: 0, telegram: 0, phone: 0 },
+  counts: { desktop: 0, telegram: 0, phone: 0, whatsapp: 0 },
   allowance: { used: 0, limit: 5 },
   sent: [],
   silenced: new Set(),
@@ -58,23 +58,23 @@ describe('delivery policy (035 group 3)', () => {
     expect(decideDelivery(input({ settings: { ...on, sources: { ...on.sources, heartbeat: false } } }))).toEqual({ outcome: 'drop', reason: 'source-off' })
     const v = decideDelivery(input({ settings: { ...on, channels: { ...on.channels, telegram: false } } }))
     expect(v.outcome === 'deliver' && v.channels.telegram).toEqual({ skip: 'channel-off' })
-    expect(decideDelivery(input({ settings: { ...on, channels: { desktop: false, telegram: false, phone: false } } })).outcome).toBe('drop')
+    expect(decideDelivery(input({ settings: { ...on, channels: { desktop: false, telegram: false, phone: false, whatsapp: false } } })).outcome).toBe('drop')
   })
   it('AC-3.3 a channel at its budget is skipped; all channels at budget folds', () => {
-    const v = decideDelivery(input({ counts: { desktop: 0, telegram: 3, phone: 0 } }))
+    const v = decideDelivery(input({ counts: { desktop: 0, telegram: 3, phone: 0, whatsapp: 0 } }))
     expect(v.outcome === 'deliver' && v.channels.telegram).toEqual({ skip: 'budget' })
     expect(v.outcome === 'deliver' && v.channels.desktop).toBe('now')
-    expect(decideDelivery(input({ counts: { desktop: 3, telegram: 3, phone: 3 } }))).toEqual({ outcome: 'fold', reason: 'budget' })
-    expect(decideDelivery(input({ counts: { desktop: 2, telegram: 2, phone: 2 } })).outcome).toBe('deliver')
+    expect(decideDelivery(input({ counts: { desktop: 3, telegram: 3, phone: 3, whatsapp: 3 } }))).toEqual({ outcome: 'fold', reason: 'budget' })
+    expect(decideDelivery(input({ counts: { desktop: 2, telegram: 2, phone: 2, whatsapp: 2 } })).outcome).toBe('deliver')
   })
   it('AC-3.3 the budget does not limit follow-up results or expired approvals', () => {
-    const full = { desktop: 9, telegram: 9, phone: 9 }
+    const full = { desktop: 9, telegram: 9, phone: 9, whatsapp: 9 }
     expect(decideDelivery(input({ counts: full, candidate: cand({ kind: 'followup-result', source: 'followup', category: 'followup' }) })).outcome).toBe('deliver')
     expect(decideDelivery(input({ counts: full, candidate: cand({ kind: 'approval-expired', source: 'approvals', category: 'approval-pending' }) })).outcome).toBe('deliver')
   })
   it('AC-3.4 a busy or away desktop defers, the others still go now', () => {
     const v = decideDelivery(input({ desktop: { busy: true, away: false } }))
-    expect(v.outcome === 'deliver' && v.channels).toEqual({ desktop: 'defer', telegram: 'now', phone: 'now' })
+    expect(v.outcome === 'deliver' && v.channels).toEqual({ desktop: 'defer', telegram: 'now', phone: 'now', whatsapp: { skip: 'channel-off' } })
   })
   it('AC-3.5 same source+item+day is dropped; the next day is not', () => {
     const sent = [{ source: 'heartbeat', itemKey: 'reminder:x', day: '2026-11-10' }]
@@ -108,13 +108,13 @@ describe('delivery policy (035 group 3)', () => {
     expect(decideDelivery(input({ candidate: c, now: at(2) }))).toEqual({ outcome: 'fold', reason: 'quiet' })
     const s = { ...on, notableAtNight: true }
     const v = decideDelivery(input({ candidate: c, now: at(2), settings: s }))
-    expect(v.outcome === 'deliver' && v.channels).toEqual({ desktop: { skip: 'quiet' }, telegram: 'now', phone: { skip: 'quiet' } })
+    expect(v.outcome === 'deliver' && v.channels).toEqual({ desktop: { skip: 'quiet' }, telegram: 'now', phone: { skip: 'quiet' }, whatsapp: { skip: 'channel-off' } })
     expect(decideDelivery(input({ now: at(2), settings: s })).outcome).toBe('fold')
   })
   it('AC-9.3 a notable over the allowance is folded; under it goes and ignores the per-channel budget', () => {
     const c = cand({ kind: 'notable', notable: { level: 'urgent', reason: 'r' } })
     expect(decideDelivery(input({ candidate: c, allowance: { used: 5, limit: 5 } }))).toEqual({ outcome: 'fold', reason: 'over-allowance' })
-    expect(decideDelivery(input({ candidate: c, allowance: { used: 4, limit: 5 }, counts: { desktop: 9, telegram: 9, phone: 9 } })).outcome).toBe('deliver')
+    expect(decideDelivery(input({ candidate: c, allowance: { used: 4, limit: 5 }, counts: { desktop: 9, telegram: 9, phone: 9, whatsapp: 9 } })).outcome).toBe('deliver')
   })
   it('AC-8.15 only an urgent follow-up result passes quiet hours; a non-urgent one is folded', () => {
     const f = (urgent: boolean) => cand({ kind: 'followup-result', source: 'followup', category: 'followup', urgent })

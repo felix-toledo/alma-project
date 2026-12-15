@@ -1,6 +1,6 @@
 import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname } from 'node:path'
-import { resolveInWorkspace } from '../paths'
+import { denyInside, resolveInWorkspace } from '../paths'
 import { ToolError, type ToolContext } from '../types'
 
 export type OfficeKind = 'docx' | 'xlsx' | 'csv' | 'pptx' | 'pdf'
@@ -46,6 +46,7 @@ export const exists = (absolute: string): Promise<boolean> =>
 
 /** Writes the file; an existing one is first copied to `<name>.bak`. Returns the backup path, if any. */
 export async function safeWrite(absolute: string, data: Buffer | string, label: string): Promise<string | null> {
+  denyInside(absolute)
   await mkdir(dirname(absolute), { recursive: true })
   const backup = (await exists(absolute)) ? `${absolute}.bak` : null
   try {

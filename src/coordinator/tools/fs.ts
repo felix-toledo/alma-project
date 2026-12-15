@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import * as z from 'zod/v4'
 import { compareText } from '../../shared/i18n/format'
-import { displayPath, resolveInWorkspace } from './paths'
+import { displayPath, resolveForWrite, resolveInWorkspace } from './paths'
 import { defineTool, languageOf, ToolError, toolText, truncateMiddle } from './types'
 
 const SKIPPED_DIRS = new Set(['node_modules', '.git', 'out', 'dist', 'build', '.next', '__pycache__', '.venv'])
@@ -165,7 +165,7 @@ export const writeFileTool = defineTool({
     content: z.string().describe('Full content of the file')
   }),
   async run({ path, content }, ctx) {
-    const target = resolveInWorkspace(ctx.workspace, path)
+    const target = resolveForWrite(ctx.workspace, path)
     await mkdir(dirname(target), { recursive: true })
     await writeFile(target, content, 'utf8')
     return toolText(ctx, 'tool.fs.written', { path: displayPath(ctx.workspace, target), bytes: Buffer.byteLength(content) })
@@ -184,7 +184,7 @@ export const editFileTool = defineTool({
     replace_all: z.boolean().optional()
   }),
   async run({ path, old_string, new_string, replace_all = false }, ctx) {
-    const target = resolveInWorkspace(ctx.workspace, path)
+    const target = resolveForWrite(ctx.workspace, path)
     const original = await readText(target, path)
     const count = original.split(old_string).length - 1
     if (count === 0) throw new ToolError('tool.fs.oldNotFound')

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildCompany, canReportTo, COMPANY_COLORS, companyTemplates, defaultCompanyVault, depth, type NewCompanyInput, type PositionSpec } from '../src/shared/company'
-import { canAnswerFrom, companyIssues, COMPANY_LIMITS, proposalOfCreation, vaultIssues, type CompanyIssue } from '../src/shared/companyAuthoring'
+import { canAnswerFrom, companyIssues, COMPANY_LIMITS, proposalOfCreation, vaultIssues, withBrief, type CompanyIssue } from '../src/shared/companyAuthoring'
 import { AGENT_NAMES } from '../src/shared/agentNames'
 import { BUILTIN_TOOLS, DEFAULT_META_MODEL, defaultSettings } from '../src/shared/defaults'
 import type { Company, Settings } from '../src/shared/types'
@@ -424,7 +424,7 @@ describe('create_company tool (029 verify)', () => {
   it('declares risk publish and previewRequired', () => {
     expect(create.risk).toBe('publish')
     expect(create.previewRequired).toBe(true)
-    expect(companyAuthoringTools.map((tool) => tool.name)).toEqual(['create_company'])
+    expect(companyAuthoringTools.map((tool) => tool.name)).toEqual(['create_company', 'edit_company'])
   })
 
   it('BR-11 the description is English and the app language never reaches it', () => {
@@ -686,7 +686,8 @@ describe('create_company tool (029 verify)', () => {
     const card = ((await preview(data, ctx)) as unknown as { company: ReturnType<typeof proposalOfCreation> }).company
     await create.run(data, ctx)
     expect(card.positions[0].instructions).toBe(instructions)
-    expect(saved[0].agents.at(-1)!.systemPrompt).toBe(instructions)
+    // the fixed brief header (G-2) in front, the card's text untouched after it
+    expect(saved[0].agents.at(-1)!.systemPrompt).toBe(withBrief(instructions))
   })
 
   it('AC-3.6 an omitted vault is the default path, an omitted budget is 20, given values are kept', async () => {

@@ -16,6 +16,10 @@ export function replyLanguageRule(kind: 'attended' | 'unattended', language: 'es
   return kind === 'attended' ? general : `${general} Nobody is writing to you in this run, so write in ${LANGUAGE_NAMES[language]} (the language set in the app).`
 }
 
+/** Spec 058 layer 1: look at what exists before creating; the code check and the judge are the other two layers. */
+export const ROUTINES_RULE =
+  'Reminders and routines: before you create one with create_reminder or create_routine, call list_routines when the request may already exist. If a create tool answers that it already exists, do not create another: tell the person which one it is. If it answers that something similar exists, ask the person whether to update it (update_reminder or update_routine), create a new one anyway (call the create tool again with confirmed_new true) or leave it. Never delete an entry because it looks like a duplicate without the person\'s yes.'
+
 export const SUBAGENT_BLOCK =
   'You are a subagent: work autonomously on the assigned task and finish with a clear, complete result, because it is the only thing whoever delegated to you receives.'
 

@@ -17,7 +17,6 @@ const ENV_VARS: Record<(typeof SECRET_SLOTS)[number], string> = {
   elevenlabs: 'ELEVENLABS_API_KEY',
   // No environment variable is read for the search keys.
   tavily: '',
-  exa: '',
   brave: ''
 }
 

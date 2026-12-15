@@ -17,6 +17,7 @@ import { fieldRefusal, isAllowedKey } from '../../shared/browser/typing'
 import { normalizeTypedAddress, type TypedAddress } from '../../shared/browser/dock'
 import { checkUrl, hostMatches, type LoadFailure } from '../../shared/browser/url'
 import { actionsAllowed } from '../../shared/browser/watch'
+import { doClosedHosts, doUsesPersistent } from '../../shared/recommendation/browser'
 import { maskSecrets } from '../../shared/attach/secrets'
 import type { Settings } from '../../shared/types'
 import type { PanelCommands } from './panel-ipc'
@@ -171,7 +172,7 @@ export interface ManagerDeps {
 }
 
 interface Snapshot {
-  kind: 'submit' | 'upload'
+  kind: 'submit' | 'upload' | 'act'
   nodeId: number
   facts: string
   fields: number
@@ -215,6 +216,8 @@ interface Session {
   personLoad?: AbortController
   /** A panel command is running: what the page reports meanwhile is for the panel, never for Alma's next result (AC-4.7). */
   personCmd: boolean
+  /** Approvals of this Do run waiting for the person (057 AC-6.20). */
+  approvals: number
   controls?: { stop(): void; take(): void; give(): void; close(): void }
 }
 
@@ -251,18 +254,40 @@ const TEXTUAL = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton'])
 export class BrowserManager {
   private session: Session | undefined
   private counter = 0
+  private cleaning: Promise<void> = Promise.resolve()
 
   constructor(private readonly deps: ManagerDeps) {}
 
   async handle(request: AnyBrowserRequest): Promise<{ ok: boolean; message: string }> {
     if (request.action === 'browser.session.erase') return this.reply0(await this.erase())
     if (request.action === 'browser.window') return this.reply0(this.windowState())
+    if (request.action === 'browser.approval') {
+      this.approvalPending(request.threadId, request.pending)
+      return { ok: true, message: '' }
+    }
     const isAct = isActionRequest(request)
     const reply = isAct ? await this.act(request) : await this.dispatch(request)
     if (!isAct) this.writeAudit(request, reply)
     const session = this.session
     if (session && session.run.threadId === request.run.threadId && request.action !== 'browser.close') this.touch(session)
     return { ok: reply.ok, message: JSON.stringify(reply) }
+  }
+
+  /** The settings changed: a persistent session that no longer has the right to be (keep logins off, or a Do run's flag removed) ends at once (057 AC-6.24). */
+  settingsChanged(): void {
+    const s = this.session
+    if (!s?.persistent) return
+    const { keepLogins, saved } = this.deps.settings().browser
+    const build = this.deps.buildFacts?.() ?? { cookieEncryption: false }
+    if (!keepLogins || !canKeepLogins(build) || (s.run.do && !doUsesPersistent(saved, build, keepLogins))) this.destroy(s)
+  }
+
+  /** 057 AC-6.20: an approval of a Do run is waiting (or was answered, denied or expired): the idle timer pauses and starts again. */
+  approvalPending(threadId: string, pending: boolean): void {
+    const s = this.session
+    if (!s || s.run.threadId !== threadId || !s.run.do) return
+    s.approvals = Math.max(0, s.approvals + (pending ? 1 : -1))
+    this.touch(s)
   }
 
   closeAll(): void {
@@ -281,6 +306,8 @@ export class BrowserManager {
 
   /** «Forget» in Settings (037 AC-4.4): the site's cookies and storage go at once. `all` forgets every site. */
   async forget(target: SavedEntry | 'all'): Promise<void> {
+    // A run using the login ends its use at once; its next page loads without it (057 AC-6.24).
+    if (this.session?.persistent) this.destroy(this.session)
     const storage = this.deps.engine.persistentStorage?.()
     if (!storage) return
     if (target === 'all') return storage.eraseAll()
@@ -415,7 +442,7 @@ export class BrowserManager {
   private noteSavedLogin(s: Session, host: string): void {
     if (!s.persistent || !host) return
     const saved = this.deps.settings().browser.saved
-    const hit = saved.find((entry) => !entry.provider && hostMatches(siteKey(entry.host), host))
+    const hit = saved.find((entry) => !entry.provider && hostMatches(siteKey(entry.host), host) && (!s.run.do || entry.forRecommended === true))
     if (!hit || s.usedLogin.has(siteKey(hit.host))) return
     s.usedLogin.add(siteKey(hit.host))
     s.page.setStatus('browser.status.usingLogin', { host })
@@ -529,6 +556,8 @@ export class BrowserManager {
     } catch {
       reply = fail('act-failed')
     }
+    // A Do run's step is audited by the coordinator, which knows whether the card was allowed (057 AC-6.18); the snapshot is not a step.
+    if (request.action === 'browser.act.snapshot' || (s.run.do && ['click', 'type', 'press', 'select'].includes(tool))) return reply
     this.deps.audit({
       action: 'browser.act',
       actor: 'agent',
@@ -541,10 +570,11 @@ export class BrowserManager {
 
   /** The checks every action meets before anything reaches the page, in the order that fails soonest (037 AC-1.9, AC-1.11, AC-6.1, BR-7). */
   private async gate(s: Session, counts: boolean): Promise<BrowserReply | undefined> {
-    if (!this.deps.settings().browser.actions || s.run.kind !== 'attended' || !s.page.acting) return fail('no-actions')
+    if (!this.deps.settings().browser.actions || (s.run.kind !== 'attended' && !s.run.do) || !s.page.acting) return fail('no-actions')
     const person = await this.personGate(s)
     if (person) return person
-    if (!actionsAllowed(s.page.acting.window())) {
+    // A Do run asks at every step instead (057 AC-6.20): no Watch Mode for it.
+    if (!s.run.do && !actionsAllowed(s.page.acting.window())) {
       s.page.setStatus('browser.status.hidden')
       return fail('window-hidden')
     }
@@ -614,9 +644,12 @@ export class BrowserManager {
     const early = await this.gate(s, request.action !== 'browser.session.erase')
     if (early) return early
     const acting = s.page.acting as PageActions
+    if (request.action === 'browser.act.snapshot') return this.actSnapshot(s, acting, request, info)
+    // A Do run's step is the one the card showed, or nothing is sent (057 AC-6.17, 037 AC-2.4).
+    if (s.run.do && !('snapshotId' in request) && ['browser.click', 'browser.type', 'browser.press', 'browser.select'].includes(request.action)) return fail('page-changed')
     switch (request.action) {
       case 'browser.press':
-        return this.press(s, acting, request.key, info)
+        return this.press(s, acting, request.key, info, request.snapshotId)
       case 'browser.click':
       case 'browser.type':
       case 'browser.select':
@@ -668,6 +701,7 @@ export class BrowserManager {
 
   private async onControl(s: Session, acting: PageActions, request: Extract<BrowserActionRequest, { ref: string }>, id: number, probe: ControlProbe): Promise<BrowserReply> {
     const facts = this.factsOf(s, probe)
+    if (s.run.do && 'snapshotId' in request && ['browser.click', 'browser.type', 'browser.select'].includes(request.action) && !this.takeSnapshot(s, request.snapshotId ?? '', 'act', id, probe)) return fail('page-changed')
     switch (request.action) {
       case 'browser.click': {
         if (isSubmission(facts, 'click')) return fail('use-submit')
@@ -769,9 +803,10 @@ export class BrowserManager {
     return { ...this.reply(s, ''), changed: after !== start } as BrowserReply
   }
 
-  private async press(s: Session, acting: PageActions, key: string, info: { role: string }): Promise<BrowserReply> {
+  private async press(s: Session, acting: PageActions, key: string, info: { role: string }, snapshotId?: string): Promise<BrowserReply> {
     const focus = await acting.focusInfo()
     info.role = focus.role
+    if (s.run.do && !this.takePressSnapshot(s, snapshotId ?? '', focus)) return fail('page-changed')
     // Enter in a form field, or Space on a submit control, would send the form (037 AC-2.1).
     if (key === 'Enter') return fail(focus.insideForm ? 'use-submit' : 'key-refused')
     if (!isAllowedKey(key)) return fail('key-refused')
@@ -787,7 +822,7 @@ export class BrowserManager {
   }
 
   private async handoff(s: Session, request: Extract<BrowserActionRequest, { action: 'browser.handoff' }>): Promise<BrowserReply> {
-    if (!this.deps.settings().browser.actions || s.run.kind !== 'attended' || !s.page.setHandoff) return fail('no-actions')
+    if (!this.deps.settings().browser.actions || (s.run.kind !== 'attended' && !s.run.do) || !s.page.setHandoff) return fail('no-actions')
     if (s.handoff.kind !== 'person') this.transition(s, { type: 'agent-asks', reason: request.reason, now: this.deps.now() })
     const wait = s.personWait
     if (!wait) return fail('act-failed')
@@ -849,6 +884,31 @@ export class BrowserManager {
     const card = submissionCard({ origin: originOf(s.page.currentUrl()), pageTitle: s.page.title(), control: facts, filled: this.filled(s) })
     const snapshotId = this.snapshotId(s, { kind: 'submit', nodeId: id, facts: this.fingerprintOf(s, probe), fields: card.fields.length + card.moreFields })
     return { ...this.reply(s, ''), snapshot: { id: snapshotId, card, pageHost: facts.pageHost, enteredBlocked: this.entered(s), role: probe.role } } as BrowserReply
+  }
+
+  /** 057 AC-6.17: the card of one acting call of a Do run. Nothing reaches the page. */
+  private async actSnapshot(s: Session, acting: PageActions, request: Extract<BrowserActionRequest, { action: 'browser.act.snapshot' }>, info: { role: string }): Promise<BrowserReply> {
+    const origin = originOf(s.page.currentUrl())
+    const card = (control: string) => ({ origin, pageTitle: s.page.title(), control, destinationHost: hostOf(s.page.currentUrl()), otherSite: false, fields: [], moreFields: 0 })
+    const signedIn = s.persistent === true
+    if (request.act === 'press') {
+      const focus = await acting.focusInfo()
+      info.role = focus.role
+      const id = this.snapshotId(s, { kind: 'act', nodeId: -1, facts: JSON.stringify([s.page.currentUrl(), focus.role, focus.name]), fields: 0 })
+      return { ...this.reply(s, ''), snapshot: { id, card: card(focus.name), pageHost: hostOf(s.page.currentUrl()), enteredBlocked: this.entered(s), role: focus.role, signedIn } } as BrowserReply
+    }
+    const target = await this.resolve(s, acting, request.ref ?? '', true)
+    if ('reply' in target) return target.reply
+    info.role = target.probe.role
+    const id = this.snapshotId(s, { kind: 'act', nodeId: target.id, facts: this.fingerprintOf(s, target.probe), fields: 0 })
+    return { ...this.reply(s, ''), snapshot: { id, card: card(target.probe.name), pageHost: hostOf(s.page.currentUrl()), enteredBlocked: this.entered(s), role: target.probe.role, signedIn } } as BrowserReply
+  }
+
+  /** A press acts on the focused control: the card was for that control on that page. */
+  private takePressSnapshot(s: Session, snapshotId: string, focus: { role: string; name: string }): boolean {
+    const snapshot = s.snapshots.get(snapshotId)
+    s.snapshots.delete(snapshotId)
+    return snapshot?.kind === 'act' && snapshot.nodeId === -1 && snapshot.facts === JSON.stringify([s.page.currentUrl(), focus.role, focus.name])
   }
 
   private snapshotId(s: Session, snapshot: Snapshot): string {
@@ -934,14 +994,20 @@ export class BrowserManager {
   // ---------------------------------------------------------------------------------------------
 
   private async create(run: BrowserRun): Promise<Session> {
+    // The persistent partition is shared: a session does not start while the last one's cleaning is still deleting (057 plan 7).
+    await this.cleaning
     const config = this.deps.settings().browser
     // Only an attended run, with «Keep logins» on, in a build that encrypts cookies, gets the persistent session (037 AC-4.1, AC-4.2, AC-4.6, AC-4.10).
-    const persistent = run.kind === 'attended' && config.keepLogins && canKeepLogins(this.deps.buildFacts?.() ?? { cookieEncryption: false }) && this.deps.engine.persistentStorage !== undefined
+    const build = this.deps.buildFacts?.() ?? { cookieEncryption: false }
+    const canPersist = this.deps.engine.persistentStorage !== undefined
+    // A Do run gets it only with a saved site the person flagged for recommended tasks (057 AC-6.22); a routine or a follow-up never does.
+    const persistent = canPersist && (run.do ? doUsesPersistent(config.saved, build, config.keepLogins) : run.kind === 'attended' && config.keepLogins && canKeepLogins(build))
     const partition = persistent ? PERSISTENT_PARTITION : `alma-browser-${this.deps.now()}-${++this.counter}`
     const live: { s?: Session } = {}
     const rules: EngineRules = {
       current: () => {
-        const { blocked, allowed } = this.deps.settings().browser
+        const { blocked: own, allowed, saved } = this.deps.settings().browser
+        const blocked = persistent && run.do ? [...own, ...doClosedHosts(saved)] : own
         return { blocked, allowed, entered: live.s?.entered ?? new Set() }
       },
       note: (kind) => {
@@ -991,7 +1057,8 @@ export class BrowserManager {
       keepAsked: new Set(),
       keepProviders: new Set(),
       hiddenIds: new Set(),
-      personCmd: false
+      personCmd: false,
+      approvals: 0
     }
     live.s = s
     const closeSinks = (): void => {
@@ -1036,6 +1103,8 @@ export class BrowserManager {
     s.cancelIdle?.()
     // The person's time with the browser has its own limit (037 AC-3.7).
     if (s.handoff.kind === 'person') return
+    // A Do run waiting for an approval keeps its browser for as long as the card can wait (057 AC-6.20).
+    if (s.approvals > 0) return
     s.cancelIdle = this.deps.after(BROWSER_LIMITS.idleMs, () => this.destroy(s))
   }
 
@@ -1049,7 +1118,7 @@ export class BrowserManager {
     if (this.session === s) this.session = undefined
     s.page.destroy()
     // What was not saved goes with the run (037 AC-4.2); the rest of the persistent session stays.
-    if (s.persistent) void this.clean(s)
+    if (s.persistent) this.cleaning = this.clean(s).catch(() => {})
   }
 
   private async clean(s: Session): Promise<void> {
@@ -1201,7 +1270,7 @@ const secretIds = (tree: AxNode[]): Set<number> => {
 }
 
 const CANCELLED = 'cancelled'
-const ACTIONS = new Set(['browser.click', 'browser.type', 'browser.press', 'browser.select', 'browser.handoff', 'browser.secret.begin', 'browser.submit.snapshot', 'browser.submit', 'browser.upload.snapshot', 'browser.upload'])
-function isActionRequest(request: AnyBrowserRequest): request is Exclude<BrowserActionRequest, { action: 'browser.session.erase' | 'browser.window' }> {
+const ACTIONS = new Set(['browser.click', 'browser.type', 'browser.press', 'browser.select', 'browser.handoff', 'browser.secret.begin', 'browser.submit.snapshot', 'browser.submit', 'browser.upload.snapshot', 'browser.upload', 'browser.act.snapshot'])
+function isActionRequest(request: AnyBrowserRequest): request is Exclude<BrowserActionRequest, { action: 'browser.session.erase' | 'browser.window' | 'browser.approval' }> {
   return ACTIONS.has(request.action)
 }

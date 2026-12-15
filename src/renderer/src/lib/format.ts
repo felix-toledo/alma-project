@@ -89,6 +89,8 @@ export function toolSummary(name: string, input: unknown, t: T): string {
       return pick('title')
     case 'create_company':
       return pick('name').slice(0, 140)
+    case 'edit_company':
+      return pick('company').slice(0, 140)
     case 'remember':
     case 'forget':
       return pick('text')

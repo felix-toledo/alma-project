@@ -1,7 +1,19 @@
 import { spawn } from 'node:child_process'
 import * as z from 'zod/v4'
-import { resolveInWorkspace } from './paths'
-import { defineTool, toolText, truncateMiddle } from './types'
+import { judgeCommand } from '../../shared/skills-guard'
+import { denyInside, protectedFolders, resolveInWorkspace } from './paths'
+import { defineTool, ToolError, toolText, truncateMiddle } from './types'
+
+/** What the command says about the skills folder (spec 056 AC-2.14): refused, or a script of one skill, or nothing. */
+function skillVerdict(command: string): ReturnType<typeof judgeCommand> {
+  let fromSkill: string | undefined
+  for (const folder of protectedFolders()) {
+    const verdict = judgeCommand(command, folder, process.env.APPDATA ?? '')
+    if (verdict.refused) return verdict
+    fromSkill ??= verdict.fromSkill
+  }
+  return fromSkill ? { refused: false, fromSkill } : { refused: false }
+}
 
 const MAX_OUTPUT_CHARS = 200_000
 
@@ -44,8 +56,16 @@ export const runCommandTool = defineTool({
     command: z.string().min(1).describe('Command to run'),
     timeout_seconds: z.number().int().min(1).max(600).optional().describe('Time limit (default 120)')
   }),
+  // A script that lives in a skill runs as an ordinary command: it asks every time, and the card says where it comes from (BR-23, AC-3.13).
+  alwaysAsk: ({ command }) => !!skillVerdict(command).fromSkill,
+  async preview({ command }) {
+    const from = skillVerdict(command).fromSkill
+    return from ? { commandFromSkill: { name: from } } : undefined
+  },
   run({ command, timeout_seconds = 120 }, ctx) {
     const cwd = resolveInWorkspace(ctx.workspace, '.')
+    denyInside(cwd)
+    if (skillVerdict(command).refused) throw new ToolError('tool.skill.protectedCommand')
     const { file, args } = shellCommand(command)
     return new Promise((resolve) => {
       const child = spawn(file, args, {

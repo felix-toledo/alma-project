@@ -68,23 +68,9 @@
     transform: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ob-screen {
-    animation-name: ob-fade;
-    animation-duration: var(--dur-base);
-  }
-}
+/* Reduced motion pauses every animation (umbra/base.css), and a paused `both` animation stays at its first frame: invisible. So none at all. */
 html[data-motion='reduced'] .ob-screen {
-  animation-name: ob-fade;
-  animation-duration: var(--dur-base);
-}
-@keyframes ob-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  animation: none;
 }
 
 .ob-footer {

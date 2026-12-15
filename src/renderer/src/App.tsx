@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import type { InboxView, OwnerRequestView } from '../../shared/contacts/view'
 import { loginNotices } from '../../shared/oauth'
 import { firstChatNotice, reopen } from '../../shared/onboarding/flow'
 import type { LinkTarget } from '../../shared/onboarding/screens'
@@ -14,13 +15,16 @@ import { BrowserDock } from './browser-dock/BrowserDock'
 import { useBrowserPanel } from './browser-dock/useBrowserPanel'
 import { ChatView } from './components/ChatView'
 import { InputRequests } from './components/InputRequestCard'
+import { ExternalInboxDialog } from './components/ExternalInboxDialog'
 import { RoutinesDialog } from './components/RoutinesDialog'
 import { SettingsDialog, type Tab as SettingsTab } from './components/SettingsDialog'
 import { OnboardingView } from './onboarding/OnboardingView'
 import { CompaniesView } from './companies/CompaniesView'
 import { HomeSidebar, HomeView } from './home/HomeView'
 import { useHome } from './home/useHome'
+import { RecommendationsView } from './components/RecommendationsView'
 import { Sidebar, type AppMode } from './components/Sidebar'
+import { useRecommendations } from './lib/useRecommendations'
 import { fileAttachment, type Attachment } from './lib/attachments'
 import { onConnected, onEvent, request } from './lib/coordinator'
 import { initialState, reducer } from './lib/state'
@@ -38,7 +42,7 @@ const VAULT_CHAT_KEY = 'alma.vault.chat'
 function savedMode(): AppMode {
   try {
     const mode = localStorage.getItem(MODE_KEY)
-    return mode === 'vault' || mode === 'companies' || mode === 'home' ? mode : 'chat'
+    return mode === 'vault' || mode === 'companies' || mode === 'home' || mode === 'recommendations' ? mode : 'chat'
   } catch {
     return 'chat'
   }
@@ -79,8 +83,10 @@ export function App(): React.JSX.Element {
   /** A note to open once the vault it lives in becomes the active one (minutes of a company meeting). */
   const [pendingNote, setPendingNote] = useState<string | null>(null)
   const [routinesOpen, setRoutinesOpen] = useState(false)
+  const [inboxOpen, setInboxOpen] = useState(false)
   const [mode, setModeState] = useState<AppMode>(savedMode)
   const home = useHome(!!settings?.home.enabled)
+  const recommendationPanel = useRecommendations()
   const [homeAdding, setHomeAdding] = useState(false)
   const [vaultPanel, setVaultPanel] = useState<VaultPanel>('none')
   const vault = useVault(settings?.activeVault ?? '', state.vaultVersion)
@@ -147,6 +153,8 @@ export function App(): React.JSX.Element {
     dispatch({ type: 'telegram', status: telegram })
     dispatch({ type: 'whatsapp', status: whatsapp })
     dispatch({ type: 'threads', threads })
+    void request<InboxView>({ method: 'contacts.inbox' }).then((view) => dispatch({ type: 'event', event: { type: 'contacts.inbox', view } })).catch(() => {})
+    void request<OwnerRequestView[]>({ method: 'contacts.requests' }).then((items) => dispatch({ type: 'event', event: { type: 'contacts.requests', items } })).catch(() => {})
     dispatch({ type: 'running', threadIds: running })
     dispatch({ type: 'approvals', approvals })
     dispatch({ type: 'mcp', servers: mcp })
@@ -154,7 +162,13 @@ export function App(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    const offEvent = onEvent((event) => dispatch({ type: 'event', event }))
+    const offEvent = onEvent((event) => {
+      dispatch({ type: 'event', event })
+      if (event.type === 'calendar.needsReconnect') {
+        playUISound('notification')
+        setReminders((list) => [...list, { id: Date.now() + Math.random(), title: t('calendar.google.account.needsReconnectTitle'), body: t('calendar.google.account.needsReconnect', { address: event.address }) }])
+      }
+    })
     const offSettings = window.desktop.settings.onChanged(refreshSettings)
     const offConnected = onConnected(() => void syncAll())
     // A conversation main opened at start (the greeting landing) wins over the default first one.
@@ -252,6 +266,11 @@ export function App(): React.JSX.Element {
   const chatThreads = listableThreads(state.threads, agents)
   const companyThreads = state.threads.filter((t) => isCompanyThread(t.agentId, agents))
   const chatThread = state.thread && !isCompanyThread(state.thread.agentId, agents) ? state.thread : null
+  // The coordinator treats a Do run as attended while its conversation is the one on screen (spec 057 AC-6.4).
+  const shownThreadId = mode === 'chat' ? (chatThread?.id ?? null) : null
+  useEffect(() => {
+    void request({ method: 'recommendation.open', threadId: shownThreadId }).catch(() => {})
+  }, [shownThreadId])
   const renderChat = (thread: Thread, compact?: boolean): React.JSX.Element => (
     <ChatView
       key={thread.id}
@@ -336,6 +355,7 @@ export function App(): React.JSX.Element {
       <Sidebar
         mode={mode}
         onMode={setMode}
+        recommendationBadge={recommendationPanel?.badge ?? 0}
         vaultPane={
           settings && hasVault ? (
             <VaultSidebar
@@ -395,8 +415,18 @@ export function App(): React.JSX.Element {
         voiceEnabled={!!settings?.voice.enabled}
         voiceState={state.voice.state}
         onOpenRoutines={() => setRoutinesOpen(true)}
+        inboxCount={state.externalInbox + state.requestsWaiting}
+        onOpenInbox={() => setInboxOpen(true)}
       />
-      {mode === 'home' && settings ? (
+      {mode === 'recommendations' ? (
+        <RecommendationsView
+          view={recommendationPanel}
+          onOpenChat={(id) => {
+            setMode('chat')
+            void openThread(id)
+          }}
+        />
+      ) : mode === 'home' && settings ? (
         <HomeView
           settings={settings}
           home={home}
@@ -521,6 +551,7 @@ export function App(): React.JSX.Element {
           ))}
         </div>
       )}
+      {inboxOpen && <ExternalInboxDialog onClose={() => setInboxOpen(false)} />}
       {routinesOpen && settings && (
         <RoutinesDialog
           settings={settings}

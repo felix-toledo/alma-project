@@ -20,6 +20,8 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   images: 'registry',
   instagram: 'registry',
   routines: 'excluded',
+  // Spec 050 (041 Q2): the registry holds the person's calendars, and adding one means holding a secret address.
+  calendars: 'excluded',
   background: 'registry',
   privacy: 'registry',
   attachments: 'excluded',
@@ -29,6 +31,10 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   browser: 'registry',
   search: 'registry',
   initiatives: 'registry',
+  // Spec 057: turning it on lets mail and notes reach a model; only the person's own press does it, a chat never.
+  recommendations: 'excluded',
+  // Spec 043: who may talk to Alma on the person's behalf is the person's own list; a chat never edits it.
+  contacts: 'excluded',
   // Progress of the first-run welcome (spec 042): screen ids and answers, nothing for a chat to edit.
   onboarding: 'excluded',
   vaults: 'excluded',
@@ -37,6 +43,10 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   voice: 'registry',
   whatsapp: 'registry',
   remote: 'excluded',
+  // Spec 056: the global instructions are the person's own words and the skills state has its own doors; a chat edits neither.
+  instructions: 'excluded',
+  skills: 'excluded',
+  catalog: 'excluded',
   companies: 'excluded',
   companySecrets: 'excluded',
   // The person's mail accounts are edited field by field through `mailAccounts.<id>.<field>` and `mailDefaultId` (041 Q15); the sealed passwords never are.
@@ -51,7 +61,7 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
 }
 
 /** The slots a secret may be typed for (`providers`); the card holds the field and main stores the value. */
-export const SECRET_SLOTS = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta', 'openai', 'telegram', 'elevenlabs', 'tavily', 'exa', 'brave'] as const
+export const SECRET_SLOTS = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta', 'openai', 'telegram', 'elevenlabs', 'tavily', 'brave'] as const
 export type SecretSlotId = (typeof SECRET_SLOTS)[number]
 /** The Home Assistant token is typed on the card like a key, but main hands it to the home engine instead of storing it (spec 041 Q14). */
 export const HOME_TOKEN_SLOT = 'homeToken'

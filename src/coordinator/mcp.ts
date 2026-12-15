@@ -179,7 +179,7 @@ export class McpManager {
     this.emit()
     if (!config.enabled) return
 
-    const client = new Client({ name: 'alma', version: '0.1.0' })
+    const client = new Client({ name: 'alma', version: '1.0.0' })
     // A server with its own Authorization header never starts OAuth (spec 051 AC-2.1); one without may need a login.
     const host = config.type === 'http' && !hasAuthHeader(config) ? this.deps.host : undefined
     let slot: string | undefined

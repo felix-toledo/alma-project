@@ -39,6 +39,7 @@ import { useLanguage, useT, type T } from '../i18n/useT'
 import { enrollmentPhrases, kokoroVoices, windowsVoices } from '../../../shared/voices'
 import { recordFor } from '../voice/audio'
 import { onEvent, request } from '../lib/coordinator'
+import { ContactsCard } from './ContactsCard'
 import { approvalModes, toolLabel } from '../lib/format'
 import { Copy, Loader2, LogIn, LogOut, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { isComplete, MAIL_ACCOUNT_LIMIT } from '../../../shared/mail/accounts'
@@ -49,6 +50,10 @@ import { SeeProviderDialog } from './AttachDialogs'
 import { Icon } from '../umbra/Icon'
 import { TeamsSettings } from '../companies/TeamsSettings'
 import { BrowserSettings } from './BrowserSettings'
+import { InstructionsSettings } from './InstructionsSettings'
+import { McpCatalogView } from './McpCatalogView'
+import { ProfileSkills, SkillsSettings } from './SkillsSettings'
+import { CalendarsSettings } from './CalendarsSettings'
 import { HomeSettings } from '../home/HomeSettings'
 import { RemoteSettings } from '../remote/RemoteSettings'
 
@@ -66,8 +71,8 @@ interface Props {
   onReopenOnboarding?(): void
 }
 
-export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'browser' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience'
-const TABS: Tab[] = ['providers', 'agents', 'teams', 'approvals', 'telegram', 'whatsapp', 'email', 'voice', 'images', 'instagram', 'browser', 'home', 'remote', 'mcp', 'general', 'ambience']
+export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'browser' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience' | 'instructions' | 'skills' | 'calendars'
+const TABS: Tab[] = ['providers', 'agents', 'teams', 'approvals', 'telegram', 'whatsapp', 'email', 'voice', 'images', 'instagram', 'browser', 'home', 'remote', 'mcp', 'instructions', 'skills', 'calendars', 'general', 'ambience']
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 export function SettingsDialog(props: Props): React.JSX.Element {
@@ -113,6 +118,9 @@ export function SettingsDialog(props: Props): React.JSX.Element {
             {tab === 'voice' && <VoiceTab {...props} />}
             {tab === 'instagram' && <InstagramTab {...props} />}
             {tab === 'browser' && <BrowserSettings settings={props.settings} onChange={props.onChange} />}
+            {tab === 'instructions' && <InstructionsSettings settings={props.settings} onChange={props.onChange} />}
+            {tab === 'skills' && <SkillsSettings settings={props.settings} />}
+            {tab === 'calendars' && <CalendarsSettings settings={props.settings} />}
             {tab === 'general' && <GeneralTab {...props} />}
             {tab === 'ambience' && <AmbienceSettings />}
           </section>
@@ -278,7 +286,6 @@ function ProvidersTab(props: Props): React.JSX.Element {
 /** Where each service hands out a key (plan §10, checked 2026-11-28). */
 const SEARCH_SERVICES: Record<KeyedProvider, { name: string; keyUrl: string }> = {
   tavily: { name: 'Tavily', keyUrl: 'https://app.tavily.com' },
-  exa: { name: 'Exa', keyUrl: 'https://dashboard.exa.ai/api-keys' },
   brave: { name: 'Brave', keyUrl: 'https://api-dashboard.search.brave.com' }
 }
 
@@ -529,6 +536,7 @@ function AgentsTab({ settings, onChange }: Props): React.JSX.Element {
             </label>
           </div>
         </fieldset>
+        <ProfileSkills value={draft.skills} onChange={(next) => set('skills', next)} />
         <fieldset className="field">
           <legend>{t('agents.noApproval')}</legend>
           <div className="checks">
@@ -846,6 +854,7 @@ function McpTab({ settings, mcp, onChange }: Props): React.JSX.Element {
 
   return (
     <>
+      <McpCatalogView settings={settings} mcp={mcp} />
       <div className="card">
         <div className="row space">
           <h3>{t('mcp.servers')}</h3>
@@ -1615,6 +1624,8 @@ function WhatsAppTab({ settings, onChange, whatsapp }: Props): React.JSX.Element
         )}
       </div>
 
+      <ContactsCard settings={settings} space="whatsapp:personal" onChange={onChange} withGlobals />
+
       <div className="card">
         <h3>{t('channels.agent')}</h3>
         <p className="muted small">
@@ -1737,6 +1748,7 @@ function TelegramTab({ settings, onChange, onSettingsReplaced, telegram }: Props
   const config = settings.telegram
   const [token, setToken] = useState('')
   const [user, setUser] = useState('')
+  const [bindCode, setBindCode] = useState('')
   const patch = (next: Partial<TelegramSettings>): Promise<void> => onChange({ telegram: { ...config, ...next } })
   const state = TELEGRAM_STATE[telegram.state]
   const hasToken = settings.providers.telegram.hasKey || settings.providers.telegram.fromEnv
@@ -1814,6 +1826,12 @@ function TelegramTab({ settings, onChange, onSettingsReplaced, telegram }: Props
           </p>
         )}
         <div className="row wrap">
+          <button className="ghost small touch-target" onClick={() => void request<{ code: string }>({ method: 'contacts.bindCode' }).then((r) => setBindCode(r.code))}>
+            {t('telegram.bindCode')}
+          </button>
+        </div>
+        {bindCode && <p className="small">{t('telegram.bindCode.shown', { code: bindCode })}</p>}
+        <div className="row wrap">
           {config.allowedUsers.map((name) => (
             <span key={name} className="badge">
               @{name}{' '}
@@ -1836,6 +1854,8 @@ function TelegramTab({ settings, onChange, onSettingsReplaced, telegram }: Props
           </button>
         </div>
       </div>
+
+      <ContactsCard settings={settings} space="telegram" onChange={onChange} />
 
       <div className="card">
         <h3>{t('channels.agent')}</h3>

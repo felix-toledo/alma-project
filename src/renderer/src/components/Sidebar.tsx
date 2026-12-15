@@ -2,16 +2,18 @@ import { mcpSidebarSummary } from '../../../shared/oauth'
 import type { AgentProfile, McpServerStatus, PendingApproval, ThreadSummary, VoiceState } from '../../../shared/types'
 import { request } from '../lib/coordinator'
 import { agentName, relativeTime, threadTitle } from '../lib/format'
-import { BookOpen, Briefcase, Building2, Home, MessageCircle, MessageSquare, Mic, Plus, Repeat, Send, Settings, Smartphone, X } from 'lucide-react'
+import { BookOpen, Briefcase, Building2, Home, Inbox, ListChecks, MessageCircle, MessageSquare, Mic, Plus, Repeat, Send, Settings, Smartphone, X } from 'lucide-react'
 import { useT } from '../i18n/useT'
 import { Icon } from '../umbra/Icon'
 import { Logo } from './Logo'
 
-export type AppMode = 'chat' | 'vault' | 'companies' | 'home'
+export type AppMode = 'chat' | 'vault' | 'companies' | 'home' | 'recommendations'
 
 interface Props {
   mode: AppMode
   onMode(mode: AppMode): void
+  /** Recommended tasks waiting for an answer or ready to read (spec 057 AC-4.4): a silent count, no sound or toast. */
+  recommendationBadge: number
   /** What the vault mode shows instead of the conversation list. */
   vaultPane: React.ReactNode
   /** What the companies mode shows: the list of companies. */
@@ -30,6 +32,9 @@ interface Props {
   onOpenSettings(): void
   routineCount: number
   onOpenRoutines(): void
+  /** Spec 043: messages waiting from numbers that are not the owner's. */
+  inboxCount: number
+  onOpenInbox(): void
   voiceEnabled: boolean
   voiceState: VoiceState
 }
@@ -57,6 +62,10 @@ export function Sidebar(props: Props): React.JSX.Element {
           <button role="tab" aria-selected={props.mode === 'home'} className={props.mode === 'home' ? 'active' : ''} onClick={() => props.onMode('home')} title={t('sidebar.mode.homeTitle')}>
             <Icon icon={Home} size={16} /> {t('sidebar.mode.home')}
           </button>
+          <button role="tab" aria-selected={props.mode === 'recommendations'} className={props.mode === 'recommendations' ? 'active' : ''} onClick={() => props.onMode('recommendations')} title={t('recommendation.panel.title')} aria-label={t('recommendation.panel.title')}>
+            <Icon icon={ListChecks} size={16} />
+            {props.recommendationBadge > 0 && <span className="badge">{props.recommendationBadge}</span>}
+          </button>
         </div>
         {props.mode === 'chat' && (
           <button className="primary block" onClick={props.onNew}>
@@ -65,7 +74,7 @@ export function Sidebar(props: Props): React.JSX.Element {
         )}
       </div>
 
-      {props.mode === 'companies' ? props.companiesPane : props.mode === 'vault' ? props.vaultPane : props.mode === 'home' ? props.homePane : (
+      {props.mode === 'companies' ? props.companiesPane : props.mode === 'vault' ? props.vaultPane : props.mode === 'home' ? props.homePane : props.mode === 'recommendations' ? null : (
       <nav className="thread-list" aria-label={t('sidebar.threads')}>
         {props.threads.length === 0 && <p className="muted small pad">{t('sidebar.noThreads')}</p>}
         {props.threads.map((thread) => {
@@ -130,6 +139,11 @@ export function Sidebar(props: Props): React.JSX.Element {
         <button className="ghost block" onClick={props.onOpenRoutines}>
           <Icon icon={Repeat} size="sm" /> {t('sidebar.routines')}{props.routineCount > 0 ? ` (${props.routineCount})` : ''}
         </button>
+        {props.inboxCount > 0 && (
+          <button className="ghost block" onClick={props.onOpenInbox}>
+            <Icon icon={Inbox} size="sm" /> {t('contacts.inbox.title')} <span className="badge">{props.inboxCount}</span>
+          </button>
+        )}
         <button className="ghost block" onClick={props.onOpenSettings}>
           <Icon icon={Settings} size="sm" /> {t('common.settings')}
         </button>

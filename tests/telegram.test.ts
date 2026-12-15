@@ -11,6 +11,7 @@ const config = (over: Partial<TelegramSettings> = {}): TelegramSettings => ({
   allowedUsers: ['@Felix'],
   agentId: 'general',
   chatId: null,
+  ownerUserId: null,
   threadId: null,
   ...over
 })
@@ -143,6 +144,7 @@ describe('a run waiting for approval on Telegram (spec 010)', () => {
     let outcome: unknown = 'pending'
     const deps = {
       settings: () => settings,
+      patch: () => {},
       conversation: () => ({ id: 'tg-thread' }),
       onEvent: () => () => {},
       lastAnswer: () => 'listo',
@@ -338,5 +340,124 @@ describe('unattended approvals on Telegram (spec 035 T53, T55)', () => {
     const t = rig()
     await t.channel.expireMessage(7, 55)
     expect(t.edits).toEqual([{ chatId: 7, messageId: 55, text: translate('es', 'tg.expired'), keyboard: false }])
+  })
+})
+
+describe('who the owner is on Telegram (spec 043)', () => {
+  const rig = (telegram: Partial<TelegramSettings>) => {
+    const settings = { ...defaultSettings('es'), telegram: config({ chatId: 7, ownerUserId: 99, threadId: 't', ...telegram }) }
+    const patches: Partial<TelegramSettings>[] = []
+    const inbound: unknown[] = []
+    const replies: string[] = []
+    const codes = new Set(['GOOD'])
+    const channel = new TelegramChannel({
+      settings: () => settings,
+      patch: (p: Partial<TelegramSettings>) => {
+        patches.push(p)
+        settings.telegram = { ...settings.telegram, ...p }
+      },
+      contacts: { inbound: async (space: string, m: unknown) => (inbound.push({ space, m }), 'handled' as const), redeemBind: (code: string) => codes.delete(code) }
+    } as unknown as TelegramDeps)
+    const inner = channel as unknown as { check(ctx: unknown): boolean; deny(ctx: unknown, c?: unknown): Promise<void>; onStart(ctx: unknown): Promise<void> }
+    const ctxOf = (chatId: number, fromId: number | undefined, extra: Record<string, unknown> = {}) => ({
+      chat: { id: chatId, type: 'private' },
+      from: { id: fromId, username: 'felix' },
+      message: { text: '/start' },
+      match: '',
+      reply: async (text: string) => void replies.push(text),
+      ...extra
+    })
+    return { settings, patches, inbound, replies, inner, ctxOf }
+  }
+
+  it('AC-1.2 (043) bind stores from.id and both must match', () => {
+    const t = rig({ chatId: null, ownerUserId: null })
+    expect(t.inner.check(t.ctxOf(7, 99))).toBe(true)
+    expect(t.patches).toEqual([{ chatId: 7, ownerUserId: 99 }])
+    expect(t.inner.check(t.ctxOf(7, 99))).toBe(true)
+    // chat id right, from.id wrong; and the reverse
+    expect(t.inner.check(t.ctxOf(7, 100))).toBe(false)
+    expect(t.inner.check(t.ctxOf(8, 99))).toBe(false)
+  })
+
+  it('AC-1.3 (043) a new holder of the username is not the owner', () => {
+    const t = rig({})
+    expect(t.inner.check(t.ctxOf(555, 555))).toBe(false)
+    expect(t.patches).toEqual([])
+  })
+
+  it('AC-1.5 (043) from.id is filled once with an audit entry', () => {
+    const t = rig({ ownerUserId: null })
+    expect(t.inner.check(t.ctxOf(7, 99))).toBe(true)
+    expect(t.patches).toEqual([{ ownerUserId: 99 }])
+    t.inner.check(t.ctxOf(7, 99))
+    expect(t.patches).toHaveLength(1)
+  })
+
+  it('AC-4.2 (043) no tg.denied to unknown private chats: nothing is sent, the message goes to the inbox', async () => {
+    const t = rig({})
+    for (const content of [{ text: '/start' }, { text: 'hola' }, { media: true }]) await t.inner.deny(t.ctxOf(555, 555), content)
+    expect(t.replies).toEqual([])
+    expect(t.inbound).toHaveLength(3)
+    expect(t.inbound[0]).toMatchObject({ space: 'telegram', m: { inbound: { channel: 'telegram', chatId: 555, fromId: 555 }, text: '/start' } })
+    // a group stays silent and is not handed over
+    await t.inner.deny(t.ctxOf(-5, 3, { chat: { id: -5, type: 'supergroup' } }), { text: 'x' })
+    expect(t.inbound).toHaveLength(3)
+  })
+
+  it('AC-1.4 (043) a desktop code re-binds and a plain /start does not', async () => {
+    const t = rig({})
+    await t.inner.onStart(t.ctxOf(555, 555, { match: 'BAD' }))
+    await t.inner.onStart(t.ctxOf(555, 555, { match: '' }))
+    expect(t.patches).toEqual([])
+    expect(t.replies).toEqual([])
+    await t.inner.onStart(t.ctxOf(555, 556, { match: 'GOOD' }))
+    expect(t.patches).toEqual([{ chatId: 555, ownerUserId: 556 }])
+    expect(t.replies).toHaveLength(1)
+    // spent
+    await t.inner.onStart(t.ctxOf(600, 601, { match: 'GOOD' }))
+    expect(t.patches).toHaveLength(1)
+  })
+})
+
+describe('contact requests on Telegram (spec 043 part B)', () => {
+  function requestRig(userId: number | undefined) {
+    const answered: [string, string][] = []
+    const sent: { chatId: number; text: string; data: string[] }[] = []
+    const settings = { ...defaultSettings('en'), telegram: config({ chatId: 7, ownerUserId: 99, threadId: 't' }) }
+    const channel = new TelegramChannel({ settings: () => settings, patch: () => {}, answerRequest: async (id: string, answer: string) => (answered.push([id, answer]), true) } as unknown as TelegramDeps)
+    const inner = channel as unknown as { bot: unknown; onCallback(ctx: unknown): Promise<void> }
+    inner.bot = { api: { sendMessage: async (chatId: number, text: string, extra?: { reply_markup?: { inline_keyboard: { callback_data: string }[][] } }) => (sent.push({ chatId, text, data: (extra?.reply_markup?.inline_keyboard ?? []).flat().map((b) => b.callback_data) }), { message_id: 1 }) } }
+    const press = (data: string, chatId = 7) => inner.onCallback({ callbackQuery: { data }, chat: { id: chatId, type: 'private' }, from: { id: userId, username: 'felix' }, answerCallbackQuery: async () => {}, reply: async () => {}, message: undefined })
+    return { channel, answered, sent, press }
+  }
+
+  it('AC-3.9 (043) the request goes to the bound chat with Allow and Refuse buttons', async () => {
+    const r = requestRig(99)
+    await r.channel.notifyRequest('r1', 'Ana asks: the price list')
+    expect(r.sent[0]).toMatchObject({ chatId: 7, data: ['cr:r1:allow', 'cr:r1:refuse'] })
+  })
+
+  it('AC-5.9 (043) the push shows the summary but no conversation line is written from it', async () => {
+    const lines: string[] = []
+    const settings = { ...defaultSettings('en'), telegram: config({ chatId: 7, ownerUserId: 99, threadId: 't' }) }
+    const channel = new TelegramChannel({ settings: () => settings, patch: () => {}, conversation: () => (lines.push('thread'), { id: 't' }) } as unknown as TelegramDeps)
+    const sent: string[] = []
+    ;(channel as unknown as { bot: unknown }).bot = { api: { sendMessage: async (_c: number, text: string) => (sent.push(text), { message_id: 1 }) } }
+    await channel.notifyRequest('r1', 'Ana asks: wants the price list')
+    expect(sent[0]).toContain('wants the price list')
+    expect(lines).toEqual([])
+  })
+
+  it('AC-3.9 (043) request buttons from an unbound chat or the wrong from.id are ignored, the owner is obeyed', async () => {
+    const wrongUser = requestRig(1234)
+    await wrongUser.press('cr:r1:allow')
+    expect(wrongUser.answered).toEqual([])
+    const wrongChat = requestRig(99)
+    await wrongChat.press('cr:r1:allow', 555)
+    expect(wrongChat.answered).toEqual([])
+    const owner = requestRig(99)
+    await owner.press('cr:r1:refuse')
+    expect(owner.answered).toEqual([['r1', 'refuse']])
   })
 })

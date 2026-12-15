@@ -5,7 +5,7 @@ import type { DesktopApi, PathInfo, PathRead, SaveAccountAnswer } from '../share
 import type { MailAccountInput } from '../shared/mail/accounts'
 import type { UiPrefsPatch } from '../shared/settings-registry'
 import type { InputOutcome } from '../shared/input/request'
-import type { AudioEnvelope, CoordinatorMessage, InputRequestView, InstagramStatus, PublicSettings, RequestEnvelope, SecretProviderId } from '../shared/types'
+import type { AudioEnvelope, CoordinatorMessage, InputRequestView, InstagramStatus, McpServerStatus, PublicSettings, RequestEnvelope, SecretProviderId } from '../shared/types'
 
 const panelCommand = (command: PanelCommand): void => ipcRenderer.send('browserpanel:cmd', command)
 const on = <A extends unknown[]>(channel: string, listener: (...args: A) => void): (() => void) => {
@@ -44,6 +44,7 @@ ipcRenderer.send('coordinator:connect')
 
 const api: DesktopApi = {
   platform: process.platform,
+  refocus: () => ipcRenderer.send('window:refocus'),
   coordinator: {
     send(message: RequestEnvelope): void {
       if (port) port.postMessage(message)
@@ -98,6 +99,22 @@ const api: DesktopApi = {
     status: (): Promise<InstagramStatus> => ipcRenderer.invoke('instagram:status'),
     connect: (): Promise<InstagramStatus> => ipcRenderer.invoke('instagram:connect'),
     disconnect: (): Promise<InstagramStatus> => ipcRenderer.invoke('instagram:disconnect')
+  },
+  catalog: {
+    list: (statuses: McpServerStatus[]) => ipcRenderer.invoke('catalog:list', statuses),
+    switchOn: (id: string, answers?: Record<string, string>, secrets?: Record<string, string>) => ipcRenderer.invoke('catalog:switch-on', id, answers, secrets),
+    switchOff: (id: string) => ipcRenderer.invoke('catalog:switch-off', id),
+    remove: (id: string) => ipcRenderer.invoke('catalog:remove', id)
+  },
+  skills: {
+    setEnabled: (name: string, on: boolean): Promise<void> => ipcRenderer.invoke('skills:set-enabled', name, on),
+    review: (kind: 'folder' | 'zip') => ipcRenderer.invoke('skills:review', kind),
+    confirmImport: (reviewId: string, resolution: 'create' | 'rename' | 'replace', newName?: string) => ipcRenderer.invoke('skills:confirm-import', reviewId, resolution, newName),
+    discardReview: (reviewId: string): Promise<void> => ipcRenderer.invoke('skills:discard-review', reviewId),
+    restoreStarters: (): Promise<void> => ipcRenderer.invoke('skills:restore-starters'),
+    restoreOriginal: (name: string): Promise<void> => ipcRenderer.invoke('skills:restore-original', name),
+    showNewVersion: (name: string): Promise<string> => ipcRenderer.invoke('skills:show-new-version', name),
+    remove: (name: string) => ipcRenderer.invoke('skills:delete', name)
   },
   browser: {
     forget: (target: { host: string; provider?: string } | 'all'): Promise<void> => ipcRenderer.invoke('browser:forget', target),

@@ -15,6 +15,7 @@ const config = (over: Partial<TelegramSettings> = {}): TelegramSettings => ({
   allowedUsers: ['@Felix'],
   agentId: 'general',
   chatId: 7,
+  ownerUserId: null,
   threadId: 'tg-thread',
   ...over
 })

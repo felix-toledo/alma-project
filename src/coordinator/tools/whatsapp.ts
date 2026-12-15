@@ -1,4 +1,5 @@
 import * as z from 'zod/v4'
+import { secureRandom, spotlight } from '../../shared/contacts/spotlight'
 import { formatDateTime } from '../../shared/i18n/format'
 import { translate } from '../../shared/i18n/messages'
 import { defineTool, languageOf, ToolError, toolText, type ToolContext } from './types'
@@ -47,7 +48,19 @@ export const whatsAppRecentTool = defineTool({
   async run({ from, limit }, ctx) {
     const messages = channel(ctx).recentMessages(from, limit)
     if (!messages.length) return from ? toolText(ctx, 'tool.wa.noneFrom', { from }) : toolText(ctx, 'tool.wa.none')
-    const lines = messages.map((m) => `${formatDateTime('en', m.at, 'short')} · ${m.from}${m.chat.endsWith('@g.us') ? ' (group)' : ''}: ${m.text}`)
+    // The quarantined summariser (spec 043 AC-5.5): off by default; on, only its framed summary goes on, and a failure never falls back to the raw text.
+    if (ctx.settings.contacts.summariser) {
+      try {
+        if (!ctx.summarise) throw new Error()
+        const framed = messages.map((m) => spotlight(m.text, secureRandom, { who: m.from, channel: 'whatsapp' }).block)
+        const summary = await ctx.summarise(framed)
+        return toolText(ctx, 'tool.wa.recent', { data: spotlight(summary, secureRandom, { who: 'summary', channel: 'whatsapp' }).block })
+      } catch {
+        return toolText(ctx, 'tool.wa.summaryFailed')
+      }
+    }
+    // Each message is a third party's text: framed on its own with its own boundary (spec 043 AC-5.2).
+    const lines = messages.map((m) => `${formatDateTime('en', m.at, 'short')} · ${m.from}${m.chat.endsWith('@g.us') ? ' (group)' : ''}:\n${spotlight(m.text, secureRandom, { who: m.from, channel: 'whatsapp' }).block}`)
     return toolText(ctx, 'tool.wa.recent', { data: lines.join('\n') })
   }
 })

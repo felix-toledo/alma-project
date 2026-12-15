@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { slashSkill, skillsVisible, type SkillEntry } from '../../../shared/skills'
 import type { ApprovalMode, PendingApproval, ProviderId, PublicSettings, Thread } from '../../../shared/types'
 import { PROVIDER_NAMES } from '../../../shared/defaults'
 import { composeMessage } from '../../../shared/attachments'
@@ -62,6 +63,13 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
   const typingSentAt = useRef<number | undefined>(undefined)
   const stickToBottom = useRef(true)
   const agent = settings.agents.find((a) => a.id === thread.agentId)
+  // Spec 056 AC-2.5: typing "/" lists the skills this agent may use; the list is read when the person starts such a message.
+  const [skills, setSkills] = useState<SkillEntry[]>([])
+  const slashOpen = /^\/[a-z0-9-]*$/.test(text)
+  useEffect(() => {
+    if (slashOpen) void request<SkillEntry[]>({ method: 'skills.list' }).then(setSkills).catch(() => undefined)
+  }, [slashOpen])
+  const usable = skillsVisible(skills, { skills: agent?.skills })
   const modes = approvalModes(t)
   const mode = modes.find((m) => m.value === settings.approvalMode)
 
@@ -114,7 +122,8 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
       if (files.length && !(await acknowledgeProviders())) return
       setText('')
       stickToBottom.current = true
-      await request({ method: 'chat.send', threadId: thread.id, text: composeMessage(message, attachments), ...(files.length ? { attachments: files.map((f) => f.id) } : {}) })
+      const forced = slashSkill(message, usable)
+      await request({ method: 'chat.send', threadId: thread.id, text: composeMessage(forced ? forced.request : message, attachments), ...(forced ? { skill: forced.name } : {}), ...(files.length ? { attachments: files.map((f) => f.id) } : {}) })
       props.onClearAttachments?.()
       changeFiles(() => [])
     } catch (err) {
@@ -262,6 +271,16 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
               </span>
             ))}
             <AttachmentChips items={files} onRemove={removeFile} />
+          </div>
+        )}
+        {slashOpen && (
+          <div className="card" role="listbox" aria-label={t('skills.profile.title')}>
+            {usable.filter((e) => e.name.startsWith(text.slice(1))).map((e) => (
+              <button key={e.name} type="button" role="option" aria-selected={false} onClick={() => setText(`/${e.name} `)}>
+                /{e.name} <span className="muted small">{e.description}</span>
+              </button>
+            ))}
+            {usable.length === 0 && <span className="muted small">{t('skills.slash.empty')}</span>}
           </div>
         )}
         <textarea

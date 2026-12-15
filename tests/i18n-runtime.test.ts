@@ -336,8 +336,8 @@ describe('dates and numbers the coordinator writes', () => {
   it('AC-4.3 the WhatsApp message list dates each message the same way under both languages', async () => {
     const whatsapp = { resolve: async () => ({ jid: 'j', label: 'Ana' }), send: async () => {}, recentMessages: () => [{ chat: 'x@s.whatsapp.net', from: 'Ana', text: 'hola', at: monday.getTime() }] }
     const ctx = (language: Language) => ({ workspace: '', signal: new AbortController().signal, settings: defaultSettings(), language, whatsapp }) as never
-    expect(await whatsAppRecentTool.run({}, ctx('es'))).toContain('10/12/26, 15:30 · Ana: hola')
-    expect(await whatsAppRecentTool.run({}, ctx('en'))).toContain('10/12/26, 15:30 · Ana: hola')
+    expect(await whatsAppRecentTool.run({}, ctx('es'))).toContain('10/12/26, 15:30 · Ana:\n<<<EXTERNAL-DATA')
+    expect(await whatsAppRecentTool.run({}, ctx('en'))).toContain('10/12/26, 15:30 · Ana:\n<<<EXTERNAL-DATA')
   })
 
   it('AC-4.3 a reminder set in the past names the date the same way for the model in both languages, and the card says it in the language', async () => {

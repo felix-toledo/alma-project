@@ -1,10 +1,14 @@
 import { defaultBrowserSettings } from './browser/settings'
+import { defaultCalendarSettings } from './calendar/settings'
 import { DREAM_CAP } from './dream/settings'
 import { defaultSearchSettings } from './search/settings'
 import { defaultTexts } from './i18n/defaultTexts'
+import { defaultContactsSettings } from './contacts/settings'
 import { defaultInitiativeSettings } from './initiative/settings'
+import { defaultRecommendationSettings } from './recommendation/settings'
 import { defaultOnboardingSettings } from './onboarding/settings'
 import { defaultRemote } from './remote/settings'
+import { EMPTY_INSTRUCTIONS } from './instructions'
 import type { Language } from './i18n/language'
 import type { AgentProfile, EmailSettings, ProviderId, Settings, Thread } from './types'
 
@@ -115,7 +119,6 @@ export function defaultSettings(language: Language = 'es'): Settings {
       telegram: { apiKey: '' },
       elevenlabs: { apiKey: '' },
       tavily: { apiKey: '' },
-      exa: { apiKey: '' },
       brave: { apiKey: '' }
     },
     defaultAgentId: 'general',
@@ -132,14 +135,17 @@ export function defaultSettings(language: Language = 'es'): Settings {
     privacy: { threadRetentionDays: 0 },
     attachments: { noticeAcknowledged: [] },
     chat: { showToolActivity: true },
-    dream: { enabled: false, capUsd: DREAM_CAP.default },
+    dream: { enabled: true, capUsd: DREAM_CAP.default },
     browser: defaultBrowserSettings(),
     search: defaultSearchSettings(),
     initiatives: defaultInitiativeSettings(),
+    recommendations: defaultRecommendationSettings(),
+    calendars: defaultCalendarSettings(),
+    contacts: defaultContactsSettings([]),
     onboarding: defaultOnboardingSettings(),
     vaults: [],
     activeVault: '',
-    telegram: { enabled: true, allowedUsers: [], agentId: 'general', chatId: null, threadId: null },
+    telegram: { enabled: true, allowedUsers: [], agentId: 'general', chatId: null, ownerUserId: null, threadId: null },
     voice: {
       enabled: false,
       wakeWord: 'hola_alma',
@@ -161,6 +167,9 @@ export function defaultSettings(language: Language = 'es'): Settings {
     },
     whatsapp: { enabled: false, agentId: 'general', threadId: null },
     remote: defaultRemote(),
+    instructions: EMPTY_INSTRUCTIONS,
+    skills: { enabled: {}, starters: {}, seeded: false },
+    catalog: { active: {} },
     companies: [],
     companySecrets: {},
     mailAccounts: [],

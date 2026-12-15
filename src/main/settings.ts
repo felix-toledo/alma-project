@@ -1,15 +1,19 @@
+import { guardOwnerUserId, sanitizeOwnerUserId } from '../shared/contacts/owner'
 import { app, safeStorage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as z from 'zod/v4'
 import { sanitizeAttachmentSettings } from '../shared/attach/settings'
+import { sanitizeCalendarSettings } from '../shared/calendar/settings'
 import { acceptChatPatch, sanitizeChatSettings } from '../shared/chat/toolActivity'
 import { acceptBrowserPatch, type BuildFacts, sanitizeBrowserSettings, sanitizeSaved, withSiteAllow } from '../shared/browser/settings'
 import type { AlwaysAllowEntry } from '../shared/browser/submit'
 import { acceptDreamPatch, sanitizeDreamSettings } from '../shared/dream/settings'
 import { acceptSearchPatch, sanitizeSearchSettings } from '../shared/search/settings'
 import { acceptInitiativePatch, sanitizeInitiativeSettings } from '../shared/initiative/settings'
+import { acceptRecommendationPatch, sanitizeRecommendationSettings } from '../shared/recommendation/settings'
+import { acceptContactsPatch, sanitizeContactsSettings } from '../shared/contacts/settings'
 import { applyMetaDefault, DEFAULT_AGENTS, defaultSettings, OFFICE_TOOLS } from '../shared/defaults'
 import { type Language, parseLanguage, resolveLanguage } from '../shared/i18n/language'
 import { acceptImagesPatch, migrateLegacyVision, omitLegacyVision, sanitizeImagesSettings } from '../shared/images/vision'
@@ -19,13 +23,14 @@ import { mapMcpSecrets, maskMcp, unmaskMcp } from '../shared/mcp-secrets'
 import { migrateDefaults } from '../shared/migrate'
 import { acceptOnboardingPatch, sanitizeOnboardingSettings } from '../shared/onboarding/settings'
 import { sanitizeRemote } from '../shared/remote/settings'
+import { acceptInstructionsPatch, readInstructions } from '../shared/instructions'
 import { mainError } from './messages'
 import type { PublicSettings, SecretProviderId, Settings } from '../shared/types'
 
 const ENC_PREFIX = 'enc:'
 
 /** The slots `settings:setApiKey` accepts. */
-export const SECRET_PROVIDERS: readonly SecretProviderId[] = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta', 'openai', 'telegram', 'elevenlabs', 'tavily', 'exa', 'brave']
+export const SECRET_PROVIDERS: readonly SecretProviderId[] = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta', 'openai', 'telegram', 'elevenlabs', 'tavily', 'brave']
 
 const languageSchema = z.enum(['es', 'en'])
 
@@ -72,6 +77,8 @@ export class SettingsStore {
   private legacyPlaintext = false
   /** A key was found in a model field on disk and blanked: rewrite without it. */
   private wipedKey = false
+  /** Exa was dropped (it trains on queries): a key stored for it is not carried over, and the file is rewritten without it. */
+  private droppedExa = false
   /** Set only when the person chose a language; without it `language` keeps following the system (spec 025 D3). */
   private explicitLanguage: Language | undefined
 
@@ -97,7 +104,7 @@ export class SettingsStore {
     // Resealing without a keychain would blank the keys on disk, so only when they can be sealed.
     // The moved mailbox is written when its password can be sealed (or there is none), so the old keys leave the file (spec 049 AC-2.6).
     const movedMail = this.migratedMail && (secretsProtected() || !Object.keys(this.settings.mailSecrets).length)
-    if (this.wipedKey || vision.wipedKey || movedMail || ((this.legacyPlaintext || movedToMeta || movedVision) && secretsProtected())) this.save()
+    if (this.wipedKey || this.droppedExa || vision.wipedKey || movedMail || ((this.legacyPlaintext || movedToMeta || movedVision) && secretsProtected())) this.save()
   }
 
   /** MCP values whose ciphertext could not be decrypted, by server and key: the next save writes it back instead of an empty string. */
@@ -119,6 +126,7 @@ export class SettingsStore {
       // A key pasted into a model field would be sent as a model name and sit unencrypted on disk: blanked here, the file rewritten.
       const images = sanitizeImagesSettings(stored.images, base.images)
       this.wipedKey = images.wipedKey
+      this.droppedExa = !!(stored.providers as Record<string, unknown> | undefined)?.exa
       const merged: Settings = {
         ...base,
         ...stored,
@@ -135,10 +143,9 @@ export class SettingsStore {
           telegram: { apiKey: this.open(stored.providers?.telegram?.apiKey ?? '') },
           elevenlabs: { apiKey: this.open(stored.providers?.elevenlabs?.apiKey ?? '') },
           tavily: { apiKey: this.open(stored.providers?.tavily?.apiKey ?? '') },
-          exa: { apiKey: this.open(stored.providers?.exa?.apiKey ?? '') },
           brave: { apiKey: this.open(stored.providers?.brave?.apiKey ?? '') }
         },
-        telegram: { ...base.telegram, ...stored.telegram },
+        telegram: { ...base.telegram, ...stored.telegram, ownerUserId: sanitizeOwnerUserId(stored.telegram?.ownerUserId) },
         voice: { ...base.voice, ...stored.voice },
         whatsapp: { ...base.whatsapp, ...stored.whatsapp },
         // The old vision keys come only from the file, for the one-time move into `images.vision` (spec 038).
@@ -163,8 +170,15 @@ export class SettingsStore {
         browser: sanitizeBrowserSettings(stored.browser, this.buildFacts()),
         search: sanitizeSearchSettings(stored.search),
         initiatives: sanitizeInitiativeSettings(stored.initiatives),
+        recommendations: sanitizeRecommendationSettings(stored.recommendations),
+        calendars: sanitizeCalendarSettings(stored.calendars),
+        contacts: sanitizeContactsSettings(stored.contacts, (stored.companies ?? []).map((c) => c.id)),
         // A file with no section is from before the onboarding: those people are not interrupted (spec 042 AC-1.2).
         onboarding: sanitizeOnboardingSettings(stored.onboarding, false),
+        // Spec 056: a missing or broken field reads as empty; skills and catalog state are sanitized where they are written.
+        instructions: readInstructions(stored.instructions).value,
+        skills: { ...base.skills, ...stored.skills },
+        catalog: { ...base.catalog, ...stored.catalog },
         routines: stored.routines ?? []
       }
       // Spec 049: the single mailbox of older versions becomes the first account once; afterwards the old keys are never read.
@@ -240,7 +254,6 @@ export class SettingsStore {
         telegram: { apiKey: encrypt(this.settings.providers.telegram.apiKey) },
         elevenlabs: { apiKey: encrypt(this.settings.providers.elevenlabs.apiKey) },
         tavily: { apiKey: encrypt(this.settings.providers.tavily.apiKey) },
-        exa: { apiKey: encrypt(this.settings.providers.exa.apiKey) },
         brave: { apiKey: encrypt(this.settings.providers.brave.apiKey) }
       },
       mcpServers: mapMcpSecrets(this.settings.mcpServers, (value, name, key) => {
@@ -280,7 +293,6 @@ export class SettingsStore {
         elevenlabs: { hasKey: !!providers.elevenlabs.apiKey, fromEnv: !!process.env.ELEVENLABS_API_KEY },
         // No environment variable is read for the search keys.
         tavily: { hasKey: !!providers.tavily.apiKey, fromEnv: false },
-        exa: { hasKey: !!providers.exa.apiKey, fromEnv: false },
         brave: { hasKey: !!providers.brave.apiKey, fromEnv: false }
       }
     }
@@ -305,9 +317,9 @@ export class SettingsStore {
   }
 
   /** Applies a partial update from the renderer. Provider secrets are changed only through setApiKey. */
-  update(patch: Partial<PublicSettings>): Settings {
+  update(patch: Partial<PublicSettings>, from: 'window' | 'coordinator' = 'window'): Settings {
     // The account list and its passwords change only through the mail channels (spec 049 AC-7.2).
-    const { providers, companyPasswords: _derived, mailAccounts: _accounts, mailDefaultId: _default, mailMigrated: _migrated, language, chat, dream, browser, search, initiatives, onboarding, images, home, mcpServers, ...rest } = patch
+    const { providers, companyPasswords: _derived, mailAccounts: _accounts, mailDefaultId: _default, mailMigrated: _migrated, language, chat, dream, browser, search, initiatives, recommendations, contacts, onboarding, images, home, mcpServers, instructions, skills: _skills, catalog: _catalog, calendars, ...rest } = patch
     // Validated before anything changes, so a bad value leaves the settings untouched.
     const parsed = language === undefined ? undefined : languageSchema.safeParse(language)
     if (parsed && !parsed.success) throw new Error(mainError(this.settings.language, 'invalid-language'))
@@ -317,18 +329,29 @@ export class SettingsStore {
     const unmasked = mcpServers === undefined ? undefined : unmaskMcp(mcpServers, this.settings.mcpServers)
     delete (rest as Record<string, unknown>).mailSecrets
     const previousOnboarding = this.settings.onboarding
+    const previousTelegram = this.settings.telegram
     this.settings = { ...this.settings, ...rest }
+    // The owner's Telegram id is written by the coordinator at bind, never by the window (spec 043 AC-1.5).
+    if (rest.telegram !== undefined) this.settings.telegram = guardOwnerUserId(previousTelegram, this.settings.telegram, from)
     if (unmasked) this.settings.mcpServers = unmasked
     // A malformed switch keeps the previous value (spec 040 AC-1.3).
     if (chat !== undefined) this.settings.chat = acceptChatPatch(this.settings.chat, chat)
+    // Over the limit or malformed: the stored fields stay (spec 056 AC-1.2). Skills and catalog state change only through their own paths.
+    if (instructions !== undefined) this.settings.instructions = acceptInstructionsPatch(this.settings.instructions, instructions)
     // A bad cap or switch keeps the previous value (spec 033 AC-1.3).
     if (dream !== undefined) this.settings.dream = acceptDreamPatch(this.settings.dream, dream)
     // A bad switch or entry keeps the previous value (spec 036 AC-4.6).
     if (browser !== undefined) this.settings.browser = acceptBrowserPatch(this.settings.browser, browser, this.buildFacts())
     // Same for web search: a bad cap or switch keeps the previous value (spec 044).
     if (search !== undefined) this.settings.search = acceptSearchPatch(this.settings.search, search)
+    // The registry changes only through the coordinator's calendar requests, never from the window (spec 050 AC-2.4).
+    if (calendars !== undefined && from === 'coordinator') this.settings.calendars = sanitizeCalendarSettings(calendars)
     // Same for the initiatives (spec 035 AC-1.3).
     if (initiatives !== undefined) this.settings.initiatives = acceptInitiativePatch(this.settings.initiatives, initiatives)
+    // Same for the recommended tasks (spec 057 AC-1.4).
+    if (recommendations !== undefined) this.settings.recommendations = acceptRecommendationPatch(this.settings.recommendations, recommendations)
+    // Invalid entries keep the previous list; the spaces follow the companies that exist (spec 043 AC-2.3, AC-8.6).
+    this.settings.contacts = acceptContactsPatch(this.settings.contacts, contacts, this.settings.companies.map((c) => c.id))
     // Only known, valid fields get in; a secret or an unknown key in the patch is dropped (spec 042 AC-5.4).
     if (onboarding !== undefined) this.settings.onboarding = acceptOnboardingPatch(previousOnboarding, onboarding)
     // `images` is replaced whole, so a patch that leaves the see choice out or malforms it keeps the current one (spec 038 AC-1.8).
@@ -344,6 +367,20 @@ export class SettingsStore {
     if (providers?.xai?.baseUrl !== undefined) {
       this.settings.providers.xai.baseUrl = providers.xai.baseUrl.trim() || defaultSettings().providers.xai.baseUrl
     }
+    this.save()
+    return this.settings
+  }
+
+  /** Skills on/off and starter bookkeeping change only through the skills store and its handlers, never through `update` (spec 056 AC-2.8). */
+  setSkills(next: Settings['skills']): Settings {
+    this.settings.skills = next
+    this.save()
+    return this.settings
+  }
+
+  /** Which servers came from the bundled catalog (spec 056 AC-5.8); written only by the catalog service. */
+  setCatalog(next: Settings['catalog']): Settings {
+    this.settings.catalog = next
     this.save()
     return this.settings
   }
