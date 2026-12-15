@@ -268,7 +268,7 @@ function describeStep(step: Awaited<ReturnType<NonNullable<ToolContext['home']>[
       lines.push(...Object.entries(step.errors).map(([field, error]) => `ERROR${field ? ` in ${field}` : ''}: ${error}`))
       if (step.qr) lines.push('There is a QR code to scan with the manufacturer\'s app: it is already open in the Home window. Ask the user to scan it and confirm, then call again with this flow_id and data {} .')
       if (step.fields.some((f) => f.type === 'password')) lines.push('Password fields: do not ask for them and do not put them in data; Alma shows the user a card for each one when you continue.')
-      // HA sends back what was typed as the field's default when a step fails: a password's is never shown (spec 056).
+      // HA sends back what was typed as the field's default when a step fails: a password's is never shown (spec 059).
       if (step.fields.length) lines.push('Fields:', ...step.fields.map((f) => `- ${f.name} (${f.type}${f.required ? ', required' : ''})${f.label ? `: ${f.label}` : ''}${f.hint ? ` — ${f.hint}` : ''}${f.options ? ` · options: ${f.options.map((o) => `${o.value}=${o.label}`).join(' | ')}` : ''}${f.type !== 'password' && f.default !== undefined && f.default !== '' ? ` · default ${JSON.stringify(f.default)}` : ''}`))
       else if (!step.qr) lines.push('(No fields: call again with this flow_id and data {} to continue.)')
       break
