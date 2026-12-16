@@ -74,9 +74,9 @@
     animation-duration: var(--dur-base);
   }
 }
-/* The app's reduced-motion setting pauses every animation (023 AC-9.3); paused at its first frame this one would hide the screen. */
 html[data-motion='reduced'] .ob-screen {
-  animation: none;
+  animation-name: ob-fade;
+  animation-duration: var(--dur-base);
 }
 @keyframes ob-fade {
   from {
