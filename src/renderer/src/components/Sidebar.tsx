@@ -62,8 +62,8 @@ export function Sidebar(props: Props): React.JSX.Element {
           <button role="tab" aria-selected={props.mode === 'home'} className={props.mode === 'home' ? 'active' : ''} onClick={() => props.onMode('home')} title={t('sidebar.mode.homeTitle')}>
             <Icon icon={Home} size={16} /> {t('sidebar.mode.home')}
           </button>
-          <button role="tab" aria-selected={props.mode === 'recommendations'} className={props.mode === 'recommendations' ? 'active' : ''} onClick={() => props.onMode('recommendations')} title={t('recommendation.panel.title')} aria-label={t('recommendation.panel.title')}>
-            <Icon icon={ListChecks} size={16} />
+          <button role="tab" aria-selected={props.mode === 'recommendations'} className={`wide${props.mode === 'recommendations' ? ' active' : ''}`} onClick={() => props.onMode('recommendations')} title={t('recommendation.panel.title')}>
+            <Icon icon={ListChecks} size={16} /> {t('recommendation.panel.title')}
             {props.recommendationBadge > 0 && <span className="badge">{props.recommendationBadge}</span>}
           </button>
         </div>
