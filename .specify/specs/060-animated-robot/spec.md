@@ -1,0 +1,52 @@
+---
+status: ready
+---
+
+# 060 — Alma's animated robot
+
+<!-- Retroactive spec, written on 2026-12-16. A contributor's commit (ca8aed1, "feat(ui): animated 3D robot that acts out what Alma is doing") landed with no spec. The owner wants it in 1.0.0 but smaller (about 60% of the first size, done in `robot.css`). This describes what the code does today; it invents no rule. Facts read from `src/shared/robot.ts`, `src/renderer/src/robot/*`, `tests/robot.test.ts`. -->
+
+**Depends on:** none; the robot only listens to the live events the window already receives (`run.started`, `stream.text`, `stream.tool`, `run.finished`) and to the voice state.
+
+## 1. Summary
+A small 3D robot floats in a corner of the main window and acts out what Alma is doing: it thinks while a run starts or a voice turn is transcribed, types on a holographic screen while the answer streams, works while a tool runs, listens and speaks during a voice turn, and hops when a run ends well. House tools (`home_*`, `camera_*`) put a hard hat on it, company tools put a suit on it. In Settings the person shows or hides it, picks the corner and size, a preset and the colors and accessories.
+
+## 2. Problem and goal
+Alma works in the background and the window gives little sign of life while she does. Goal: a light, optional presence that shows her state at a glance. It is decoration: it never acts.
+
+## 3. Scope
+**In:** the dock (`RobotDock`), the three.js scene (`scene.ts`), the pure rules in `src/shared/robot.ts`, the Settings block "Alma's robot" (`RobotSettings`), the `ambience.robot.*` dictionary keys, the `three` dependency (renderer only, see ADR 0031).
+**Out:** any tool, any message to the coordinator or main, any network or file access, any sound.
+
+## 4. Users and stories
+- **US-1** As the person, I want a small figure that shows whether Alma is idle, thinking, writing or working, so that I see her state without reading the chat.
+- **US-2** As the person, I want to hide it or change its corner, size and look, so that it never gets in my way.
+- **US-3** As the maintainer, I want the rules (look validation, mood, outfit, timing) in pure functions with tests, so that the scene holds only drawing.
+
+## 5. Acceptance criteria
+- **AC-1.1** (US-1) Given the voice state and whether a chat run is going, then the mood is `listening` while recording, `speaking` while speaking, `thinking` while transcribing or thinking or while a run is going, else `idle`; the voice turn wins over a chat run. Test: tests/robot.test.ts › "follows the voice turn first, then a running chat"
+- **AC-1.2** (US-1) Given a running chat, then the robot is `thinking`, becomes `writing` while text streamed in the last 1.5 s and `working` while a tool ran in the last 3 s. Test: tests/robot.test.ts › "thinks while running, writes while text streams, works while a tool runs"
+- **AC-1.3** (US-1) Given a tool name, then `home_*` and `camera_*` call for the home outfit, the company tools for the suit, any other for none; the outfit lasts while the run goes and 6 s after. Test: tests/robot.test.ts › "picks the outfit from the tool"
+- **AC-1.4** (US-1) Given a run that ends, then the robot is `happy` for 2.5 s only if it ended without error; a new run takes the outfit off. Test: tests/robot.test.ts › "a new run takes the outfit off; a failed run is not happy; voice wins over the chat"
+- **AC-2.1** (US-2) Given a saved look that is missing, partial, old or hand-edited, then it is turned into a complete look and every invalid value falls back to the default. Test: tests/robot.test.ts › "falls back to the default for missing or invalid saved values"
+- **AC-2.2** (US-2) Given a corner or size outside the known ones, then the defaults (`bottom-right`, `medium`) apply. Test: tests/robot.test.ts › "accepts only known corners and sizes"
+- **AC-2.3** (US-2) Given a preset, then it changes the look but keeps visibility, corner and size; an unknown preset gives the default look. Test: tests/robot.test.ts › "keeps placement and visibility when a preset is applied"
+- **AC-2.4** (US-2) Given a hat, then the antenna hides and the halo rises above tall hats. Test: tests/robot.test.ts › "hides the antenna under a hat and lifts the halo over tall hats"
+- **AC-3.1** (US-1) [manual] The robot renders at about 60% of its first size (small 78x94, medium 108x130, large 144x173 px), moves in the chosen corner and never blocks clicks outside its own canvas. Owner's visual check.
+
+## 6. Business rules
+- **BR-1** It is display only: it calls no tool, sends no message to the coordinator or main, makes no network request and touches no secret. It reads live events and the voice state already in the window.
+- **BR-2** The look (visibility, corner, size, colors, accessories) is a personal preference kept in the window's `localStorage` under `alma.robot`, not an app setting; it is shown by default (`visible: true`, medium, bottom right).
+- **BR-3** The robot only reflects events; a failed run is never celebrated.
+- **BR-4** With `prefers-reduced-motion: reduce` or the app's reduced-motion mode (`data-motion="reduced"`) the scene reads that flag when it starts (`scene.ts`). If WebGL cannot start, the robot simply does not render.
+- **BR-5** `three` is imported only from `src/renderer/src/robot/`.
+
+## 7. Constraints and risks
+- **Layers:** pure rules in `shared`, drawing in `renderer`; the renderer imports nothing from `main` or `coordinator`.
+- **Dependency:** `three@0.128.0` and `@types/three@0.128.0`, see [ADR 0031](../../../docs/adr/0031-three-js-for-the-robot.md).
+- **Cost:** an always-on WebGL canvas uses some GPU; the setting to hide it is the escape.
+
+## 8. Open Questions
+- [x] Q1 (NOT DECIDED; today's behaviour stands for 1.0.0, the owner may revisit) Exactly what the scene does under reduced motion (it reads the flag at start, but what it stops animating was not checked)? The owner or the contributor decides.
+- [x] Q2 (NOT DECIDED; today's behaviour stands for 1.0.0, the owner may revisit) Is the look meant to stay per window (`localStorage`) or to sync with the rest of Settings and the phone app? Today it is per window.
+- [x] Q3 (NOT DECIDED; today's behaviour stands for 1.0.0, the owner may revisit) Should the robot be hidden by default for new installs, given its GPU cost? Today it is shown.

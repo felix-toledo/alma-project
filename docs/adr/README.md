@@ -41,5 +41,6 @@ Rules for reading them:
 | [0028](0028-skills-folder-is-the-trusted-instruction-store.md) | Skills live in Alma's own folder, a trusted-instruction store with four doors; the coordinator reads it and only `main` writes it (spec 056) | proposed (planned, not built) |
 | [0029](0029-mcp-catalog-is-bundled-data.md) | The MCP catalog is data bundled in the app, validated at start-up and never fetched (spec 056) | proposed (planned, not built) |
 | [0030](0030-ical-parsing-library.md) | iCal and recurrences are parsed with `ical.js` 2.2.1 behind one adapter file (spec 050; the plan called it 0025) | accepted |
+| [0031](0031-three-js-for-the-robot.md) | Alma's robot is drawn with `three` 0.128.0, in the renderer only (spec 060) | accepted |
 
 Candidates not written because no evidence supports them as separate decisions: the choice of Electron itself, and the choice of React/CodeMirror (the design note covers CodeMirror only as part of the vault editor, in [0006](0006-vault-as-plain-markdown.md)).

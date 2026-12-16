@@ -3,9 +3,9 @@
   z-index: 40;
   pointer-events: none;
 }
-.robot-dock.small { width: 130px; height: 156px; }
-.robot-dock.medium { width: 180px; height: 216px; }
-.robot-dock.large { width: 240px; height: 288px; }
+.robot-dock.small { width: 78px; height: 94px; }
+.robot-dock.medium { width: 108px; height: 130px; }
+.robot-dock.large { width: 144px; height: 173px; }
 .robot-dock.bottom-right { right: 16px; bottom: 120px; }
 .robot-dock.bottom-left { left: 16px; bottom: 120px; }
 .robot-dock.top-right { right: 16px; top: 56px; }
