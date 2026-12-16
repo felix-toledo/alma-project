@@ -175,7 +175,7 @@ describe('mail accounts: the window and the channels (spec 049)', () => {
     expect(store.saveMailAccount('nope', input('X'))).toEqual({ ok: false, error: 'unknown' })
   })
 
-  it('AC-1.6 a removed account\'s secret leaves memory and the file, and the default moves', () => {
+  it('AC-1.6 the secret of a removed account leaves memory and the file, and the default moves', () => {
     const store = new SettingsStore(['es'], ids())
     store.saveMailAccount(null, input('Work'))
     store.saveMailAccount(null, input('Home'))
