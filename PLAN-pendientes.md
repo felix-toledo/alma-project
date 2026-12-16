@@ -1,6 +1,6 @@
 # Pendiente maestro — hasta el 23/12/2026
 
-**Actualizado el 15/12/2026.** El plazo quedó en el 23/12 (quedan 8 días). `pnpm run check:fast` está **verde** (lint, typecheck, 5837 tests) y `pnpm run check` con cobertura salió con exit 0 antes de sumar 057/058. Versión **1.0.0** en `package.json`; `.env` en `.gitignore`; el tag `v1.0.0` espera a los commits. Hay mucho trabajo sin commitear (043, 056, 050, 053, 029, 033, 035, 044, logos del catálogo, 055): conviene `git add` por archivo y un commit por spec, sin Co-Authored-By de Claude (ver CLAUDE.md).
+**Actualizado el 16/12/2026.** Quedan 7 días hasta el 23/12. `pnpm run check` (con cobertura) está **verde**: 6011 tests. Versión **1.0.0**, `.env` en `.gitignore`, todo commiteado por spec en `main` (con la 059 de Facundo) y el tag `v1.0.0` apunta a `7265cd1`; **falta tu `git push origin main --tags`** (el remoto sigue en `11ebd69`). Los commits `e548b13` y `aaca7da` (054 T31, docs 049) quedan después del tag: si querés que entren en 1.0.0, mové el tag antes de pushear.
 
 - 👤 = lo hacés vos (probar a mano, decidir, deploy). **Lo que falta del código es casi todo manual o una decisión tuya.**
 - Las caminatas de cada spec están en su `tasks.md` (tareas `[manual]` sin tildar).
@@ -79,10 +79,10 @@
 
 - **039** (ver arriba), **001** instalador (`draft`).
 - **057 T38** (código: tarjeta y auditoría de `browser.act` en corridas Do). Sigue en curso en la otra sesión.
-- **Specs en `ready` solo por caminatas/cierres tuyos:** 025, 027 (H2–H4 relay real), 029, 030, 031, 033, 034, 036 y 037 (V-1…V-12 y caminatas del navegador), 038, 040, 041, 042 (T20–T32 son código de UI de la bienvenida: **no está construida**), 043, 044, 045, 049, 050–056, 058.
+- **Specs en `ready` solo por caminatas/cierres tuyos:** 025, 027 (H2–H4 relay real), 029, 030, 031, 033, 034, 036 y 037 (V-1…V-12 y caminatas del navegador), 038, 040, 041, 042 (las pantallas **sí están construidas**; faltan el recorrido T37 y T10, tu confirmación de las páginas de claves), 043, 044, 045, 049, 050–056, 058.
 - **Sin spec lista:** 032, 046, 047, 048 y 001 están en `draft`.
 - **Después del plazo:** 046 Spotify/medios, 047 voz por Home Assistant, 048 Alma en un servidor.
-- **Cierres de docs/i18n pendientes:** 030 (T47–T50), 031 (T56–T61, T64), 038 (T21–T25, T33, T35), 025 (B12 y E9, manuales).
+- **Cierres de docs/i18n:** hechos. Quedan solo caminatas: 030 T53, 031 T65, 038 T20 y T34, 025 B12 y E9, 049 T36 y T38 (T38 pide `tester` y `quality-checker` sin hallazgos).
 - **Cierre final:** repaso de `docs/security/` (R-24 skills, R-25 contactos, R-27 Google son nuevos) y los hashes de la capa protegida.
 
 **Realismo:** en 8 días lo útil es probar lo nuevo (sección 2), desplegar el relay, commitear por spec y recién ahí decidir si entra la 039.
