@@ -131,6 +131,7 @@ export const channels = {
   'input.tg.destination': 'For: {destination}',
   'input.tg.secretHow': 'Reply with it in your next message, or press Cancel.',
   'input.tg.choiceHow': 'Choose one option.',
+  'input.wa.choiceHow': 'Reply with only the number of your choice.',
   'input.tg.valueHow': 'Reply with it in your next message, or press Cancel.',
   'input.tg.orDesktop': 'You can also type it on your PC.',
   'input.tg.notEncrypted': 'Telegram is not end-to-end encrypted.',

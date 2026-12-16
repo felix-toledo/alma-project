@@ -2,7 +2,7 @@
 // secret never comes back through `raise`: it goes to the consumer's sink in main (`hostSupply`).
 import * as z from 'zod/v4'
 import type { AuditEvent } from '../../shared/audit'
-import { canRaise, channelAllowsSecret, INPUT_LIMITS, type InputLabel, type InputOrigin, type InputOutcome, type InputRequestSpec } from '../../shared/input/request'
+import { canRaise, channelAllowsSecret, choiceIndexOf, INPUT_LIMITS, type InputLabel, type InputOrigin, type InputOutcome, type InputRequestSpec } from '../../shared/input/request'
 import type { CoordinatorToParent } from '../../shared/types'
 import type { InputPromptPort } from '../tools/types'
 
@@ -31,6 +31,11 @@ export class InputRefusedError extends Error {
   }
 }
 
+export interface WhatsAppPromptPort {
+  /** The numbered options in the owner's self chat. */
+  send(spec: InputRequestSpec): Promise<void>
+}
+
 export interface InputBrokerDeps {
   now(): number
   after(ms: number, fn: () => void): () => void
@@ -39,6 +44,7 @@ export interface InputBrokerDeps {
   /** Scalars only: the broker never puts a value, its length or the text in an entry. */
   audit(entry: AuditEvent): void
   telegram: TelegramPromptPort | null
+  whatsapp?: WhatsAppPromptPort | null
 }
 
 // Strict: a stray property (a value, say) is rejected, so no consumer can hand a secret in through the spec.
@@ -53,7 +59,7 @@ const SpecSchema = z.strictObject({
 interface Entry {
   spec: InputRequestSpec
   origin: InputOrigin
-  surfaces: ('desktop' | 'telegram')[]
+  surfaces: ('desktop' | 'telegram' | 'whatsapp')[]
   telegramRef: MessageRef | null
   closed: boolean
   /** A reply is being processed: any further text from the chat is dropped, never a turn. */
@@ -81,12 +87,13 @@ export class InputBroker implements InputPromptPort {
     const refusal = this.refuse(spec, origin, signal)
     if (refusal) return Promise.reject(refusal)
     const onTelegram = origin === 'telegram' && this.deps.telegram !== null
+    const onWhatsApp = origin === 'whatsapp' && spec.kind === 'choice' && !!this.deps.whatsapp
     return new Promise<InputOutcome>((resolve) => {
       let markDone: () => void = () => {}
       const entry: Entry = {
         spec,
         origin,
-        surfaces: onTelegram ? ['desktop', 'telegram'] : ['desktop'],
+        surfaces: onTelegram ? ['desktop', 'telegram'] : onWhatsApp ? ['desktop', 'whatsapp'] : ['desktop'],
         telegramRef: null,
         closed: false,
         done: new Promise<void>((r) => (markDone = r)),
@@ -108,6 +115,7 @@ export class InputBroker implements InputPromptPort {
         request: { requestId: spec.requestId, kind: spec.kind, label: spec.label, destination: spec.destination, options: spec.options, telegramToo: onTelegram }
       })
       if (onTelegram) void this.sendToTelegram(entry)
+      if (onWhatsApp) void this.deps.whatsapp?.send(spec).catch(() => {})
     })
   }
 
@@ -159,6 +167,15 @@ export class InputBroker implements InputPromptPort {
     if (!entry || entry.closed || option === undefined) return
     const result = await this.deps.hostSupply(requestId, option).catch((): 'rejected' => 'rejected')
     this.close(entry, result === 'ok' ? 'given' : 'cancelled', 'telegram')
+  }
+
+  /** The owner's text in the self chat: exactly one of the printed numbers answers the open choice; anything else is ordinary. */
+  async offerWhatsAppText(text: string): Promise<'consumed' | 'ordinary'> {
+    const entry = [...this.open.values()].find((e) => e.surfaces.includes('whatsapp') && !e.closed)
+    const index = entry ? choiceIndexOf(entry.spec.options ?? [], text) : null
+    if (!entry || index === null) return 'ordinary'
+    await this.answerChoice(entry.spec.requestId, index)
+    return 'consumed'
   }
 
   cancelFromTelegram(requestId: string): void {

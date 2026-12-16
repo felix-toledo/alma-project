@@ -14,7 +14,8 @@ import { type MessageKey, type ParamsArg, translate } from '../../shared/i18n/me
 import { parseYesNo } from '../../shared/i18n/vocab'
 import { ToolError } from '../tools/types'
 import { splitForTelegram } from './telegram'
-import { approvalPrompt } from './texts'
+import type { InputRequestSpec } from '../../shared/input/request'
+import { approvalPrompt, inputPromptText } from './texts'
 
 /** Alma's messages in the self chat start with this, so they're easy to tell apart (and never answered). */
 const MARK = '🤖 '
@@ -41,6 +42,8 @@ export interface WhatsAppDeps {
   space?: SpaceKey
   /** Spec 043: who wrote decides what happens; without it every message in the self chat is the owner's, as before. */
   contacts?: ContactsPort
+  /** Spec 054 AC-5.2: a number in the self chat may answer an open choice. */
+  inputs?: { offerWhatsAppText(text: string): Promise<'consumed' | 'ordinary'> }
 }
 
 export interface RecentMessage {
@@ -62,9 +65,13 @@ const silent = {
 
 type Socket = ReturnType<typeof makeWASocket>
 
-function textOf(message: WAMessage): string {
+function rawTextOf(message: WAMessage): string {
   const m = message.message
-  return (m?.conversation ?? m?.extendedTextMessage?.text ?? m?.imageMessage?.caption ?? m?.videoMessage?.caption ?? '').trim()
+  return m?.conversation ?? m?.extendedTextMessage?.text ?? m?.imageMessage?.caption ?? m?.videoMessage?.caption ?? ''
+}
+
+function textOf(message: WAMessage): string {
+  return rawTextOf(message).trim()
 }
 
 /** "+54 9 11 1234-5678" → "5491112345678". */
@@ -226,6 +233,8 @@ export class WhatsAppChannel {
       }
     }
     if (!text) return
+    // Exact text, not trimmed: "1 " is an ordinary message (spec 054 AC-5.2).
+    if (this.deps.inputs && (await this.deps.inputs.offerWhatsAppText(rawTextOf(message))) === 'consumed') return
     // A bare yes or no decides a contact's request only when it is the one thing waiting (spec 043 AC-3.9); with more, it says so and decides nothing.
     const bare = parseYesNo(text)
     const requestIds = bare ? (this.deps.contacts?.pendingRequestIds?.() ?? []) : []
@@ -301,6 +310,15 @@ export class WhatsAppChannel {
       const sent = await this.socket.sendMessage(jid, { text: MARK + piece })
       if (sent?.key.id) this.sent.add(sent.key.id)
     }
+  }
+
+  /** The numbered options of a choice, in the self chat (spec 054 AC-5.2). */
+  async sendInputPrompt(spec: InputRequestSpec): Promise<void> {
+    const socket = this.socket
+    if (!socket?.user) return
+    const language = this.deps.settings().language
+    const options = (spec.options ?? []).map((option, i) => `${i + 1}. ${option}`).join('\n')
+    await this.reply(jidNormalizedUser(socket.user.id), `${inputPromptText(language, spec)}\n${options}\n${this.text('input.wa.choiceHow')}`)
   }
 
   /** Approvals for the WhatsApp conversation are asked in the self chat ("sí" / "no"); they also show in the app. */

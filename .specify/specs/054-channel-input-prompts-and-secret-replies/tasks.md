@@ -55,7 +55,7 @@ Order: Phase 0, then pure rules (T1 to T5), the broker (T6 to T14), Telegram (T1
 - [x] **T30** (AC-6.3, BR-11) Test F › `AC-6.3 the settings card still stages its secret through settings.apply and no input message is involved` fails → none expected; the existing 041 and 052 tests must stay green. If red, a change in T5 to T26 touched the desktop path: fix the cause.
 
 ## Phase 6 — Deferred (no consumer yet: build only when the coordinator says so)
-- [ ] **T31** (AC-5.2) Test E › `AC-5.2 numbers in the self chat answer a choice, other text is ordinary` fails (`"1 "`, `"01"`, `"one"`, a message from another JID) → numbered options in `src/coordinator/channels/whatsapp.ts` for a run the owner started there. Secrets on WhatsApp stay refused (AC-6.1).
+- [x] **T31** (AC-5.2) Test E › `AC-5.2 numbers in the self chat answer a choice, other text is ordinary` fails (`"1 "`, `"01"`, `"one"`, a message from another JID) → numbered options in `src/coordinator/channels/whatsapp.ts` for a run the owner started there. Secrets on WhatsApp stay refused (AC-6.1).
 
 ## Phase 7 — Documents and the owner
 - [x] **T32** (AC-2.5, BR-10) Run the i18n ratchets (`tests/i18n-ratchet.test.ts`, `tests/i18n.test.ts`) and fix any hardcoded text the new files introduced.

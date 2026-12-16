@@ -50,6 +50,12 @@ export function decideReply(open: OpenRequest | null, incoming: IncomingMessage)
   return 'secret-reply'
 }
 
+/** A reply in the WhatsApp self chat answers a choice only when it is exactly one of the printed numbers (no spaces, no zero padding, no words). */
+export function choiceIndexOf(options: readonly string[], text: string): number | null {
+  const index = options.findIndex((_, i) => text === String(i + 1))
+  return index < 0 ? null : index
+}
+
 export function canRaise(state: { openInChat: boolean; attemptsForDestination: number }): { ok: true } | { ok: false; reason: 'busy' | 'limit' } {
   if (state.openInChat) return { ok: false, reason: 'busy' }
   if (state.attemptsForDestination >= INPUT_LIMITS.perDestination) return { ok: false, reason: 'limit' }

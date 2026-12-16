@@ -237,7 +237,8 @@ const inputs = new InputBroker({
     edit: (ref, status) => telegram.prompts.edit(ref, status),
     deleteReply: (ref) => telegram.prompts.deleteReply(ref),
     askKeep: (ref, requestId) => telegram.prompts.askKeep(ref, requestId)
-  }
+  },
+  whatsapp: { send: (spec) => whatsapp.sendInputPrompt(spec) }
 })
 
 const approvals = new ApprovalBroker((event) => {
@@ -1384,7 +1385,8 @@ function createWhatsApp(): WhatsAppChannel {
     respondApproval: quiet.respondApproval((approvalId, decision) => approvals.respond(approvalId, decision, 'whatsapp')),
     onStatus: (status) => broadcast({ type: 'whatsapp.status', status }),
     space: 'whatsapp:personal',
-    contacts: contactsPort()
+    contacts: contactsPort(),
+    inputs
   })
 }
 

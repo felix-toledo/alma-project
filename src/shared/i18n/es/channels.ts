@@ -131,6 +131,7 @@ export const channels = {
   'input.tg.destination': 'Para: {destination}',
   'input.tg.secretHow': 'Respondé con el dato en tu próximo mensaje, o tocá Cancelar.',
   'input.tg.choiceHow': 'Elegí una opción.',
+  'input.wa.choiceHow': 'Respondé solo con el número de tu elección.',
   'input.tg.valueHow': 'Respondé con el dato en tu próximo mensaje, o tocá Cancelar.',
   'input.tg.orDesktop': 'También podés escribirlo en tu PC.',
   'input.tg.notEncrypted': 'Telegram no tiene cifrado de punta a punta.',
