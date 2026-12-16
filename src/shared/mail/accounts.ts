@@ -46,7 +46,7 @@ export function validateLabel(label: string, accounts: readonly MailAccount[], s
 }
 
 /** An incomplete account is kept but never used (BR-4). */
-export const isComplete = (account: MailAccount, hasPassword: boolean): boolean => !!(account.address && account.imapHost && account.smtpHost && hasPassword)
+export const isComplete = (account: MailAccount, hasPassword: boolean): boolean => !!(account.address.trim() && account.imapHost.trim() && account.smtpHost.trim() && hasPassword)
 
 export function addAccount(list: MailAccountList, input: MailAccountInput, id: string): Result<MailAccountList> {
   if (list.accounts.length >= MAIL_ACCOUNT_LIMIT) return { ok: false, error: 'limit' }

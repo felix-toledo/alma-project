@@ -154,7 +154,7 @@ function cyrb53(text: string, seed: number): number {
 }
 
 /** AC-5.6: Google event ids are 5 to 1024 characters of base32hex (0-9, a-v). The same call always gives the same id, so a retry after a lost reply hits a 409 instead of a second event. */
-export function idempotencyKey(i: { callId: string; calendar: string; title: string; start: string }): string {
-  const text = [i.callId, i.calendar, i.title, wallOf(i.start)].join('\u0000')
+export function idempotencyKey(i: { callId: string; calendar: string; title: string; start: string; end?: string; location?: string }): string {
+  const text = [i.callId, i.calendar, i.title, wallOf(i.start), wallOf(i.end ?? ''), i.location ?? ''].join('\u0000')
   return `alma${[1, 2, 3].map((seed) => cyrb53(text, seed).toString(32).padStart(11, '0')).join('')}`
 }

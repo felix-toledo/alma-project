@@ -51,10 +51,10 @@ export async function searchWeb(deps: { settings: Settings; search?: SearchHost 
   }
 }
 
-export function productionReaders(deps: { settings(): Settings; search?: SearchHost }): FollowupReaders {
+export function productionReaders(deps: { settings(): Settings; search?: SearchHost; mail?: Pick<FollowupReaders, 'mailRepliesSince' | 'mailBody'> }): FollowupReaders {
   return {
-    mailRepliesSince,
-    mailBody,
+    mailRepliesSince: deps.mail?.mailRepliesSince ?? mailRepliesSince,
+    mailBody: deps.mail?.mailBody ?? mailBody,
     search: (query, language, signal) => searchWeb({ settings: deps.settings(), search: deps.search }, query, language, signal)
   }
 }

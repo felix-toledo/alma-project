@@ -36,6 +36,7 @@ import { hostCalendarCredentials } from './calendar/credentials'
 import { createIcsParser } from './calendar/ics-adapter'
 import { createIcalSource } from './calendar/source-ical'
 import { calendarFeeds } from './calendar/feeds'
+import { AccountRequestSchema, ChooseRequestSchema, ConnectRequestSchema, SaveClientRequestSchema } from '../shared/calendar/google/request'
 import { GoogleAccountsService } from './calendar/google/accounts-service'
 import { createGoogleCalendarApi } from './calendar/google/api'
 import { createGoogleAuth } from './calendar/google/auth'
@@ -119,7 +120,7 @@ import { CompanyEngine } from './company/engine'
 import { CompanyStore } from './company/store'
 import { HomeService } from './home'
 import { look } from './vision'
-import { mailHeadersSince, mailRecent, testAccount } from './tools/email'
+import { mailBody, mailHeadersSince, mailRecent, mailRepliesSince, realMailGateway, testAccount } from './tools/email'
 import { companyMail, personalView } from '../shared/mail/view'
 import { applyProfile, type ProfileResult } from './onboarding'
 import { folderHasFiles, initVault } from './vault-fs'
@@ -570,7 +571,7 @@ function createInitiatives(): InitiativeService {
     focus: () => 'unknown',
     view: () => personalView(settings),
     online: async () => (await host.request({ action: 'net.online' })).ok,
-    list: (account, since) => mailHeadersSince(account, since),
+    list: (account, since) => mailHeadersSince(account, since, realMailGateway),
     store: state,
     log
   })
@@ -699,7 +700,7 @@ function createFollowups(): FollowupService {
     store: new FollowupStore(join(dataDir, 'followups.json'), log),
     settings: () => settings,
     now: () => new Date(),
-    readers: productionReaders({ settings: () => settings, search: searchHost }),
+    readers: productionReaders({ settings: () => settings, search: searchHost, mail: { mailRepliesSince: (account, to, since) => mailRepliesSince(account, to, since, realMailGateway), mailBody: (account, uid) => mailBody(account, uid, realMailGateway) } }),
     mail: () => personalView(settings),
     // The heartbeat's model, the dream's economy row (plan §9 item 3); no key, no judgment.
     judge: () => {
@@ -821,7 +822,7 @@ async function recommendationInput(origin: 'heartbeat' | 'dream', dream?: { star
       : []
   const notes = knowledge && canRead(config, 'notes') ? (await knowledge.tree()).filter((e) => e.kind === 'file' && /\.md$/i.test(e.path)).map((e) => ({ path: e.path, modifiedAt: e.mtime })) : []
   const mail = canRead(config, 'mail')
-    ? (await Promise.all(usable(personalView(settings)).accounts.map((account) => mailRecent(account, MAX_MAIL, MAIL_BODY_CHARS).then((found) => found.map((m) => ({ ...m, account: account.label }))).catch(() => []))))
+    ? (await Promise.all(usable(personalView(settings)).accounts.map((account) => mailRecent(account, MAX_MAIL, MAIL_BODY_CHARS, realMailGateway).then((found) => found.map((m) => ({ ...m, account: account.label }))).catch(() => []))))
         .flat()
         .sort((a, b) => b.date - a.date)
         .slice(0, 20)
@@ -1769,18 +1770,28 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       await googleAccounts.afterRemove(removed)
       return null
     }
-    case 'calendar.google.saveClient':
-      return googleAccounts.saveClient(request.clientId, request.clientSecret)
+    // The window's payloads are checked here; a malformed one gets the error its reply type already has.
+    case 'calendar.google.saveClient': {
+      const input = SaveClientRequestSchema.safeParse(request)
+      return input.success ? googleAccounts.saveClient(input.data.clientId, input.data.clientSecret) : { ok: false, error: 'malformed-id' }
+    }
     case 'calendar.google.connect':
-      return googleAccounts.connect(request.access)
-    case 'calendar.google.reconnect':
-      return googleAccounts.connect(request.access, request.account)
-    case 'calendar.google.choose':
-      return googleAccounts.choose(request.account, request.picks)
-    case 'calendar.google.refreshList':
-      return googleAccounts.refreshList(request.account)
-    case 'calendar.google.disconnect':
-      return googleAccounts.disconnect(request.account)
+    case 'calendar.google.reconnect': {
+      const input = ConnectRequestSchema.safeParse(request)
+      return input.success ? googleAccounts.connect(input.data.access, request.method === 'calendar.google.reconnect' ? input.data.account : undefined) : { ok: false, error: 'error' }
+    }
+    case 'calendar.google.choose': {
+      const input = ChooseRequestSchema.safeParse(request)
+      return input.success ? googleAccounts.choose(input.data.account, input.data.picks) : { ok: false, error: 'error' }
+    }
+    case 'calendar.google.refreshList': {
+      const input = AccountRequestSchema.safeParse(request)
+      return input.success ? googleAccounts.refreshList(input.data.account) : { ok: false, error: 'unknown' }
+    }
+    case 'calendar.google.disconnect': {
+      const input = AccountRequestSchema.safeParse(request)
+      return input.success ? googleAccounts.disconnect(input.data.account) : { ok: false }
+    }
     case 'calendar.google.cancel':
       googleAuth.cancel()
       return null
@@ -1909,7 +1920,7 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       await whatsapp.logout()
       return null
     case 'email.test':
-      return testAccount(personalView(settings), request.accountId, settings.language)
+      return testAccount(personalView(settings), request.accountId, settings.language, realMailGateway)
     case 'company.snapshot':
       return companies.snapshot(request.companyId)
     case 'company.task.create':

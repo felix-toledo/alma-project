@@ -34,6 +34,7 @@ function rig(accounts: MailAccount[], opts: { defaultId?: string; passwords?: Re
     headersSince: async () => [],
     repliesSince: async () => [],
     body: async () => '',
+    recent: async () => [],
     ...opts.gateway
   }
   const passwords = opts.passwords ?? Object.fromEntries(accounts.map((a) => [a.id, PASSWORD]))

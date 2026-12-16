@@ -8,7 +8,7 @@ import type { SettingsStore } from './settings'
 
 // The four channels that change the mail accounts (spec 049). A password travels only through `setPassword`, never through `settings:update` (AC-7.2).
 
-const accountInput = z.object({ label: z.string(), address: z.string(), imapHost: z.string(), imapPort: mailPort, smtpHost: z.string(), smtpPort: mailPort })
+const accountInput = z.object({ label: z.string(), address: z.string().trim(), imapHost: z.string().trim(), imapPort: mailPort, smtpHost: z.string().trim(), smtpPort: mailPort })
 
 export interface MailChannelDeps {
   settings: Pick<SettingsStore, 'get' | 'getPublic' | 'saveMailAccount' | 'removeMailAccount' | 'setMailDefault' | 'setMailPassword'>

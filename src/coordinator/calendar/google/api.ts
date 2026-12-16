@@ -73,7 +73,10 @@ export function createGoogleCalendarApi(deps: { fetch: typeof fetch }): GoogleCa
     async insertEvent(token, calendarId, body) {
       const { status, json } = await call(token, 'POST', `/calendars/${enc(calendarId)}/events`, body, [409])
       if (status !== 409) return json as GoogleEventRaw
-      return (await call(token, 'GET', `/calendars/${enc(calendarId)}/events/${enc(body.id)}`)).json as GoogleEventRaw
+      const existing = (await call(token, 'GET', `/calendars/${enc(calendarId)}/events/${enc(body.id)}`)).json as GoogleEventRaw
+      // Google keeps the id of a deleted event: that one is not ours to report as created. A clear failure; the next call has a new id.
+      if (existing.status === 'cancelled') throw new GoogleApiError('error', 409)
+      return existing
     },
     async patchEvent(token, calendarId, eventId, body) {
       return (await call(token, 'PATCH', `/calendars/${enc(calendarId)}/events/${enc(eventId)}`, body)).json as GoogleEventRaw

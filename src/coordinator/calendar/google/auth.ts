@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { authorizationUrl, GOOGLE_ORIGIN, GOOGLE_REVOKE_URL, GOOGLE_TOKEN_URL } from '../../../shared/calendar/google/scopes'
 import type { ConnectError, GoogleAccess, GoogleAccount } from '../../../shared/calendar/google/types'
-import { credentialSlot, redactSecrets } from '../../../shared/oauth'
+import { credentialSlot } from '../../../shared/oauth'
 import { guardedFetch, type OAuthHostPort } from '../../mcp-oauth'
 import type { CalendarCredentialPort } from '../service'
 
@@ -26,7 +26,7 @@ export interface GoogleAuthPort {
   accessToken(account: GoogleAccount): Promise<TokenResult>
   revoke(account: GoogleAccount): Promise<'revoked' | 'local-only'>
   cancel(): void
-  saveClient(clientId: string, clientSecret: string): Promise<{ sessionOnly: boolean }>
+  saveClient(clientSecret: string): Promise<{ sessionOnly: boolean }>
   hasClient(): Promise<boolean>
   /** Stores the tokens of an account, sealed. Returns false when only memory could hold them (AC-6.1). */
   storeTokens(address: string, tokens: { refreshToken: string; accessToken?: string; expiresAt?: number }): Promise<boolean>
@@ -77,6 +77,9 @@ export function createGoogleAuth(deps: GoogleAuthDeps): GoogleAuthPort {
     }
   }
 
+  // A disconnect during the network call deletes the slot: writing back would resurrect the refresh token (AC-3.1).
+  const stillStored = async (slot: string): Promise<boolean> => !!(await readJson<StoredTokens>(slot))?.refreshToken
+
   const refresh = async (account: GoogleAccount): Promise<TokenResult> => {
     const slot = tokenSlot(account.address)
     const stored = await readJson<StoredTokens>(slot)
@@ -85,12 +88,12 @@ export function createGoogleAuth(deps: GoogleAuthDeps): GoogleAuthPort {
     const result = await tokenCall({ grant_type: 'refresh_token', refresh_token: stored.refreshToken })
     if (result.ok) {
       const next: StoredTokens = { refreshToken: result.body.refresh_token ?? stored.refreshToken, accessToken: result.body.access_token, expiresAt: deps.now() + (result.body.expires_in ?? 3600) * 1000 }
-      await deps.credentials.set(slot, JSON.stringify(next))
+      if (await stillStored(slot)) await deps.credentials.set(slot, JSON.stringify(next))
       return { ok: true, token: next.accessToken as string }
     }
     if (result.reason === 'invalid_grant' || result.reason === 'invalid_client') {
       // The grant is gone: the access token must not be used again; the refresh token stays so a reconnect replaces it (AC-3.2).
-      await deps.credentials.set(slot, JSON.stringify({ refreshToken: stored.refreshToken }))
+      if (await stillStored(slot)) await deps.credentials.set(slot, JSON.stringify({ refreshToken: stored.refreshToken }))
       return { ok: false, reason: 'invalid_grant' }
     }
     return { ok: false, reason: result.reason }
@@ -145,7 +148,7 @@ export function createGoogleAuth(deps: GoogleAuthDeps): GoogleAuthPort {
       if (loginId) deps.host.cancel(loginId)
     },
 
-    async saveClient(_clientId, clientSecret) {
+    async saveClient(clientSecret) {
       await deps.credentials.set(CLIENT_SLOT, JSON.stringify({ clientSecret }))
       return { sessionOnly: !(await deps.credentials.persistent()) }
     },
@@ -164,6 +167,3 @@ export function createGoogleAuth(deps: GoogleAuthDeps): GoogleAuthPort {
     }
   }
 }
-
-/** For the places that print an error: strips the client secret and any token from a text (AC-4.4). */
-export const scrub = (text: string, secrets: readonly string[]): string => redactSecrets(text, secrets)

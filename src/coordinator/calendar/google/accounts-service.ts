@@ -36,7 +36,9 @@ export class GoogleAccountsService {
     if (!isClientId(id)) return this.refuse('google.client', 'malformed-id')
     if (!clientSecret.trim()) return this.refuse('google.client', 'empty-secret')
     // Both are valid: the secret goes in first and the id after, so a failure in between never leaves an id without its secret (AC-1.5).
-    const { sessionOnly } = await this.deps.auth.saveClient(id, clientSecret.trim())
+    const stored = await this.deps.auth.saveClient(clientSecret.trim()).catch(() => null)
+    if (!stored) return this.refuse('google.client', 'no-secure-storage')
+    const { sessionOnly } = stored
     this.deps.saveClientId(id)
     this.deps.audit({ action: 'calendar.google.client', actor: 'user', outcome: 'ok' })
     return sessionOnly ? { ok: true, sessionOnly: true } : { ok: true }
@@ -91,7 +93,11 @@ export class GoogleAccountsService {
       const verdict = canAddAccount(accounts, address, this.enabledCount(), 0)
       if (verdict !== 'ok') return { ok: false, error: verdict }
     }
-    const sealed = await this.deps.auth.storeTokens(address, { refreshToken: signed.refreshToken, accessToken: signed.accessToken, expiresAt: signed.expiresAt })
+    const sealed = await this.deps.auth.storeTokens(address, { refreshToken: signed.refreshToken, accessToken: signed.accessToken, expiresAt: signed.expiresAt }).catch(() => null)
+    if (sealed === null) {
+      this.deps.audit({ action: 'calendar.google.connect', actor: 'user', outcome: 'error', detail: { reason: 'no-secure-storage' } })
+      return { ok: false, error: 'no-secure-storage' }
+    }
     const account: GoogleAccount = existing ? { ...existing, access } : { id: this.deps.newId(), address, access }
     this.deps.saveAccounts(existing ? accounts.map((a) => (a.id === account.id ? account : a)) : [...accounts, account])
     this.sync(account, raw)

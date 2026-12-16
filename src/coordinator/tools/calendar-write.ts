@@ -80,7 +80,7 @@ export const calendarCreateEventTool = defineTool({
   async run(input, ctx) {
     // Fresh settings: the switch or the account may have changed while the card waited.
     const { port, entry } = targetOf(input.calendar, ctx)
-    const id = idempotencyKey({ callId: ctx.threadId ?? '', calendar: entry.id, title: input.title, start: input.start })
+    const id = idempotencyKey({ callId: ctx.threadId ?? '', calendar: entry.id, title: input.title, start: input.start, end: input.end, location: input.location })
     const done = await port.insert(entry, { id, ...toGoogleBody(input, port.zone()) })
     if (!done.ok) throw new ToolError(WRITE_ERROR[done.error])
     ctx.reportAudit?.({ calendarId: entry.id, eventId: done.value.id })

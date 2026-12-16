@@ -57,6 +57,13 @@ export interface MailGateway {
   headersSince(account: ResolvedAccount, since: number): Promise<Header[]>
   repliesSince(account: ResolvedAccount, to: string, since: number): Promise<Reply[]>
   body(account: ResolvedAccount, uid: number): Promise<string>
+  recent(account: ResolvedAccount, limit: number, chars: number): Promise<RecentMail[]>
+}
+export interface RecentMail {
+  from: string
+  subject: string
+  date: number
+  body: string
 }
 
 /** Any one account may take this long in a call; the others do not wait for it beyond that (BR-10). */
@@ -126,6 +133,12 @@ async function withMailbox<T>(account: ResolvedAccount, folder: string | undefin
   }
 }
 
+/** The moment a fetched message arrived (or was sent), in ms. */
+const dateOf = (message: { internalDate?: Date | string; envelope?: { date?: Date | string } }): number => new Date(message.internalDate ?? message.envelope?.date ?? 0).getTime()
+
+/** The readable text of a parsed mail: plain text first, then the html turned to text. */
+const bodyOf = (mail: { text?: string; html?: string | false } | null): string => mail?.text?.trim() || (mail?.html ? htmlToText(mail.html).text : '')
+
 const describeAddress = (list?: { name?: string; address?: string }[]): string =>
   (list ?? []).map((a) => (a.name ? `${a.name} <${a.address}>` : (a.address ?? ''))).join(', ')
 
@@ -167,7 +180,7 @@ export const realMailGateway: MailGateway = {
       const lines: SearchLine[] = []
       if (!uids.length) return { path, total: 0, lines }
       for await (const message of client.fetch(uids.slice(-q.limit), { envelope: true, flags: true, internalDate: true }, { uid: true })) {
-        lines.push({ uid: message.uid, date: new Date(message.internalDate ?? message.envelope?.date ?? 0).getTime(), from: describeAddress(message.envelope?.from), subject: message.envelope?.subject ?? '(no subject)', unread: !message.flags?.has('\\Seen') })
+        lines.push({ uid: message.uid, date: dateOf(message), from: describeAddress(message.envelope?.from), subject: message.envelope?.subject ?? '(no subject)', unread: !message.flags?.has('\\Seen') })
       }
       return { path, total: uids.length, lines: lines.reverse() }
     }),
@@ -186,7 +199,7 @@ export const realMailGateway: MailGateway = {
         subject: mail.subject ?? '(no subject)',
         messageId: mail.messageId ?? '',
         attachments: mail.attachments.map((a) => a.filename ?? 'attachment').join(', '),
-        text: truncateMiddle(mail.text?.trim() || (mail.html ? htmlToText(mail.html).text : '') || '(no text)', 20_000)
+        text: truncateMiddle(bodyOf(mail) || '(no text)', 20_000)
       }
     }),
 
@@ -214,7 +227,7 @@ export const realMailGateway: MailGateway = {
       const found: Header[] = []
       if (!uids.length) return found
       for await (const message of client.fetch(uids.slice(-50), { envelope: true, internalDate: true }, { uid: true })) {
-        const date = new Date(message.internalDate ?? message.envelope?.date ?? 0).getTime()
+        const date = dateOf(message)
         // IMAP `since` is a whole day: the exact moment is filtered here.
         if (date >= since) found.push({ from: describeAddress(message.envelope?.from), subject: message.envelope?.subject ?? '', date })
       }
@@ -229,7 +242,7 @@ export const realMailGateway: MailGateway = {
       const found: Reply[] = []
       if (!uids.length) return found
       for await (const message of client.fetch(uids.slice(-50), { envelope: true, internalDate: true }, { uid: true })) {
-        found.push({ uid: message.uid, date: new Date(message.internalDate ?? message.envelope?.date ?? 0).getTime(), from: describeAddress(message.envelope?.from) })
+        found.push({ uid: message.uid, date: dateOf(message), from: describeAddress(message.envelope?.from) })
       }
       return found
     })
@@ -241,7 +254,23 @@ export const realMailGateway: MailGateway = {
       const message = await client.fetchOne(String(uid), { source: true }, { uid: true })
       if (!message || !message.source) throw new ToolError('tool.email.notFound', { uid })
       const mail = await simpleParser(message.source)
-      return truncateMiddle(mail.text?.trim() || (mail.html ? htmlToText(mail.html).text : '') || '(no text)', 20_000)
+      return truncateMiddle(bodyOf(mail) || '(no text)', 20_000)
+    }),
+
+  /**
+   * Spec 057 AC-2.4: the newest messages of the default folder with the first characters of their text. Read only; nothing is marked or sent.
+   * ponytail: each message's source is parsed to take 300 characters; a lighter body-part fetch if a mailbox makes the pass slow.
+   */
+  recent: (account, limit, chars) =>
+    withMailbox(account, undefined, undefined, async (client) => {
+      const uids = (await client.search({ all: true }, { uid: true })) || []
+      const found: RecentMail[] = []
+      if (!uids.length) return found
+      for await (const message of client.fetch(uids.slice(-limit), { envelope: true, internalDate: true, source: true }, { uid: true })) {
+        const mail = message.source ? await simpleParser(message.source) : null
+        found.push({ from: describeAddress(message.envelope?.from), subject: message.envelope?.subject ?? '', date: dateOf(message), body: bodyOf(mail).replace(/\s+/g, ' ').slice(0, chars) })
+      }
+      return found.reverse()
     })
 }
 
@@ -342,7 +371,8 @@ export const emailReadTool = defineTool({
 
 /** The approval text of a send: the account it leaves from comes first (AC-4.4), then To, Cc and Subject. */
 export function sendPreview(account: { label: string; address: string } | undefined, language: Language, mail: { to: string; cc?: string; subject: string; body: string }): string {
-  const line = (key: 'preview.from' | 'preview.to' | 'preview.cc' | 'preview.subject', value: string): string => `${translate(language, key)}: ${value}`
+  // A line break in a header field would start a fake line (a second "From:") on the card; it is shown flat.
+  const line = (key: 'preview.from' | 'preview.to' | 'preview.cc' | 'preview.subject', value: string): string => `${translate(language, key)}: ${value.replace(/[\r\n]+/g, ' ')}`
   const from = account ? `${line('preview.from', `${account.label} <${account.address}>`)}\n` : ''
   return `${from}${line('preview.to', mail.to)}${mail.cc ? `\n${line('preview.cc', mail.cc)}` : ''}\n${line('preview.subject', mail.subject)}\n\n${mail.body}`
 }
@@ -402,27 +432,10 @@ export async function testAccount(view: MailView, accountId: string, language: L
   }
 }
 
-// The read-only members the follow-ups and the mail source use (spec 035 BR-13): they have no way to send.
-export const mailRepliesSince = (account: ResolvedAccount, from: string, since: number): Promise<Reply[]> => realMailGateway.repliesSince(account, from, since)
-/**
- * Spec 057 AC-2.4: the newest messages of the default folder with the first characters of their text. Read only; nothing is marked or sent.
- * ponytail: each message's source is parsed to take 300 characters; a lighter body-part fetch if a mailbox makes the pass slow.
- */
-export function mailRecent(account: ResolvedAccount, limit: number, chars: number): Promise<{ from: string; subject: string; date: number; body: string }[]> {
-  return withMailbox(account, undefined, undefined, async (client) => {
-    const uids = (await client.search({ all: true }, { uid: true })) || []
-    const found: { from: string; subject: string; date: number; body: string }[] = []
-    if (!uids.length) return found
-    for await (const message of client.fetch(uids.slice(-limit), { envelope: true, internalDate: true, source: true }, { uid: true })) {
-      const mail = message.source ? await simpleParser(message.source) : null
-      const text = mail?.text?.trim() || (mail?.html ? htmlToText(mail.html).text : '') || ''
-      found.push({ from: describeAddress(message.envelope?.from), subject: message.envelope?.subject ?? '', date: new Date(message.internalDate ?? message.envelope?.date ?? 0).getTime(), body: text.replace(/\s+/g, ' ').slice(0, chars) })
-    }
-    return found.reverse()
-  })
-}
-
-export const mailHeadersSince = (account: ResolvedAccount, since: number): Promise<Header[]> => realMailGateway.headersSince(account, since)
-export const mailBody = (account: ResolvedAccount, uid: number): Promise<string> => realMailGateway.body(account, uid)
+// The read-only members the follow-ups and the mail source use (spec 035 BR-13): they have no way to send. The composition root passes the gateway; the default is the real one.
+export const mailRepliesSince = (account: ResolvedAccount, from: string, since: number, gateway: MailGateway = realMailGateway): Promise<Reply[]> => gateway.repliesSince(account, from, since)
+export const mailHeadersSince = (account: ResolvedAccount, since: number, gateway: MailGateway = realMailGateway): Promise<Header[]> => gateway.headersSince(account, since)
+export const mailBody = (account: ResolvedAccount, uid: number, gateway: MailGateway = realMailGateway): Promise<string> => gateway.body(account, uid)
+export const mailRecent = (account: ResolvedAccount, limit: number, chars: number, gateway: MailGateway = realMailGateway): Promise<RecentMail[]> => gateway.recent(account, limit, chars)
 
 export const emailTools = [emailSearchTool, emailReadTool, emailSendTool]

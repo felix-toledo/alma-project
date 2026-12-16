@@ -26,7 +26,7 @@ export interface CalendarServiceDeps {
   zone(): string
   newId(): string
   /** Spec 053: the signed-in accounts, only to show their address in the list. */
-  googleAccounts?(): { id: string; address: string }[]
+  googleAccounts?(): { id: string; address: string; access?: string }[]
   audit(event: AuditEvent): void
 }
 
@@ -97,7 +97,8 @@ export class CalendarService {
     const id = this.deps.newId()
     const url = new URL(input.address.trim())
     const label = (input.label?.trim() || probe.name?.trim() || url.hostname).slice(0, 80)
-    const sealed = await this.seal(id, input.address.trim())
+    const sealed = await this.seal(id, input.address.trim()).catch(() => null)
+    if (sealed === null) return this.refuse('calendar.add', 'no-secure-storage')
     const list = this.deps.registry()
     const color: CalendarColor = CALENDAR_COLORS[list.length % CALENDAR_COLORS.length]
     this.deps.saveRegistry([...list, { id, kind: 'ical', label, color, enabled: true, readOnly: true }])
@@ -112,7 +113,8 @@ export class CalendarService {
     if (!accepted.ok) return this.refuse('calendar.replace', accepted.error)
     const probe = await this.deps.sources.ical.probe(address.trim())
     if (!probe.ok) return this.refuse('calendar.replace', probe.error)
-    const sealed = await this.seal(id, address.trim())
+    const sealed = await this.seal(id, address.trim()).catch(() => null)
+    if (sealed === null) return this.refuse('calendar.replace', 'no-secure-storage')
     this.dropCache(id)
     this.status.set(id, { status: 'ok' })
     this.deps.audit({ action: 'calendar.replace', actor: 'user', target: id, outcome: 'ok' })
@@ -185,7 +187,8 @@ export class CalendarService {
         failures.push({ label: entry.label, reason: outcome.reason })
         return
       }
-      sources.push({ label: entry.label, kind: entry.kind, fetchedAt: outcome.fetchedAt })
+      const access = this.deps.googleAccounts?.().find((a) => a.id === entry.account)?.access
+      sources.push({ label: entry.label, kind: entry.kind, fetchedAt: outcome.fetchedAt, editable: entry.kind === 'google' && !entry.readOnly && access === 'edit' })
       groups.push({ label: entry.label, events: outcome.events.flatMap((raw) => toModelEvent(raw, entry.label, zone) ?? []) })
     })
     const merged = mergeEvents(groups, MAX_EVENTS, zone)
@@ -208,6 +211,8 @@ export class CalendarService {
       while (this.cache.size > MAX_CACHED_RANGES * Math.max(1, this.deps.registry().length)) this.cache.delete(this.cache.keys().next().value as string)
       return { ok: true, events: outcome.events, fetchedAt: outcome.fetchedAt }
     }
+    // The person cancelled the run: that says nothing about the calendar, so its status stays as it was (AC-6.3).
+    if (signal.aborted) return { ok: false, reason: outcome.reason }
     const next =
       entry.kind === 'google'
         ? nextAccountStatus(prev, { ok: false, reason: outcome.reason === 'needs-reconnect' ? 'invalid_grant' : outcome.reason === 'offline' ? 'network' : 'error' })
