@@ -19,7 +19,6 @@ Hoy: sábado 28/11. Tenemos 4 semanas. Vamos **de a un punto**: lo elegís, lo c
 - [x] 👤 Sueño probado de verdad (28/11: 4 recuerdos nuevos, diario en `Alma/Dreams/`). Queda decidir si viene prendido por defecto (BR-1).
 - [x] **Saludo según la hora y variado** (hecho 28/11: 4 variantes por franja —mañana, tarde, noche— en es/en, rota por día; la franja se decide al escribir el saludo, no al abrirlo; el modelo ya no abre con saludo propio; tests en `dream-rules` y `dream-service`).: buenos días / buenas tardes / buenas noches, con varias frases distintas (no siempre la misma). Hoy lo arma el prompt del saludo del sueño (033); chico, se puede hacer ya como `/fix`-chico o dentro de la 035 (Q4, saludo armado por código). Pedido de Felix.
 - [ ] **Notificaciones (a futuro, 035)**: aviso al celular por el relay, Telegram para hallazgos notables, WhatsApp si es fácil (035 Q24/Q26). Por ahora solo Recuerdos y `/sueños` (diario) funcionan y alcanzan.
-- [ ] 👤 Revisar `Recuerdos.md`: el sueño guardó el mail de tu novia y los specs de la PC, y escribió en inglés (idioma de la app).
 - [x] 👤 Probar F1 y F2 (probados por Felix, funcionan).
 - [ ] 👤 Probar F5 en el teléfono.
 - [x] **Candado del caché del SW**: `tests/remote-client-cache-lock.test.ts` guarda un hash de `src/remote-client` junto al nombre del caché; si cambia la app del celular el test falla y manda a subir `SHELL` en `sw.js` y actualizar el candado (visto rojo y verde). Mira también `shared/attach` y `shared/remote`.
