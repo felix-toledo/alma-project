@@ -4,10 +4,11 @@ import { Camera, Home, Loader2, Pencil, Plus, Power, Settings as SettingsIcon, T
 import { useEffect, useMemo, useState } from 'react'
 import { newId, pointInPolygon, rectPolygon, spotIn, type HomePlan, type HomeThing, type PlanFloor } from '../../../shared/home'
 import type { PublicSettings, VaultEntry } from '../../../shared/types'
-import { useT } from '../i18n/useT'
+import { useLanguage, useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
 import { Icon } from '../umbra/Icon'
 import { monitorTiles } from '../../../shared/camera-monitor'
+import { compareText } from '../../../shared/i18n/format'
 import { AddDevice } from './AddDevice'
 import { CameraMonitor } from './CameraMonitor'
 import { DevicePanel } from './DevicePanel'
@@ -116,6 +117,7 @@ function EngineCard({ settings, home, onUpdateSettings, onOpenSettings }: Pick<P
 
 export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onOpenChat, adding, onAdding: setAdding }: Props): React.JSX.Element {
   const t = useT()
+  const language = useLanguage()
   const [tab, setTabState] = useState<Tab>(savedTab)
   const setTab = (next: Tab): void => {
     setTabState(next)
@@ -222,7 +224,7 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
   }
 
   const empty = !floor || floor.rooms.length === 0
-  const cameras = monitorTiles(home.snapshot.things, home.snapshot.areas, t('home.noRoom'))
+  const cameras = monitorTiles(home.snapshot.things, home.snapshot.areas, t('home.noRoom'), compareText(language))
   const byRoom = new Map<string, HomeThing[]>()
   for (const thing of home.snapshot.things) {
     const name = home.snapshot.areas.find((a) => a.id === thing.areaId)?.name ?? t('home.noRoom')

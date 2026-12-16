@@ -10,8 +10,8 @@ export interface MonitorTile {
   picture: string | null
 }
 
-/** The cameras of the house in a stable order (room, then name), each with the room it is in. */
-export function monitorTiles(things: HomeThing[], areas: HomeArea[], noRoom: string): MonitorTile[] {
+/** The cameras of the house in a stable order (room, then name, by the language's collation), each with the room it is in. */
+export function monitorTiles(things: HomeThing[], areas: HomeArea[], noRoom: string, compare: (a: string, b: string) => number): MonitorTile[] {
   return things
     .filter((t) => t.kind === 'camera')
     .map((t) => ({
@@ -22,7 +22,7 @@ export function monitorTiles(things: HomeThing[], areas: HomeArea[], noRoom: str
       available: t.available,
       picture: typeof t.attrs.entity_picture === 'string' ? t.attrs.entity_picture : null
     }))
-    .sort((a, b) => a.room.localeCompare(b.room) || a.name.localeCompare(b.name))
+    .sort((a, b) => compare(a.room, b.room) || compare(a.name, b.name))
 }
 
 /** Columns of the wall: as square as possible, like a security monitor (1, 2×2, 3×3, 4×4…). */

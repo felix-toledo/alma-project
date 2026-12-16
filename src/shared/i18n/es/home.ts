@@ -250,6 +250,7 @@ export const home = {
   'home.monitor.count': '{count} cámaras · {online} en línea',
   'home.monitor.none': 'Todavía no hay cámaras',
   'home.monitor.noneHint': 'Agregá una cámara desde «Agregar dispositivo» y va a aparecer acá.',
+  'home.monitor.cam': 'CAM {n}',
   'home.monitor.noSignal': 'Sin señal',
   'home.monitor.offline': 'Cámara desconectada',
   'home.monitor.retry': 'Reintentar',

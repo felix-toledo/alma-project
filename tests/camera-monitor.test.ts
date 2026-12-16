@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cameraStreamUrl, monitorColumns, monitorTiles, stepTile } from '../src/shared/camera-monitor'
 import type { HomeThing } from '../src/shared/home'
+import { compareText } from '../src/shared/i18n/format'
 
 const thing = (id: string, name: string, areaId: string | null, kind: HomeThing['kind'] = 'camera', picture?: string): HomeThing => ({
   id,
@@ -23,9 +24,15 @@ describe('camera monitor', () => {
         { id: 'out', name: 'Afuera' },
         { id: 'hab', name: 'Habitación' }
       ] as never,
-      'Sin habitación'
+      'Sin habitación',
+      compareText('es')
     )
     expect(tiles.map((t) => `${t.room}/${t.name}`)).toEqual(['Afuera/Patio', 'Afuera/Puerta', 'Habitación/Cuna', 'Sin habitación/Suelta'])
+  })
+
+  it('sorts with the collation it is given, numbers in number order', () => {
+    const tiles = monitorTiles([thing('a', 'Cam 10', null), thing('b', 'Cam 2', null)], [], 'x', compareText('es'))
+    expect(tiles.map((t) => t.name)).toEqual(['Cam 2', 'Cam 10'])
   })
 
   it('lays the wall out as square as possible', () => {
@@ -40,7 +47,7 @@ describe('camera monitor', () => {
   })
 
   it('moves to the next or previous camera, wrapping around', () => {
-    const tiles = monitorTiles([thing('a', 'A', null), thing('b', 'B', null), thing('c', 'C', null)], [], 'x')
+    const tiles = monitorTiles([thing('a', 'A', null), thing('b', 'B', null), thing('c', 'C', null)], [], 'x', compareText('es'))
     expect(stepTile(tiles, 'a', 1)).toBe('b')
     expect(stepTile(tiles, 'a', -1)).toBe('c')
     expect(stepTile(tiles, 'c', 1)).toBe('a')
