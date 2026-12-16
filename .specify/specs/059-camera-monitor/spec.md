@@ -26,6 +26,7 @@ To watch the cameras, the person had to open them one by one. Done means: all of
 - **AC-1.1** (US-1) Given the house devices, when the wall is built, then only cameras are listed, ordered by room and name, each with its room. Test: tests/camera-monitor.test.ts › "lists only cameras, ordered by room and name, with their room"
 - **AC-1.2** (US-1) Given a number of cameras, when the wall is laid out, then it is as square as possible. Test: tests/camera-monitor.test.ts › "lays the wall out as square as possible"
 - **AC-1.3** (US-1) Given a camera picture, when its live address is built, then it points at the camera's stream, and a retry gives a fresh address. Test: tests/camera-monitor.test.ts › "builds the live address from the camera picture, and a fresh one to retry"
+- **AC-1.4** (US-1) Given camera and room names, when the wall is sorted, then it uses the language's collation (numbers in number order), as every sort site in the window does (spec 025 AC-3.6). Test: tests/camera-monitor.test.ts › "sorts with the collation it is given, numbers in number order"
 - **AC-2.1** (US-2) Given a focused camera, when the person steps forward or back, then the next or previous camera is focused, wrapping around. Test: tests/camera-monitor.test.ts › "moves to the next or previous camera, wrapping around"
 - **AC-2.2** (US-2) [manual] On the owner's PC the wall shows the live cameras, a click enlarges one, the arrows and Escape work, and full screen works. Checked by hand on 2026-12-15.
 

@@ -11,7 +11,7 @@ function Feed({ tile, baseUrl, index, big, onOpen }: { tile: MonitorTile; baseUr
   const [retry, setRetry] = useState(0)
   const [lost, setLost] = useState(false)
   const src = tile.available ? cameraStreamUrl(baseUrl, tile.picture, retry) : null
-  const label = `CAM ${String(index + 1).padStart(2, '0')}`
+  const label = t('home.monitor.cam', { n: String(index + 1).padStart(2, '0') })
   return (
     <div className={`cam-feed${big ? ' big' : ''}`}>
       {src && !lost ? (
