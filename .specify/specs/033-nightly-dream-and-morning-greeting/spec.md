@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 033 — Nightly dream and morning greeting
@@ -75,7 +75,7 @@ Done means: with the dream on, each night that has something new produces one dr
 Tests name the id: `it('AC-1.1 …')`. No test exists yet, so testable criteria carry `[gap]` until the implementation replaces each tag with its `Test:` citation. UI text is cited by dictionary key; the plan proposes the keys.
 
 ### Switch, settings and status (US-1, US-6)
-- **AC-1.1** (US-1) Given a new install or an update from a version without this spec, then the dream is off; with it off, no thread is read for it, no provider is called for it, no journal is written and no greeting is sent. Test: tests/dream-settings.test.ts › "AC-1.1 (033) old settings load with the dream off" Test: tests/dream-rules.test.ts › "AC-1.1 (033) the default is off with a 0.25 cap" Test: tests/dream-service.test.ts › "AC-1.1 (033) with the dream off nothing is read, called, written or sent"
+- **AC-1.1** (US-1) Given a new install or an update from a version without this spec, then the dream is on by default (owner amendment 2026-12-14, see BR-1), a stored off stays off; with it off, no thread is read for it, no provider is called for it, no journal is written and no greeting is sent. Test: tests/dream-settings.test.ts › "AC-1.1 (033) settings with no stored choice load with the dream on, a stored off stays off" Test: tests/dream-rules.test.ts › "AC-1.1 (033) the default is on (owner, amends BR-1) with a 0.25 cap" Test: tests/dream-service.test.ts › "AC-1.1 (033) with the dream off nothing is read, called, written or sent"
 - **AC-1.2** (US-1) Given the settings screen, when the person looks at the dream switch, then it says what the dream reads (BR-21), that it adds, replaces and removes lines of `Recuerdos.md` without asking, the cost cap, and the provider and model it would use now (AC-4.1), updated when keys change; turning it on, or a change of that provider, asks nothing beyond the switch. [manual] Checked by reading the screen in both languages, then adding and removing a key and seeing the named provider change.
 - **AC-1.3** (US-6) Given the cost-cap setting, then its default is USD 0.25 a night and the person can change it within USD 0.01 to 5; a value that is not a number or is outside those bounds is rejected and the previous value stays. Test: tests/dream-rules.test.ts › "AC-1.3 (033) cap bounds" Test: tests/dream-settings.test.ts › "AC-1.3 (033) an invalid cap keeps the previous one"
 - **AC-1.4** (US-1) Given a dream running, when the person turns the switch off, then the run is aborted at once, nothing is applied (no change to `Recuerdos.md`, no journal, no greeting), and it is not retried. Test: tests/dream-service.test.ts › "AC-1.4 (033) turning the switch off aborts and applies nothing"

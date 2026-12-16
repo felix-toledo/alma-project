@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 029 — Alma creates and edits companies

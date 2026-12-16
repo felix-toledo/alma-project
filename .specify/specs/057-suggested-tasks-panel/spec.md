@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 057 — Recommended tasks panel («Tareas recomendadas»: a panel of tasks Alma recommends)

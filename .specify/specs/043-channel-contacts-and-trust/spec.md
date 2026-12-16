@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 043 — Channel contacts and trust (Telegram and WhatsApp)

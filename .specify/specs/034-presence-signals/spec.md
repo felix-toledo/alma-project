@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 034 — Presence signals: knowing when the person is back

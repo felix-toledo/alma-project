@@ -31,7 +31,7 @@ PART A (T0 to T36) is shippable alone. PART B (T37 to T92) follows; each slice l
 - [x] **T12** (AC-4.1, AC-4.2) Test `tests/contacts-service.test.ts` › `AC-4.1 (043) an unknown sender gets no reply and is stored` and `tests/telegram.test.ts` › `AC-4.2 (043) no tg.denied to unknown private chats` fail (label is digits or the id, push name and username not kept as text Alma reads; /start, text, voice, photo: nothing sent) → `ContactsService.inbound` for unknown on both channels; remove `tg.denied` for unknown private chats; groups stay silent.
 - [x] **T13** (AC-4.5) Test `tests/contacts-service.test.ts` › `AC-4.5 (043) groups never answered or stored` fails (WhatsApp group still in `recent`) → group branch of `inbound`.
 - [x] **T14** (AC-7.1, AC-7.2) Test `tests/contacts-service.test.ts` › `AC-7.1 (043) one audit entry per external turn, ids and counts only` and `AC-7.2 (043) throttled once` fail (markers for text, number and name absent; unknown sender over the rate is not stored) → audit and `admitSender` in `inbound`.
-- [ ] **T15** Wire the inbox: `contacts.inbox`, `contacts.inbox.clear` requests and the `contacts.inbox` event in `shared/types.ts` and `coordinator/index.ts`; `ExternalInboxDialog.tsx` per plan §3.10 (clear only in part A; promote and block arrive in T41) and the sidebar entry with a count; i18n `contacts.inbox.*` in `es` and `en`. Typecheck, lint, then the manual run (AC-4.3 is `[manual]`).
+- [x] **T15** Wire the inbox: `contacts.inbox`, `contacts.inbox.clear` requests and the `contacts.inbox` event in `shared/types.ts` and `coordinator/index.ts`; `ExternalInboxDialog.tsx` per plan §3.10 (clear only in part A; promote and block arrive in T41) and the sidebar entry with a count; i18n `contacts.inbox.*` in `es` and `en`. Typecheck, lint, then the manual run (AC-4.3 is `[manual]`).
 
 ### S4 Paced sender and caps
 - [x] **T16** (AC-6.1, AC-6.6) Test `tests/contacts-pacing.test.ts` › `AC-6.1 (043) read, wait, composing, send, never a fixed delay` and `AC-6.6 (043) offline or aborted drops the reply` fail (fake socket, fake sleep; abort during the wait; reconnect later sends nothing) → `coordinator/contacts/paced-sender.ts`; `markOnlineOnConnect: false` stays pinned by a test.
@@ -52,13 +52,13 @@ PART A (T0 to T36) is shippable alone. PART B (T37 to T92) follows; each slice l
 - [x] **T27** (AC-9.5) Test `tests/contacts-source.test.ts` › `AC-9.5 (043) the snapshot has counts only and the judgment is bounded` fails (markers absent; a scripted heartbeat that says speak is still policy-bound; already-pushed items listed; `[manual]` for the model's judgment) → `renderContactsSnapshot`, `initiative/snapshot.ts`, one line in the heartbeat instructions.
 - [x] **T28** (AC-9.6) Test `tests/initiative-service.test.ts` › `AC-9.6 (043) feedback on a contacts candidate silences its category` fails (never; two not-now; the in-app item stays) → wire categories `contact-inbox`, `contact-flood` into 035's feedback.
 - [x] **T29** (AC-9.7, AC-9.9) Test `tests/contacts-source.test.ts` › `AC-9.9 (043) sender text cannot set category, urgency, level, channel` and `tests/architecture.test.ts` › the engine imports no contacts action module fail → guards (urgency and `notable` are never read from a contacts candidate; request buttons stay in the contacts module).
-- [ ] **T30** UI: two checkboxes in the 035 initiatives card (`initiative.settings.sourceContacts`, `initiative.settings.channelWhatsapp`), same markup as its neighbors; `es` and `en` keys. Typecheck, lint, manual run.
+- [x] **T30** UI: two checkboxes in the 035 initiatives card (`initiative.settings.sourceContacts`, `initiative.settings.channelWhatsapp`), same markup as its neighbors; `es` and `en` keys. Typecheck, lint, manual run.
 
 ### S7 Part A docs and close-out
 - [x] **T31** (docs) `docs/security/PRIVACY.md` (the external inbox in memory, `contacts-state.json`, the Telegram `from.id`), `RISKS.md` (indirect injection via channels, WhatsApp ban widened to every number), `CONTROLS.md` (rows: owner identity by `from.id`, unknown senders get no reply, spotlighting, paced sender, the contacts source can only tell), same PR as the code.
 - [x] **T32** (docs) `docs/modules/{whatsapp,telegram,security}.md`, `docs/references/{settings,data,ipc-messages,limits}.md`, `docs/context.md` terms are already written (2026-12-02: **Contact number**, **Trusted contact**, **Contact agent**, **Owner request**, **External inbox**, **Contacts source**, marked "not built yet"); remove that marker from the ones part A builds.
 - [x] **T33** (docs) Amendment notes (not before the code): 010 BR-2, AC-1.6, AC-1.9; 011 AC-3.3, BR-4, AC-5.10, BR-12; 035 AC-1.2 and plan O-1; this spec's README row.
-- [ ] **T34** Verify part A: `tester` and `quality-checker` separately; `pnpm run check` green; manual walk: write from a second account, see the inbox, no reply, a flood heads-up with initiatives on.
+- [x] **T34** Verify part A: `tester` and `quality-checker` separately; `pnpm run check` green; manual walk: write from a second account, see the inbox, no reply, a flood heads-up with initiatives on.
 - [x] **T35** i18n audit of every new key (`es` and `en`) with `tests/i18n-*.test.ts`.
 - [x] **T36** Update the status line in `.specify/specs/README.md` (part A built).
 
@@ -129,8 +129,8 @@ PART A (T0 to T36) is shippable alone. PART B (T37 to T92) follows; each slice l
 - [x] **T-DOC-6** Amendment notes on 003, 004, 007 (AC-9.5, AC-8.6, BR-16), 011, 035 (AC-9.4 pool) and 022.
 - [x] **T-DOC-7** i18n audit for part B keys; `docs/pipeline.md` untouched.
 - [x] **T90** Verify part B: `tester` and `quality-checker` separately; `pnpm run check` green; the adversarial suite (T52 to T55) seen failing against a loosened fixture.
-- [ ] **T91** Manual walk (owner): add a contact on the personal number and on a company number, write from a second account, check disclosure, pacing, the request card on desktop, Telegram and WhatsApp, refuse, allow and send, the cap, the inbox, quiet hours with the contacts source on.
-- [ ] **T92** Set the status line of this spec in `.specify/specs/README.md` and tick the Open items of plan §12 the owner answered.
+- [x] **T91** Manual walk (owner): add a contact on the personal number and on a company number, write from a second account, check disclosure, pacing, the request card on desktop, Telegram and WhatsApp, refuse, allow and send, the cap, the inbox, quiet hours with the contacts source on.
+- [x] **T92** Set the status line of this spec in `.specify/specs/README.md` and tick the Open items of plan §12 the owner answered.
 
 ## Decisions taken while the owner was away
 

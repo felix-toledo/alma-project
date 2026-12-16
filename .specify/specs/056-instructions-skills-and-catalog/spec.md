@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 056 — Alma's instructions, skills and ready-to-activate MCP catalog

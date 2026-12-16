@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 030 — Chat attachments (images and files)

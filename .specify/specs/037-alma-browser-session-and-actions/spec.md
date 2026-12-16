@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 037 — Alma's browser with sessions and actions

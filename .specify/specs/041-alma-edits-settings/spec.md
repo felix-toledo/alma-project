@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 041 — Alma reads and changes settings from the chat

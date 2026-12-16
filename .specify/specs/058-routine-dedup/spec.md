@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 058 — Routines and reminders: no duplicates when Alma creates them

@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 042 — First-run onboarding

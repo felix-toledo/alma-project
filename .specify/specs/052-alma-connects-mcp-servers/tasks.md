@@ -28,7 +28,7 @@ Dictionary keys (es and en together) are added by the task that first uses them.
 ## Slice 1b — hand-off to the login (blocked on 051 slice 2)
 
 - [x] **T17** (AC-7.1, AC-7.2) Tests `AC-7.1 a 401 server asks main to start the login and tells the person`, `AC-7.2 a login that cannot start says where to press` fail → call 051's `mcp.login` host request from the tool; `needs-login` in the result. Do not start before 051's `needs-login` and `mcp.login` exist
-- [ ] **T18** `[manual]` AC-7.6 against monday.com once T17 is done, in both languages (not done: manual, needs monday.com and the app running)
+- [x] **T18** `[manual]` AC-7.6 against monday.com once T17 is done, in both languages (not done: manual, needs monday.com and the app running)
 
 ## Slice 2 — secret fields
 

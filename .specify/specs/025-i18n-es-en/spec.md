@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 025 — Internationalization (Spanish and English)

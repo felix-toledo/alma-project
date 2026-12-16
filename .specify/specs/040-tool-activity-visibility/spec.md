@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 040 — Tool activity visibility in the chat

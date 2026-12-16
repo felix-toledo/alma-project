@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 036 — Alma's own browser (read-only)

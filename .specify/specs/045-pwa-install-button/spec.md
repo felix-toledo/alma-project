@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 045 — "Install app" button on the phone's install screen

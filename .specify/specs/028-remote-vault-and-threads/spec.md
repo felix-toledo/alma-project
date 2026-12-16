@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 028 — Remote notes, conversations and phone app polish

@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 038 — Image models: one place to choose what creates and what sees

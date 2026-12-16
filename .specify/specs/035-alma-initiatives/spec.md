@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 035 — Alma's initiatives: speaking first, and following up on its own

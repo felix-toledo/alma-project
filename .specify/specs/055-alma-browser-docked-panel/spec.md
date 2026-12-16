@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 055 — Alma's browser docked in the main window, with an address box

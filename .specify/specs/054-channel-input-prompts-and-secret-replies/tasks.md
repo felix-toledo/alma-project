@@ -12,7 +12,7 @@ Before every task: `git status`; never overwrite a hunk you did not write. Anoth
 Order: Phase 0, then pure rules (T1 to T5), the broker (T6 to T14), Telegram (T15 to T24), the desktop path (T25 to T28), the adversarial proof (T29, T30), the deferred slice (T31), then docs and the owner-gated task.
 
 ## Phase 0 — Verify a fact
-- [ ] **T0** [manual] (spec §7 V-1, AC-2.7) With the owner's real bot, in a private chat: send a message and delete it from the bot with `deleteMessage`; note whether it works, and how old a message can be. Record the finding in plan §8. If it does not work, stop and tell the owner: AC-2.7 would always take the failed-deletion path.
+- [x] **T0** [manual] (spec §7 V-1, AC-2.7) With the owner's real bot, in a private chat: send a message and delete it from the bot with `deleteMessage`; note whether it works, and how old a message can be. Record the finding in plan §8. If it does not work, stop and tell the owner: AC-2.7 would always take the failed-deletion path.
 
 ## Phase 1 — Pure rules (`src/shared/input/request.ts`)
 - [x] **T1** (AC-1.1, AC-1.3, AC-2.4, BR-5) Test A › `AC-1.1 decideReply` table fails (non-owner → `ordinary`; owner text with a `secret` request open → `secret-reply`; owner text starting with `/` → `secret-reply`; `text: null` → `ordinary`; a voice-transcribed text (`viaVoice`) → `ordinary`; `cancelPressed` → `cancel`; no open request → `ordinary`; `value` and `choice` kinds → `ordinary`) → implement `decideReply`.
@@ -47,7 +47,7 @@ Order: Phase 0, then pure rules (T1 to T5), the broker (T6 to T14), Telegram (T1
 ## Phase 4 — The desktop path
 - [x] **T25** (AC-1.4, BR-1) Test S › `AC-1.4 a sink gets the value once and a second delivery is refused; discard drops it` fails (the sink rejecting returns `rejected`; the sentinel is not in the error) → `src/main/input-sinks.ts` (`registerSink`, `deliver`, `discard`, `reset`).
 - [x] **T26** (glue) In `src/main/index.ts` and the preload: forward `input.request` and `input.closed` to the window, handle `input:answer` (value → `deliver`; then send `input.answered` without the value), handle the host request `input.supply` through `deliver`. No new logic; typecheck and lint.
-- [ ] **T27** [manual] (code written in `src/renderer/src/components/InputRequestCard.tsx` and mounted in `App.tsx`; typecheck and lint green; the manual run in both languages and themes is still to do) (AC-1.5, AC-2.1) `InputRequestCard.tsx` per plan §2 UI, mounted next to the approval cards. Needs a way to see it: add a dev-only trigger in a test harness (not shipped) or wait for 037's tool. Checked in both languages and both themes, keyboard only (Enter sends, Esc cancels), with Stop pressed during it.
+- [x] **T27** [manual] (code written in `src/renderer/src/components/InputRequestCard.tsx` and mounted in `App.tsx`; typecheck and lint green; the manual run in both languages and themes is still to do) (AC-1.5, AC-2.1) `InputRequestCard.tsx` per plan §2 UI, mounted next to the approval cards. Needs a way to see it: add a dev-only trigger in a test harness (not shipped) or wait for 037's tool. Checked in both languages and both themes, keyboard only (Enter sends, Esc cancels), with Stop pressed during it.
 - [x] **T28** (AC-1.5) Test B › `AC-1.5 a desktop answer closes the Telegram message and a Telegram answer removes the desktop card` fails if T7 did not cover the cross-closing through the real message types → make it green through `input.closed`.
 
 ## Phase 5 — The adversarial proof

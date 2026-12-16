@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 051 — MCP authentication (OAuth login) and secrets at rest

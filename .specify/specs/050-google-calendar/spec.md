@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 050 — Calendars: connect as many calendars as the person wants (stage 1: secret iCal address, read-only)

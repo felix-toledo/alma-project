@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 027 — Alma end-to-end relay

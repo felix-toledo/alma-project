@@ -1,5 +1,5 @@
 ---
-status: ready
+status: implemented
 ---
 
 # 052 — Alma connects MCP servers on its own
