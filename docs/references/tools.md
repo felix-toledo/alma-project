@@ -71,7 +71,7 @@ Conditions for the app tools (`agent.ts:62-74`):
 | Routines (4), web (2), `send_telegram`, `look_at_image`, `read_attachment` | Always. Spec 031 adds no tool and no `ToolRisk`: files sent from the paired phone are read with the same `read_attachment` in phone-started runs, and it still never asks |
 | Home (19) | The house service exists, the setting `home.enabled` is on, and the agent is not a company agent |
 | `follow_up` (1, risk `memory`, plan §12 O-6) | An attended, top-level run of an agent with no company seat, when the follow-up service exists (`offersFollowups`, spec 035 plan §12 O-7): never in routine, house-rule or company runs, nor in a sub-agent |
-| Mail (3) | Mail is configured: address, IMAP host, SMTP host and the app password are all set (`emailConfigured`, `tools/email.ts:12`) |
+| Mail (3) | At least one complete mail account: address, IMAP host, SMTP host and the app password all set (`emailConfigured`, `tools/email.ts`; spec 049) |
 | WhatsApp (2) | The linked WhatsApp is on (a company only gets it when `company.whatsapp` is set) |
 | Company (7) | Only when the run belongs to a company agent. These are the "company-only" tools |
 
@@ -168,13 +168,15 @@ Availability: **profile** = needs the name in `profile.tools`; **app** = offered
 | `browser_submit` | browser | `publish` | always asks | Send a form or commit an action by clicking one control once; the card shows the site, the control and every value. Exception: the per-site «Always allow» (`standingAllow`), never for money words, another destination or a site entered under 036's exception | `tools/browser-actions.ts` |
 | `browser_upload` | browser | `publish` | always asks | Put an attachment or a file of the working folder in a file field; the card shows the file, its size and the site. Same exception as `browser_submit` | `tools/browser-actions.ts` |
 
-### Mail (app tools, standalone, only when mail is configured)
+### Mail (app tools, standalone, only when at least one account is complete)
+
+Spec 049: the person can have up to 5 mail accounts. Each tool takes an optional `account` (label, case-insensitive, or address); an unmatched value lists the labels. Every mail found says which account it is in; a company with no mailbox of its own gets only the default account.
 
 | name | module | risk | approval | purpose | source file |
 |---|---|---|---|---|---|
-| `email_search` | web and mail | `read` | never asks | Search the mailbox (most recent mails; Gmail search syntax in `query`) | `tools/email.ts:64` |
-| `email_read` | web and mail | `read` | never asks | Read a full mail by the uid from `email_search` | `tools/email.ts:98` |
-| `email_send` | web and mail | `publish` | always asks the user (boss first in a company) | Send a mail over SMTP | `tools/email.ts:130` |
+| `email_search` | web and mail | `read` | never asks | Search every account, or the one in `account`, newest first (`limit` counts the merged list; Gmail search syntax in `query` on a Gmail host) | `tools/email.ts` |
+| `email_read` | web and mail | `read` | never asks | Read a full mail by the uid from `email_search`; with several accounts, `account` is the one the mail was found in | `tools/email.ts` |
+| `email_send` | web and mail | `publish` | always asks the user (boss first in a company) | Send a mail over SMTP from `account`, or from the default account when none is named; the approval card always shows the From line. A reply (`in_reply_to`) with several accounts needs `account` | `tools/email.ts` |
 
 ### Telegram and WhatsApp (app tools, standalone)
 

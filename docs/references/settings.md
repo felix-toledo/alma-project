@@ -45,7 +45,7 @@ Nine provider/service slots plus one per company. The coordinator receives them 
 | `openai` | `providers.openai.apiKey` | `OPENAI_API_KEY` | Proveedores |
 | `telegram` | `providers.telegram.apiKey` (bot token) | `TELEGRAM_BOT_TOKEN` | Telegram |
 | `elevenlabs` | `providers.elevenlabs.apiKey` | `ELEVENLABS_API_KEY` | Voz (shown only when the voice engine is ElevenLabs) |
-| `email` | `providers.email.apiKey` (mailbox app password) | none (`fromEnv` is always false) | Mail |
+| mail account | `mailSecrets[accountId]` (one app password per account, sealed under the target `email:<id>`) | none (`fromEnv` is always false) | Mail |
 | `tavily` | `providers.tavily.apiKey` (web search, tried first) | none (`fromEnv` is always false) | Proveedores, card «Búsqueda web» |
 | `exa` | `providers.exa.apiKey` (web search, second) | none (`fromEnv` is always false) | Proveedores, card «Búsqueda web» |
 | `brave` | `providers.brave.apiKey` (web search, third, optional) | none (`fromEnv` is always false) | Proveedores, card «Búsqueda web» |
@@ -137,9 +137,13 @@ Owner: [docs/modules/voice.md](../modules/voice.md). All edited in the **Voz** t
 | `visionMigrated` | boolean | unset | none | One-time marker (spec 038): `home.visionProvider` and `home.visionModel` were moved into `images.vision`. Read and set only by `migrateLegacyVision` (`src/shared/images/vision.ts`) |
 | `voice.threadId` | string \| null | `null` | sin interfaz | Current voice conversation; a new one starts after an hour of silence. Written by the coordinator |
 
-## `email`
+## `mailAccounts` and `mailDefaultId`
 
-Owner: [docs/modules/web-and-mail.md](../modules/web-and-mail.md). Edited in **Mail**; the password is the `email` secret slot. Leaving the address field with an empty IMAP host guesses the servers (`emailServersFor`, `src/shared/defaults.ts`). Each `Company` also has its own `email` object of the same shape.
+Owner: [docs/modules/web-and-mail.md](../modules/web-and-mail.md) (spec 049). The person's mail accounts, edited in **Mail**: up to 5, oldest first, each `{ id, label, address, imapHost, imapPort, smtpHost, smtpPort }` with a label unique ignoring case and spaces at the ends (at most 40 characters). `mailDefaultId` is the default account (the oldest remaining one when the default is removed). Passwords live apart in `mailSecrets`, by account id, sealed on disk, and the window only sees `hasPassword`. The old single mailbox moved into the list once (`mailMigrated`) with its password intact, and `email` plus `providers.email` were removed from the person's settings. Adding and removing an account stay in Settings; the chat may rename, move the default and, asking each time, edit address, servers and ports.
+
+## `email` (companies only)
+
+Owner: [docs/modules/web-and-mail.md](../modules/web-and-mail.md). Edited in **Equipos** (a company's own mailbox; the person's accounts are `mailAccounts` above). Leaving the address field with an empty IMAP host guesses the servers (`emailServersFor`, `src/shared/defaults.ts`). Each `Company` also has its own `email` object of the same shape.
 
 | Path | Type | Default | What it changes |
 |---|---|---|---|

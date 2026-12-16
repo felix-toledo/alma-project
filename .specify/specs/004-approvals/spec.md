@@ -7,6 +7,8 @@ status: implemented
 ## 1. Summary
 Before an agent's tool call runs, Alma decides whether the person must say yes first. The decision depends on the tool's declared risk (`read`, `write`, `exec`, `memory`, `publish`, `home`) and on one of four approval modes the person picks: "Pedir aprobación" (ask), "Auto-review" (a reviewer model judges each action), "Permitir todo" (allow all) and "Solo lectura" (read-only). The person can also mark tools as "Siempre permitir", or let a single agent run chosen tools without asking. Anything that acts outward in the person's name (`publish`) always asks, whatever the mode. Pending approvals appear as cards in the chat and can be answered from Telegram buttons, by voice, or (WhatsApp, owned by 011) by text.
 
+*Amended 2026-12-16 by [049](../049-multiple-mail-accounts/spec.md): the `email_send` card also shows the From line (the account the mail goes out from), so the person sees it before allowing. Sending still always asks.*
+
 ## 2. Problem and goal
 Agents can write files, run PowerShell, send mail and move locks. The person needs to stay in control without being asked about every harmless read. Done means: reads never ask, writes and commands ask according to a mode the person can see and change at any time, outward actions always ask, and a pending question can be answered from wherever the person is (the app, the phone, out loud) and dies cleanly when the run is cancelled.
 

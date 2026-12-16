@@ -13,6 +13,8 @@ pushes the new settings to the coordinator and tells the window to refresh.
 
 *Amended by [041](../041-alma-edits-settings/spec.md) and [052](../052-alma-connects-mcp-servers/spec.md) (2026-12-03): the person can also ask Alma, in the desktop chat, to read and change settings. That is a second, model-originated way to change them: it goes through the same guard as the window (a native confirmation where the window asks for one, and more of them for the changes in 041 AC-3.1, AC-3.2, AC-3.6, AC-3.7), shows each change on an approval card, and never exposes a secret; secrets typed on the card go from the window to main and never through the model. See the notes under AC-3.3, BR-6 and BR-7.*
 
+*Amended 2026-12-16 by [049](../049-multiple-mail-accounts/spec.md): the `email` provider slot is replaced by one sealed password per mail account (`mailSecrets`, target `email:<id>`); the public view carries `hasPassword` per account; a one-time migration (`mailMigrated`) moved the old mailbox and its password into the first account; the Mail tab has a dedicated channel for an account password. Company mailbox passwords are unchanged.*
+
 ## 2. Problem and goal
 Alma needs many per-person choices (providers and keys, agents, approvals, channels, voice, house, privacy) that must survive
 restarts, must not leak secrets to the page or to disk in clear text, and must reach the process that runs the agents without a

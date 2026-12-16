@@ -7,6 +7,8 @@ status: implemented
 ## 1. Summary
 Agents can search the internet (`web_search`), open public web pages as plain text (`fetch_url`), and, once the person has configured a mailbox, search and read their mail (`email_search`, `email_read`) and send mail in their name (`email_send`, approved by the person on every single send). Page fetches are kept off the computer and the local network. The mailbox is reached over IMAP (read) and SMTP (send) with an app password stored sealed by the operating system.
 
+*Amended 2026-12-16 by [049](../049-multiple-mail-accounts/spec.md): the person has up to 5 mail accounts instead of one mailbox; the three mail tools take an optional `account` (label or address), `email_search` merges the accounts, `email_send` uses the default account when none is named and its approval card also shows the From line (AC-5.10), "Probar" tests one account, and a company with no mailbox of its own gets the default account (BR-10). Companies with their own mailbox are unchanged.*
+
 ## 2. Problem and goal
 Agents need current information and the person's correspondence, but a page or an email is untrusted text and a fetch tool is a door into the home network. Goal: a keyless web search, a page reader that cannot be pointed at local services (even by redirect or DNS trick), and a mailbox integration where reading is free, sending always asks, the password never leaves the machine in clear, and everything external is labelled as data, not instructions.
 

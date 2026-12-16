@@ -101,7 +101,7 @@ Stored in `settings.json` inside Electron's `userData` folder (`%APPDATA%\Alma`)
 | `privacy.threadRetentionDays` | `0` (never) |
 | `telegram` | enabled, agent `general`, no allowed users, no chat |
 | `voice` | off; wake word `hola_alma`, threshold 0.5, hotkey `Control+Alt+Space`, verify speaker on (0.86), STT `local` / `whisper-base`, TTS `kokoro` / `ef_dora`, ElevenLabs model `eleven_multilingual_v2` |
-| `email` ports | IMAP 993, SMTP 465 |
+| `mailAccounts`, `mailDefaultId` | none: no mail account until the person adds one (a company's `email` ports: IMAP 993, SMTP 465) |
 | `whatsapp`, `home` | off; house mode `managed` |
 | `images` | Meta, empty model; `images.vision` empty («Automático», spec 038) |
 | `instagram.testMode` | on |
@@ -111,7 +111,7 @@ Note: the spec says "10 default agents" in AC-1.1 but names nine in BR-9. `src/s
 
 Not in `settings.json`: sound, music, volume and motion preferences live in the window's `localStorage` (`umbra.prefs`), and the last section, selected company and vault chat state too. See [app-shell](app-shell.md). Vault folders are chosen in the Vault view, not in this dialog.
 
-Secret slots (nine): `anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, `email`, plus one mailbox password per company. Environment variables read when no key is stored: `ANTHROPIC_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, `AI_GATEWAY_API_KEY`, `META_API_KEY`, `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `ELEVENLABS_API_KEY` (never for `email`). They are read, never written.
+Secret slots (eight): `anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, plus one mailbox password per company and one per mail account (`mailSecrets`, target `email:<id>`, spec 049; the old `email` slot was migrated into the first account and removed). Environment variables read when no key is stored: `ANTHROPIC_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, `AI_GATEWAY_API_KEY`, `META_API_KEY`, `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `ELEVENLABS_API_KEY` (never for a mail account). They are read, never written.
 
 ## Limits and rules
 
