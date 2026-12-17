@@ -370,6 +370,10 @@ _Avoid_: critical device, secure device
 Home Assistant's step-by-step form for adding a brand (account, IP, QR, link, progress), which Alma draws as its own "Agregar dispositivo" dialog.
 _Avoid_: wizard, setup form
 
+**Device address**:
+The network address (an IPv4 address on the person's own network) at which Home Assistant reaches a device, such as an ONVIF camera. Changing it, for example after the router hands out new addresses, is done through the device's reconfigure flow and keeps the device, its entities, name, room and plan position; it is never done by removing and adding the device again (spec [072](../.specify/specs/072-change-device-address/spec.md)). Not the Home Assistant engine's own URL, and not a network address a paired phone connects to.
+_Avoid_: IP (the person may just call it the address), host (the field name inside Home Assistant)
+
 **Brand**:
 An integration offered when adding a device (Tuya, Sonoff/eWeLink, ONVIF, Hue, Chromecast…). Not to be confused with the person's own brand pieces in `biblioteca/`.
 _Avoid_: vendor, manufacturer
