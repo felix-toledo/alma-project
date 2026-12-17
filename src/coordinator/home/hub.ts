@@ -207,24 +207,30 @@ export class HomeHub {
   /** Removes a device from Home Assistant; when its integration won't allow it, hides it instead. */
   async removeThing(id: string): Promise<string> {
     const ha = this.client()
-    const device = this.devices.find((d) => d.id === id)
+    // A part of a device (a camera's picture or its infrared switch) stands for the whole device: removing it removes the device.
+    const owner = this.entities.find((e) => e.entity_id === (this.thing(id)?.entityId ?? id))?.device_id
+    const device = this.devices.find((d) => d.id === id) ?? this.devices.find((d) => d.id === owner)
     if (!device) {
       const thing = this.thing(id)
       if (!thing) throw new HaError('tool.ha.noDevice')
       await ha.call({ type: 'config/entity_registry/update', entity_id: thing.entityId, disabled_by: 'user' })
       return 'It was hidden.'
     }
-    const linked = new Set([...(device.config_entries ?? []), ...this.entities.filter((e) => e.device_id === id && e.config_entry_id).map((e) => e.config_entry_id as string)])
+    const linked = new Set([...(device.config_entries ?? []), ...this.entities.filter((e) => e.device_id === device.id && e.config_entry_id).map((e) => e.config_entry_id as string)])
+    // Home Assistant remembers a part the person disabled even after the device is deleted, so the same device added again would come back without it.
+    for (const entity of this.entities.filter((e) => e.device_id === device.id && e.disabled_by === 'user')) {
+      await ha.call({ type: 'config/entity_registry/update', entity_id: entity.entity_id, disabled_by: null }).catch(() => undefined)
+    }
     try {
       for (const entryId of linked) {
         // A camera or a bulb is its own entry: delete it, so adding it again starts clean. Entries with several devices only lose this one.
-        const shared = this.devices.some((d) => d.id !== id && (d.config_entries ?? []).includes(entryId))
-        if (shared) await ha.call({ type: 'config/device_registry/remove_config_entry', device_id: id, config_entry_id: entryId })
+        const shared = this.devices.some((d) => d.id !== device.id && (d.config_entries ?? []).includes(entryId))
+        if (shared) await ha.call({ type: 'config/device_registry/remove_config_entry', device_id: device.id, config_entry_id: entryId })
         else await ha.rest('DELETE', `/api/config/config_entries/entry/${entryId}`)
       }
       return 'It was removed.'
     } catch {
-      await ha.call({ type: 'config/device_registry/update', device_id: id, disabled_by: 'user' })
+      await ha.call({ type: 'config/device_registry/update', device_id: device.id, disabled_by: 'user' })
       return 'That integration does not allow removing single devices: it was hidden.'
     }
   }
