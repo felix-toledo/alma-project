@@ -1,5 +1,5 @@
 ---
-status: draft
+status: ready
 ---
 
 # 072 — Change a device's address without removing it
