@@ -117,6 +117,13 @@ Map of Alma's technical controls against **SOC 2** (Trust Services Criteria 2017
 - **The MCP catalog is bundled data** (`resources/mcp-catalog.json`, validated by Zod, never fetched). Entries are `https` or `npx` with an exact version; switching one on shows the same native confirmation as the MCP tab; secrets use the sealed slots of 051; its tools are `exec`; a switch never changes `allowMcp`.
 - **Audit:** `skill.create`, `skill.update`, `skill.delete`, `skill.import` record the name and the number of files, never the body.
 
+## 4d. Changing a camera's address (spec [072](../../.specify/specs/072-change-device-address/spec.md))
+
+- **Where the account can go:** the new address must be a literal private IPv4 address (10/8, 172.16/12, 192.168/16), checked in `shared/home-address.ts` by the window and again by the coordinator before Home Assistant is touched.
+- **What changes:** only `data.host` of that ONVIF entry in `/config/.storage/core.config_entries`, written with Home Assistant stopped (`HomeEngine.rewriteEntries`); the account and password stay in the entry and never pass through Alma, a model or a card.
+- **Rollback:** the entry must be `loaded` within 90 s of the restart, or the old address is written back (072 AC-1.6).
+- **Agents:** `home_set_device_address` is `write`, previews "<device>: <old> → <new>", and audits `home.address` with the device id and the domain, never an address.
+
 ## 4e. Idea simulation in Companies (spec [076](../../.specify/specs/076-idea-simulation/spec.md))
 
 - **Who starts it:** only the person, from the «Simulaciones» tab; no agent tool, routine or channel can start one (BR-1).

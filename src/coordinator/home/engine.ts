@@ -51,6 +51,9 @@ interface RunResult {
   stderr: Buffer
 }
 
+/** Where Home Assistant keeps its integrations' config entries inside the distro (072 BR-7). */
+const ENTRIES_FILE = '/config/.storage/core.config_entries'
+
 /** wsl.exe's own messages are UTF-16; what a Linux command prints is UTF-8. */
 export function decodeWsl(buffer: Buffer): string {
   if (buffer.includes(0)) return buffer.toString('utf16le').replace(/^﻿/, '')
@@ -520,6 +523,30 @@ export class HomeEngine {
     for (const name of ['vm', 'auth.json', 'engine.json']) rmSync(join(this.dir, name), { recursive: true, force: true })
     this.auth = null
     this.set({ state: this.deps.settings().home.enabled ? 'missing' : 'off', url: undefined, version: undefined })
+  }
+
+  /** Home Assistant's stored config entries (managed house only), as JSON text (072 BR-9). */
+  async readEntries(): Promise<string> {
+    if (this.deps.settings().home.mode !== 'managed') throw new HaError('tool.home.address.managedOnly')
+    const result = await inDistro(['/bin/cat', ENTRIES_FILE], { timeoutMs: 15_000 })
+    if (result.code !== 0) throw new HaError('tool.home.address.cannotRead')
+    return result.stdout.toString('utf8')
+  }
+
+  /** Rewrites the stored config entries with Home Assistant stopped, then starts it again (072 BR-7). Managed house only. */
+  async rewriteEntries(edit: (json: string) => string): Promise<void> {
+    if (this.deps.settings().home.mode !== 'managed') throw new HaError('tool.home.address.managedOnly')
+    // Another heavy operation (a start, an install) finishes first: exclusive() would otherwise skip this one.
+    while (this.busy) await this.busy.catch(() => undefined)
+    await this.exclusive(async () => {
+      // Read after the stop: Home Assistant saves its entries when it shuts down, and that save must not overwrite the edit.
+      await this.stop()
+      try {
+        await writeInDistro(ENTRIES_FILE, edit(await this.readEntries()))
+      } finally {
+        await this.startManaged()
+      }
+    })
   }
 
   /** The last lines Home Assistant printed, for the error screen. */

@@ -5,6 +5,7 @@ import { isSensitive, type HomeArea, type HomeThing } from '../../../shared/home
 import { useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
 import { Icon } from '../umbra/Icon'
+import { AddressForm } from './AddressForm'
 import { control, KIND_ICON, kindLabel, statusText, toggleThing } from './homeLib'
 
 interface Props {
@@ -50,6 +51,20 @@ export function DevicePanel({ thing, areas, baseUrl, onClose }: Props): React.JS
   const [paused, setPaused] = useState(false)
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
+  // Only ONVIF devices of the house Alma manages can change their address (072 AC-1.1, AC-1.13).
+  const [address, setAddress] = useState<{ available: boolean; current: string | null } | null>(null)
+  const [editingAddress, setEditingAddress] = useState(false)
+  useEffect(() => {
+    let live = true
+    setAddress(null)
+    setEditingAddress(false)
+    request<{ available: boolean; current: string | null }>({ method: 'home.thing.address.info', id: thing.id })
+      .then((info) => live && setAddress(info))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [thing.id])
   useEffect(() => {
     setName(thing.name)
     setStill(null)
@@ -239,6 +254,25 @@ export function DevicePanel({ thing, areas, baseUrl, onClose }: Props): React.JS
         <br />
         <span className="mono">{thing.entityId}</span>
       </div>
+      {address?.available && (
+        <button className="ghost small" onClick={() => setEditingAddress(true)}>
+          {t('home.address.button')}
+          {address.current ? ` · ${address.current}` : ''}
+        </button>
+      )}
+      {editingAddress && address && (
+        <AddressForm
+          id={thing.id}
+          name={thing.name}
+          current={address.current}
+          onClose={() => setEditingAddress(false)}
+          onDone={(done) => {
+            setEditingAddress(false)
+            setMessage(done)
+            void request<{ available: boolean; current: string | null }>({ method: 'home.thing.address.info', id: thing.id }).then(setAddress).catch(() => undefined)
+          }}
+        />
+      )}
       {message && <p className="small text-danger">{message}</p>}
       <button
         className="ghost small danger-text"

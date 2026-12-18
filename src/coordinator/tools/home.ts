@@ -3,6 +3,8 @@
 import * as z from 'zod/v4'
 import { formatDateTime } from '../../shared/i18n/format'
 import { cleanFlowData } from '../home/flow-secrets'
+import { addressInfo, changeAddress } from '../home/address'
+import { checkDeviceAddress } from '../../shared/home-address'
 import { translate } from '../../shared/i18n/messages'
 import { extractJson, isSensitive, planFromVision, type HomeThing } from '../../shared/home'
 import { attachmentIdInPath } from '../attachments/store'
@@ -353,6 +355,54 @@ export const homeEditDeviceTool = defineTool({
   }
 })
 
+const AddressInput = z.object({
+  target: z.string().describe('The camera: its name or id'),
+  address: z.string().describe('The new IPv4 address on the local network, e.g. 192.168.1.50 (no port, no name)')
+})
+
+/** The one ONVIF device a target names: the parts of a camera (picture, infrared switch) count as that one device (072). */
+async function addressTarget(ctx: ToolContext, target: string) {
+  const service = live(ctx)
+  if (service.engine.status().mode !== 'managed') throw new ToolError('tool.home.address.managedOnly')
+  const deps = service.addressDeps()
+  const matches = resolve(ctx, target)
+  const devices = new Map<string, { id: string; name: string }>()
+  for (const thing of matches) {
+    const device = deps.deviceOf(thing.id)
+    if (device && !devices.has(device.deviceId)) devices.set(device.deviceId, { id: thing.id, name: device.name })
+  }
+  const [one] = devices.size ? [...devices.values()] : exactlyOne(matches, target).map((t) => ({ id: t.id, name: t.name }))
+  if (devices.size > 1) exactlyOne(matches, target)
+  const info = await addressInfo(deps, one.id)
+  if (!info.available) throw new ToolError('tool.home.address.onlyOnvif')
+  return { deps, id: one.id, name: one.name, current: info.current, deviceId: deps.deviceOf(one.id)?.deviceId ?? one.id }
+}
+
+export const homeSetDeviceAddressTool = defineTool({
+  name: 'home_set_device_address',
+  description:
+    'Changes only the network address (IP) of an ONVIF camera whose IP changed, for example after a power cut; its name, room, account and password stay the same. Only for the house Alma manages. It restarts the house for about a minute. Never ask for or pass a password.',
+  risk: 'write',
+  standalone: true,
+  auditAction: 'home.address',
+  schema: AddressInput,
+  async validate({ target, address }, ctx) {
+    const { current } = await addressTarget(ctx, target)
+    const checked = checkDeviceAddress(address, current)
+    if (!checked.ok) throw new ToolError(`tool.home.address.refused.${checked.reason}`)
+  },
+  async preview({ target, address }, ctx) {
+    const { name, current } = await addressTarget(ctx, target)
+    return { note: current ? `${name}: ${current} → ${address.trim()}` : `${name}: → ${address.trim()}` }
+  },
+  async run({ target, address }, ctx) {
+    const { deps, id, deviceId } = await addressTarget(ctx, target)
+    ctx.reportAudit?.({ deviceId, domain: 'onvif' })
+    const done = await changeAddress(deps, id, address)
+    return done.old ? toolText(ctx, 'tool.home.address.changed', { name: done.name, old: done.old, address: done.address }) : toolText(ctx, 'tool.home.address.changedNoOld', { name: done.name, address: done.address })
+  }
+})
+
 export const homeRemoveDeviceTool = defineTool({
   name: 'home_remove_device',
   description: 'Removes a device from the house (if its integration does not allow it, it hides it). To remove a whole account (all the devices of a brand) the user does it from Home.',
@@ -700,6 +750,7 @@ export const homeTools = [
   homeCallServiceTool,
   homeAddDeviceTool,
   homeEditDeviceTool,
+  homeSetDeviceAddressTool,
   homeRemoveDeviceTool,
   homePlanTool,
   homePlanEditTool,

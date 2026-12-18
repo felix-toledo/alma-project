@@ -204,6 +204,20 @@ export class HomeHub {
     }
   }
 
+  /** The device a thing belongs to (a part stands for its device, as in removeThing), with its config entries; null when none. */
+  deviceOf(id: string): { deviceId: string; name: string; entryIds: string[] } | null {
+    const owner = this.entities.find((e) => e.entity_id === (this.thing(id)?.entityId ?? id))?.device_id
+    const device = this.devices.find((d) => d.id === id) ?? this.devices.find((d) => d.id === owner)
+    if (!device) return null
+    const name = device.name_by_user || device.name || this.thing(id)?.name || device.id
+    return { deviceId: device.id, name, entryIds: [...(device.config_entries ?? [])] }
+  }
+
+  /** Whether a device id is still in the registry (072 AC-3.5). */
+  hasDevice(deviceId: string): boolean {
+    return this.devices.some((d) => d.id === deviceId)
+  }
+
   /** Removes a device from Home Assistant; when its integration won't allow it, hides it instead. */
   async removeThing(id: string): Promise<string> {
     const ha = this.client()

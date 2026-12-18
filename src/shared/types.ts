@@ -983,6 +983,10 @@ export type CoordinatorRequest =
   | { method: 'home.control'; entityId: string; service: string; data?: Record<string, unknown> }
   | { method: 'home.thing.update'; id: string; name?: string; areaId?: string | null }
   | { method: 'home.thing.remove'; id: string }
+  /** Whether a device's address can be changed (ONVIF in the managed house) and the address stored now (spec 072). */
+  | { method: 'home.thing.address.info'; id: string }
+  /** Changes only an ONVIF device's address; restarts the managed house for about a minute (spec 072 BR-7). */
+  | { method: 'home.thing.address'; id: string; address: string }
   | { method: 'home.integrations' }
   | { method: 'home.entries' }
   | { method: 'home.flow.start'; domain: string }

@@ -7,6 +7,7 @@ import { parseDrawing } from '../../shared/excalidraw'
 import type { CoordinatorRequest, HomeRulesView, LiveEvent, Settings } from '../../shared/types'
 import type { Host } from '../tools/types'
 import type { Picture } from '../vision'
+import { type AddressDeps, addressInfo, changeAddress } from './address'
 import { HomeEngine } from './engine'
 import { FlowSecrets } from './flow-secrets'
 import { HomeHub, type StateChange } from './hub'
@@ -149,6 +150,20 @@ export class HomeService {
   // ---------------------------------------------------------------------------
   // Window requests
 
+  /** What changing a camera's address needs from the hub and the engine (spec 072). */
+  addressDeps(): AddressDeps {
+    return {
+      deviceOf: (id) => this.hub.deviceOf(id),
+      entries: () => this.hub.entries(),
+      readEntries: () => this.engine.readEntries(),
+      rewriteEntries: (edit) => this.engine.rewriteEntries(edit),
+      hasDevice: (id) => this.hub.hasDevice(id),
+      ready: () => this.hub.ready,
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      now: () => Date.now()
+    }
+  }
+
   /** Asks main for a request id with a sink that hands the typed value back here (spec 059); null when main refused. */
   async beginSecret(): Promise<string | null> {
     const reply = await this.deps.host.request({ action: 'home.secret.begin' })
@@ -186,6 +201,10 @@ export class HomeService {
         return null
       case 'home.thing.remove':
         return this.hub.removeThing(request.id)
+      case 'home.thing.address.info':
+        return this.deps.settings().home.mode === 'managed' ? addressInfo(this.addressDeps(), request.id) : { available: false, current: null }
+      case 'home.thing.address':
+        return changeAddress(this.addressDeps(), request.id, request.address)
       case 'home.integrations':
         return this.hub.integrations()
       case 'home.entries':

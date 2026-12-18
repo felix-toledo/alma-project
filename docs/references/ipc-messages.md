@@ -249,6 +249,8 @@ Handler: `src/coordinator/home/index.ts`.
 | `home.snapshot` | none | `HomeSnapshot` | Empty one while the engine is not ready |
 | `home.control` | `entityId, service, data?` | `null` | Calls a Home Assistant service |
 | `home.thing.update` / `home.thing.remove` | `id`, `name?`, `areaId?` | | Rename or move / remove a device |
+| `home.thing.address.info` | `id` | `{ available, current }` | Whether an ONVIF device of the managed house can change its address, and the address stored now (072) |
+| `home.thing.address` | `id`, `address` | `{ name, old, address }` | Changes only that device's address; restarts the managed house for about a minute (072 BR-7) |
 | `home.integrations` / `home.entries` | none | lists | Available integrations / configured entries |
 | `home.flow.start` / `step` / `abort` | `domain` / `flowId, data?, menu?` / `flowId` | `FlowStep` / `null` | Add-a-device config flow |
 | `home.entry.remove` | `entryId` | `null` | |

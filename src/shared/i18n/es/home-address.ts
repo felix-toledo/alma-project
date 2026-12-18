@@ -1,0 +1,21 @@
+export const homeAddress = {
+  'tool.home.address.managedOnly': 'Cambiar la dirección solo funciona con la casa que administra Alma, no con un Home Assistant externo.',
+  'tool.home.address.cannotRead': 'No se pudo leer la configuración guardada de Home Assistant.',
+  'tool.home.address.onlyOnvif': 'Cambiar la dirección solo está disponible para cámaras ONVIF.',
+  'tool.home.address.unreachable': 'La cámara no respondió en {address}. Volví a dejar la dirección anterior.',
+  'tool.home.address.idChanged': 'El cambio dejó un dispositivo distinto en lugar de {name}. No se cambió nada más; revisalo en Casa.',
+  'tool.home.address.changed': 'Listo: {name} pasó de {old} a {address}.',
+  'tool.home.address.changedNoOld': 'Listo: {name} ahora usa {address}.',
+  'tool.home.address.refused.empty': 'Escribí la dirección nueva.',
+  'tool.home.address.refused.format': 'Escribí solo una dirección IPv4, por ejemplo 192.168.1.50, sin puerto ni nombre.',
+  'tool.home.address.refused.range': 'Tiene que ser una dirección de tu red local (192.168.x.x, 10.x.x.x o 172.16 a 172.31).',
+  'tool.home.address.refused.same': 'Esa ya es la dirección actual.',
+  'home.address.button': 'Cambiar dirección',
+  'home.address.title': 'Cambiar dirección de {name}',
+  'home.address.field': 'Dirección IP nueva',
+  'home.address.unknown': 'No se pudo leer la dirección actual.',
+  'home.address.restart': 'Al guardar, la casa se reinicia durante un minuto y los dispositivos no responden mientras tanto.',
+  'home.address.save': 'Guardar',
+  'home.address.cancel': 'Cancelar',
+  'home.address.saving': 'Reiniciando la casa…'
+} as const
