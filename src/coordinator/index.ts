@@ -5,7 +5,7 @@ import { runKindOf } from '../shared/browser/offers'
 import { withSiteAllow } from '../shared/browser/settings'
 import { effectiveProfile } from '../shared/defaults'
 import type { JudgmentRule } from '../shared/home'
-import { formatDateTime } from '../shared/i18n/format'
+import { compareText, formatDateTime } from '../shared/i18n/format'
 import { translate } from '../shared/i18n/messages'
 import type {
   AudioEnvelope,
@@ -116,6 +116,7 @@ import { hasKey } from '../shared/attach/readers'
 import { TelegramChannel } from './channels/telegram'
 import { InputBroker } from './input/broker'
 import { WhatsAppChannel } from './channels/whatsapp'
+import { SimulationRunner } from './company/simulation'
 import { CompanyEngine } from './company/engine'
 import { CompanyStore } from './company/store'
 import { HomeService } from './home'
@@ -1392,6 +1393,7 @@ function createWhatsApp(): WhatsAppChannel {
 }
 
 let companies: CompanyEngine
+let simulations: SimulationRunner
 
 // Created on init (it keeps its plan and rules in the data folder).
 let home: HomeService
@@ -1454,6 +1456,52 @@ function createHome(): HomeService {
     notify: notifyHome,
     readVault: async (path) => (await activeVault().read(path)).content,
     look: (pictures, question) => look(settings, pictures, question)
+  })
+}
+
+/** Spec 067: the idea simulations of Companies; their spend is their own, apart from the company's month (BR-6). */
+function createSimulations(): SimulationRunner {
+  const companyVault = (company: Company): KnowledgeBase => {
+    const base = vaultFor(company.vault)
+    if (!base) throw new Error(translate(settings.language, 'error.companyNoVault'))
+    return base
+  }
+  return new SimulationRunner({
+    dir: join(dataDir, 'companies'),
+    rows: () => ECONOMY_MODELS.filter((row) => hasKey(settings, row.provider, process.env)),
+    complete: async (row, system, prompt, maxOutputTokens) => {
+      let text = ''
+      const turn = await getProvider(row.provider, settings).streamTurn({
+        model: row.model,
+        effort: 'low',
+        maxOutputTokens,
+        system,
+        tools: [],
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }], ts: Date.now() }],
+        signal: new AbortController().signal,
+        onText: (delta) => (text += delta),
+        onThinking: () => {},
+        onToolStart: () => {}
+      })
+      const final = turn.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('')
+      return { text: final || text, usage: turn.usage }
+    },
+    readNote: async (company, path) => (await companyVault(company).read(path)).content,
+    listNotes: async (company) =>
+      (await companyVault(company).tree())
+        .filter((e) => e.kind === 'file' && e.path.toLowerCase().endsWith('.md'))
+        .map((e) => e.path)
+        .sort(compareText(settings.language)),
+    writeNote: async (company, path, content) => {
+      await companyVault(company).write(path, content)
+    },
+    noteExists: (company, path) => {
+      const base = vaultFor(company.vault)
+      return !!base && existsSync(join(base.root, ...path.split('/')))
+    },
+    language: () => settings.language,
+    emit: (simulation) => broadcast({ type: 'company.simulation', companyId: simulation.companyId, simulation }),
+    now: () => new Date()
   })
 }
 
@@ -1952,6 +2000,23 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
     case 'company.meeting.cancel':
       companies.cancel(companies.company(request.companyId), request.meetingId)
       return null
+    case 'company.simulation.list':
+      return simulations.list(request.companyId)
+    case 'company.simulation.models':
+      return simulations.models().map((row) => ({ provider: row.provider, model: row.model }))
+    case 'company.simulation.notes':
+      return simulations.notes(companies.company(request.companyId))
+    case 'company.simulation.start':
+      return simulations.start(companies.company(request.companyId), { idea: request.idea, notes: request.notes, settings: request.settings, model: request.model })
+    case 'company.simulation.fact':
+      simulations.addFact(request.companyId, request.simulationId, request.text)
+      return null
+    case 'company.simulation.stop':
+      simulations.stop(request.companyId, request.simulationId)
+      return null
+    case 'company.simulation.delete':
+      simulations.delete(request.companyId, request.simulationId)
+      return null
     case 'company.whatsapp.status':
       return companyChannels.get(request.companyId)?.currentStatus() ?? { state: 'off' }
     case 'company.whatsapp.logout':
@@ -2125,6 +2190,7 @@ process.parentPort.on('message', (event) => {
       whatsapp = createWhatsApp()
       void whatsapp.sync()
       companies = createCompanies()
+      simulations = createSimulations()
       companies.start()
       syncCompanyChannels()
       home = createHome()

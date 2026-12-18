@@ -27,6 +27,7 @@ import { performance } from './es/performance'
 import { settings } from './es/settings'
 import { settingsTool } from './es/settingsTool'
 import { shell } from './es/shell'
+import { simulation } from './es/simulation'
 import { routines } from './es/routines'
 import { search } from './es/search'
 import { tools } from './es/tools'
@@ -36,4 +37,4 @@ import { remote } from './es/remote'
 import type { Message } from './messages'
 
 // es.ts is the source of the keys: `en` must define exactly the same ones.
-export const es = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<string, Message>
+export const es = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...simulation, ...tools, ...vault, ...voice, ...remote } satisfies Record<string, Message>

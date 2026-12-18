@@ -27,6 +27,7 @@ import { performance } from './en/performance'
 import { settings } from './en/settings'
 import { settingsTool } from './en/settingsTool'
 import { shell } from './en/shell'
+import { simulation } from './en/simulation'
 import { routines } from './en/routines'
 import { search } from './en/search'
 import { tools } from './en/tools'
@@ -36,4 +37,4 @@ import { remote } from './en/remote'
 import type { es } from './es'
 import type { Message } from './messages'
 
-export const en = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>
+export const en = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...simulation, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>

@@ -639,3 +639,64 @@
 .company-chat > .chat {
   flex: 1;
 }
+
+/* Idea simulations (spec 067): the meetings layout, a feed of posts with stance chips. */
+.sim-room .min0 {
+  min-width: 0;
+}
+.sim-stances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.stance-for {
+  color: var(--ok);
+}
+.stance-against {
+  color: var(--danger);
+}
+.stance-undecided {
+  color: var(--text-muted);
+}
+.person.stance-for {
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+}
+.person.stance-against {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.sim-round {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sim-round-title {
+  margin: 6px 0 0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.sim-post.reply {
+  margin-left: 28px;
+}
+.sim-post p {
+  margin: 4px 0 0;
+}
+.sim-chip {
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+.sim-fact {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--accent-warm);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent-warm) 10%, transparent);
+}
+.sim-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+}

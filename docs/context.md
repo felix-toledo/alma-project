@@ -336,6 +336,18 @@ _Avoid_: notes, transcript (that is only a section)
 A USD cap per company and optionally per member, estimated from token usage at list prices; warns at 80% and pauses agents at 100%. A new month starts at zero.
 _Avoid_: quota, spending limit
 
+**Simulation**:
+A run in a company's «Simulaciones» tab where invented personas discuss an idea over a few rounds, like a social network, and Alma writes a report to `Simulaciones/` in the company vault (spec 067). Its spend has its own cap and is not part of the monthly budget.
+_Avoid_: prediction, survey, meeting
+
+**Persona**:
+A fictional person Alma invents for a simulation, with a name, a short profile and a stance (for, against, undecided). Never a real contact.
+_Avoid_: agent, member, user
+
+**New fact**:
+Something the person adds while a simulation runs ("the price goes up 20 %"); every turn from the next round on receives it.
+_Avoid_: variable, injection
+
 ## Language: house
 
 **Engine**:

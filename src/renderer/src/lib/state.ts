@@ -188,6 +188,7 @@ function applyEvent(state: AppState, event: LiveEvent): AppState {
     case 'voice.stop':
     // Company views load their own snapshot when these arrive.
     case 'company.changed':
+    case 'company.simulation':
     case 'company.whatsapp':
     // The Casa view keeps its own state (useHome).
     case 'home.engine':

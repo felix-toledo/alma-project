@@ -223,6 +223,12 @@ All take `companyId`; an unknown company throws from `companies.company(...)`.
 | `company.task.delete` | `taskId` | `null` | |
 | `company.meeting.create` | `topic, agenda[], participants[], chair, at, prepHours` | meeting | |
 | `company.meeting.start` / `say` / `end` / `cancel` | `meetingId` (+ `text` for `say`) | `null` | Meeting control |
+| `company.simulation.list` | none | `Simulation[]` | Newest first; a run cut by closing Alma reads as interrupted (spec 067) |
+| `company.simulation.models` | — (no `companyId`) | `{ provider, model }[]` | Economy models with a key, cheapest first |
+| `company.simulation.notes` | none | `string[]` | Markdown paths of the company vault, for the background |
+| `company.simulation.start` | `idea, notes[], settings, model?` | `Simulation` | Checks the idea and the model, then runs in the background |
+| `company.simulation.fact` | `simulationId, text` | `null` | A new fact, from the next round |
+| `company.simulation.stop` / `delete` | `simulationId` | `null` | Stop writes the report; delete keeps the note |
 | `company.whatsapp.status` | none | `WhatsAppStatus` | `{ state: 'off' }` if no session exists |
 | `company.whatsapp.logout` | none | `null` | |
 
@@ -299,6 +305,7 @@ The address goes from the window to the coordinator once, when typed. Host reque
 | `whatsapp.status` | `status: WhatsAppStatus` | `index.ts` | QR data URL while linking |
 | `company.whatsapp` | `companyId, status` | `index.ts` | |
 | `company.changed` | `companyId` | `company/engine.ts` | The window reloads the snapshot |
+| `company.simulation` | `companyId, simulation` | `company/simulation.ts` via `index.ts` | The Simulations tab replaces that run whole (spec 067) |
 | `voice.status` | `status: VoiceStatus` | `voice/assistant.ts` | |
 | `voice.play` | `playback: VoicePlayback, last` | `voice/assistant.ts` | Audio for the window to play (`pcm`, `encoded` or `system`); on `last` the window answers `voice.played` |
 | `voice.stop` | none | `voice/assistant.ts` | Stop playing now (barge-in) |

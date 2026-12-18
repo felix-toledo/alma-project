@@ -116,6 +116,13 @@ Map of Alma's technical controls against **SOC 2** (Trust Services Criteria 2017
 - **The MCP catalog is bundled data** (`resources/mcp-catalog.json`, validated by Zod, never fetched). Entries are `https` or `npx` with an exact version; switching one on shows the same native confirmation as the MCP tab; secrets use the sealed slots of 051; its tools are `exec`; a switch never changes `allowMcp`.
 - **Audit:** `skill.create`, `skill.update`, `skill.delete`, `skill.import` record the name and the number of files, never the body.
 
+## 4e. Idea simulation in Companies (spec [067](../../.specify/specs/067-idea-simulation/spec.md))
+
+- **Who starts it:** only the person, from the «Simulaciones» tab; no agent tool, routine or channel can start one (BR-1).
+- **What leaves the PC:** the idea and up to three chosen notes of the company's own vault (each cut at 4,000 characters) go to the economy model the person picked, with no tools; nothing else and no extra service (BR-13). The tab says so before starting.
+- **Spend:** each run has its own cap (USD 0.05 to 2), checked before every call with a reserve for the report (BR-8); it is kept apart from the company's monthly budget (BR-6).
+- **Stored:** `<dataDir>/companies/<id>.simulations.json` (idea, invented personas, posts, spend) and a report note in the company vault. Personas are fictional by rule (BR-2).
+
 ## 5. Availability and continuity
 
 | Control | References | Status | How it is met (evidence) | Pending |

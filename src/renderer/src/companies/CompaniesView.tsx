@@ -1,4 +1,4 @@
-import { CalendarClock, MessageSquare, Network, Play, Plus, Send, Square, Trash2, Users, X } from 'lucide-react'
+import { CalendarClock, MessageSquare, Network, Play, Plus, Send, Sparkles, Square, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Company, CompanyActor, CompanySnapshot, CompanyTask, Meeting, PendingApproval, PublicSettings, TaskStatus, Thread, ThreadSummary } from '../../../shared/types'
 import { Markdown } from '../components/Markdown'
@@ -8,11 +8,12 @@ import { useLanguage, useT } from '../i18n/useT'
 import { relativeTime } from '../lib/format'
 import { Icon } from '../umbra/Icon'
 import { initials, OrgChart } from './OrgChart'
+import { Simulations } from './Simulations'
 import './companies.css'
 
 const COLUMNS: TaskStatus[] = ['todo', 'in_progress', 'review', 'blocked', 'done']
 
-type Tab = 'board' | 'chats' | 'meetings' | 'org' | 'activity'
+type Tab = 'board' | 'chats' | 'meetings' | 'simulations' | 'org' | 'activity'
 
 interface Props {
   settings: PublicSettings
@@ -111,6 +112,7 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
             ['board', Square],
             ['chats', MessageSquare],
             ['meetings', Users],
+            ['simulations', Sparkles],
             ['org', Network],
             ['activity', CalendarClock]
           ] as const
@@ -138,6 +140,8 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
           />
         ) : tab === 'meetings' ? (
           <Meetings company={company} snapshot={snapshot} settings={settings} name={name} onOpenMinutes={(path) => onOpenVault(company.vault, path)} />
+        ) : tab === 'simulations' ? (
+          <Simulations company={company} onOpenReport={(path) => onOpenVault(company.vault, path)} />
         ) : tab === 'org' ? (
           <div className="company-org">
             <OrgChart company={company} agents={settings.agents} working={snapshot.working} spend={spend?.byMember} onSelect={(id) => id && void talkTo(id)} />

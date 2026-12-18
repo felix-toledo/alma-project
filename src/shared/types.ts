@@ -2,6 +2,7 @@
 import type { InboxView, OwnerRequestView } from './contacts/view'
 import type { InputKind, InputLabel, InputOutcome } from './input/request'
 import type { Language } from './i18n/language'
+import type { SimModel, SimSettings, Simulation } from './simulation'
 import type { OnboardingSettings } from './onboarding/settings'
 import type { MailAccount, PublicMailAccount } from './mail/accounts'
 export type { Language }
@@ -932,6 +933,13 @@ export type CoordinatorRequest =
   | { method: 'company.meeting.say'; companyId: string; meetingId: string; text: string }
   | { method: 'company.meeting.end'; companyId: string; meetingId: string }
   | { method: 'company.meeting.cancel'; companyId: string; meetingId: string }
+  | { method: 'company.simulation.list'; companyId: string }
+  | { method: 'company.simulation.models' }
+  | { method: 'company.simulation.notes'; companyId: string }
+  | { method: 'company.simulation.start'; companyId: string; idea: string; notes: string[]; settings: Partial<SimSettings>; model?: SimModel }
+  | { method: 'company.simulation.fact'; companyId: string; simulationId: string; text: string }
+  | { method: 'company.simulation.stop'; companyId: string; simulationId: string }
+  | { method: 'company.simulation.delete'; companyId: string; simulationId: string }
   | { method: 'company.whatsapp.status'; companyId: string }
   | { method: 'company.whatsapp.logout'; companyId: string }
   | { method: 'voice.status' }
@@ -1031,6 +1039,8 @@ export interface EventScope {
 export type LiveEvent =
   /** Something in a company changed (tasks, meetings, activity, spend): the window reloads its snapshot. */
   | { type: 'company.changed'; companyId: string }
+  /** A simulation changed (spec 067): the tab replaces it whole. */
+  | { type: 'company.simulation'; companyId: string; simulation: Simulation }
   | { type: 'company.whatsapp'; companyId: string; status: WhatsAppStatus }
   | { type: 'run.started'; threadId: string }
   | { type: 'run.finished'; threadId: string; error?: string }
