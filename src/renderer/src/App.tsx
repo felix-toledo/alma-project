@@ -31,6 +31,7 @@ import { fileAttachment, type Attachment } from './lib/attachments'
 import { onConnected, onEvent, request } from './lib/coordinator'
 import { initialState, reducer } from './lib/state'
 import { isCompanyThread, listableThreads } from '../../shared/threads'
+import { type PendingNote, pendingNoteFor } from '../../shared/vault-open'
 import { VaultWelcome } from './vault/panels'
 import { useVault } from './vault/useVault'
 import { onOpenNote } from './vault/vaultLib'
@@ -86,7 +87,7 @@ export function App(): React.JSX.Element {
     }
   }, [])
   /** A note to open once the vault it lives in becomes the active one (minutes of a company meeting). */
-  const [pendingNote, setPendingNote] = useState<string | null>(null)
+  const [pendingNote, setPendingNote] = useState<PendingNote | null>(null)
   const [routinesOpen, setRoutinesOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [mode, setModeState] = useState<AppMode>(savedMode)
@@ -354,8 +355,10 @@ export function App(): React.JSX.Element {
   )
 
   useEffect(() => {
-    if (!pendingNote || !settings) return
-    vault.open(pendingNote)
+    // Only once the asked vault is active: switching resets the tabs, so opening earlier lost the note (067 AC-4.7).
+    const note = settings ? pendingNoteFor(pendingNote, settings.activeVault) : null
+    if (!note) return
+    vault.open(note)
     setPendingNote(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings?.activeVault, pendingNote])
@@ -518,7 +521,7 @@ export function App(): React.JSX.Element {
               setMode('vault')
               if (note) {
                 if (settings.activeVault === path) vault.open(note)
-                else setPendingNote(note)
+                else setPendingNote({ vault: path, note })
               }
             }}
           />

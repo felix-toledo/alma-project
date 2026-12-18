@@ -225,4 +225,13 @@ describe('067 idea simulation runner', () => {
     const again = setup([], { dir: deps.dir })
     expect(again.runner.list('c1').map((s) => s.id)).toEqual([two.id, one.id])
   })
+
+  it('AC-2.6 a turn answer cut off mid-way is kept as a post with the persona stance, not skipped', async () => {
+    const { runner } = setup([JSON.stringify([{ name: 'A', profile: 'x', stance: 'against' }, { name: 'B', profile: 'y', stance: 'for' }, { name: 'C', profile: 'z', stance: 'undecided' }]), post('a'), '{"post": "Me interesa pero no s', post('c'), 'r'])
+    const sim = start(runner, { settings: { people: 3, rounds: 1, capUsd: 0.2 } })
+    await runner.done(sim.id)
+    const final = runner.list('c1')[0]
+    expect(final.skipped).toEqual([])
+    expect(final.posts[1]).toMatchObject({ text: 'Me interesa pero no…', stance: 'for' })
+  })
 })

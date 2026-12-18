@@ -48,7 +48,7 @@ export const simulation = {
   'simulation.report.settingsLine': '{people} people · {rounds} rounds · model {model} · cap USD {cap} · status: {status}',
   'simulation.report.personas': 'People',
   'simulation.report.stances': 'How opinion changed',
-  'simulation.report.stanceHeader': '| Round | For | Against | Undecided |',
+  'simulation.report.stanceLine': 'Round {round}: {for} for · {against} against · {undecided} undecided',
   'simulation.report.summary': 'Summary',
   'simulation.report.noSummary': 'The summary could not be made; the whole conversation is below.',
   'simulation.report.facts': 'New facts',

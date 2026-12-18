@@ -4,7 +4,7 @@ status: ready
 
 # 067 — Idea simulation in Companies
 
-<!-- Set ready by the owner on 2026-12-18 after answering all 13 questions. Written on 2026-12-18 from the owner's request (translated, by voice): "a button inside Companies with the feature of that GitHub repo where many people interact and give their opinion on the idea: the company produces an idea or a piece of information, you simulate it with the button, and you can watch everything that happens, the discussions and all". The repo is MiroFish (github.com/666ghj/MiroFish), confirmed by the owner. Facts read from its README the same day: a Python backend on OASIS (CAMEL-AI), memory in Zep Cloud (a cloud service with its own key), AGPL-3.0, "high consumption", "try fewer than 40 rounds first". The owner chose to rebuild the idea inside Alma, not to embed or run MiroFish: no MiroFish code, no Python service, no cloud memory, no licence coupling. He asked that the number of people, rounds and the rest be configurable in the section itself. Facts about Alma read from docs/modules/companies.md, src/coordinator/company/engine.ts (meetings: one model call per turn, no tools, low effort) and src/shared/dream/model.ts (ECONOMY_MODELS, pickDreamModel, wouldCross: the cheapest keyed model and a nano-dollar cap check, spec 033). -->
+<!-- Amended on 2026-12-18 after the owner's first real run (3 people, 1 round, Haiku): one turn failed, texts were cut mid-word, the stance table showed as raw text and «Ver informe» opened the vault without the note (AC-2.6, AC-4.6, AC-4.7, BR-14). Set ready by the owner on 2026-12-18 after answering all 13 questions. Written on 2026-12-18 from the owner's request (translated, by voice): "a button inside Companies with the feature of that GitHub repo where many people interact and give their opinion on the idea: the company produces an idea or a piece of information, you simulate it with the button, and you can watch everything that happens, the discussions and all". The repo is MiroFish (github.com/666ghj/MiroFish), confirmed by the owner. Facts read from its README the same day: a Python backend on OASIS (CAMEL-AI), memory in Zep Cloud (a cloud service with its own key), AGPL-3.0, "high consumption", "try fewer than 40 rounds first". The owner chose to rebuild the idea inside Alma, not to embed or run MiroFish: no MiroFish code, no Python service, no cloud memory, no licence coupling. He asked that the number of people, rounds and the rest be configurable in the section itself. Facts about Alma read from docs/modules/companies.md, src/coordinator/company/engine.ts (meetings: one model call per turn, no tools, low effort) and src/shared/dream/model.ts (ECONOMY_MODELS, pickDreamModel, wouldCross: the cheapest keyed model and a nano-dollar cap check, spec 033). -->
 
 **Depends on:** 007 (companies: engine, vault), 033 (economy model table and cap arithmetic).
 
@@ -34,6 +34,7 @@ A small business decides alone: the owner and one or two people, with no second 
 - **AC-2.3** (US-2) Given a running simulation, when the person adds a new fact, then it appears in the timeline marked as a new fact and every turn from the next round on receives it; the round in progress does not.
 - **AC-2.4** (US-2) Given a running simulation, when the person presses Stop, then no new turn starts, the posts already written stay, and the report is written from what there is.
 - **AC-2.5** (US-2) Given a running simulation, then each round every persona takes exactly one turn, in the same order every round.
+- **AC-2.6** (US-2) Given a turn answer cut off before its end, or with unescaped quotes inside the post, then the post is still read (cut at a word if needed) and the persona keeps its last stance when none is readable; only an answer with no post at all is a failed turn.
 - **AC-3.1** (US-3) Given the settings, then people, rounds and cap can only take values inside BR-3, and before starting the tab shows the number of calls (1 + people × rounds + 1) and the model.
 - **AC-3.2** (US-3) Given a simulation, when the next turn plus the report's reserve would take its spend past the cap, then the turn does not start, the simulation ends as "stopped by the cap" and the report is written.
 - **AC-3.3** (US-3) Given a simulation, then each call's cost is added to the simulation's own total, shown in the tab, and nothing is added to the company's monthly spend.
@@ -43,6 +44,8 @@ A small business decides alone: the owner and one or two people, with no second 
 - **AC-4.4** (US-4) Given a past simulation, when the person deletes it, then it leaves the list and its report note stays in the vault.
 - **AC-4.5** (US-4) Given a simulation that was running when Alma closed, when Alma opens again, then it shows as interrupted with its posts, no report, and no model call was made.
 - **AC-4.3** (US-4) Given the report call fails, then the note is still written with the timeline and the stance counts, and says the summary could not be made.
+- **AC-4.6** (US-4) Given a long idea or persona profile, then the report and the personas cut it at a word with «…», never in the middle of one; the stance changes read as one line per round, without a table.
+- **AC-4.7** (US-4) Given a finished run, when the person presses «Ver informe», then the company vault opens with the report note open, also when another vault was active.
 - **AC-5.1** [manual] With the owner's key, a simulation of 5 people and 3 rounds runs end to end, the timeline reads like a feed, a new fact changes later posts, and the note opens in the vault.
 
 ## 6. Business rules
@@ -59,6 +62,7 @@ A small business decides alone: the owner and one or two people, with no second 
 - **BR-11** Past simulations are all kept and listed in the tab, newest first; the person can delete one, which removes it from the list and never touches its report note (Q12).
 - **BR-12** A simulation running when Alma closes is shown as interrupted when Alma opens again, without a report (Q13).
 - **BR-13** Nothing of a simulation leaves the PC except the model calls to the chosen provider.
+- **BR-14** Each call's output limit leaves room for the model's own thinking (adaptive thinking counts against it): personas 4,000 tokens, a turn 1,500, the report 4,000. The cap still guards the spend.
 
 ## 7. Constraints and risks
 - Layers: pure rules (limits, estimate, order, parsing a turn, report text) in `shared`; the runner in `coordinator/company`; the tab in `renderer/src/companies`.

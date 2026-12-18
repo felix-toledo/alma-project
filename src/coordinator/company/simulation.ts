@@ -19,6 +19,7 @@ import {
   SIM_CONTEXT_POSTS,
   SIM_FAIL_STREAK,
   SIM_NOTES,
+  SIM_TOKENS,
   type SimModel,
   type SimSettings,
   type Simulation,
@@ -28,9 +29,9 @@ import {
 import type { Company, Usage } from '../../shared/types'
 import { personasPrompt, personasSystem, reportPrompt, reportSystem, turnPrompt, turnSystem } from '../prompts/simulation'
 
-const PERSONAS_TOKENS = 2000
-const TURN_TOKENS = 300
-const REPORT_TOKENS = 1200
+const PERSONAS_TOKENS = SIM_TOKENS.personas
+const TURN_TOKENS = SIM_TOKENS.turn
+const REPORT_TOKENS = SIM_TOKENS.report
 /** Characters a post adds to the report's prompt, for its reserve (BR-8). */
 const POST_CHARS = 600
 
@@ -244,7 +245,8 @@ export class SimulationRunner {
           break rounds
         }
         const answer = await this.call(sim, row, turnSys, turn, TURN_TOKENS).catch(() => null)
-        const parsed = answer === null ? null : parseTurn(answer, sim.posts.map((p) => p.id))
+        const last = [...sim.posts].reverse().find((p) => p.personaId === personaId)?.stance ?? persona.stance
+        const parsed = answer === null ? null : parseTurn(answer, sim.posts.map((p) => p.id), last)
         if (!parsed) {
           sim.skipped.push({ round, personaId })
           this.changed(sim)

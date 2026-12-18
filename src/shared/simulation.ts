@@ -31,6 +31,21 @@ export const SIM_CONTEXT_POSTS = 20
 
 export const IDEA_MIN = 10
 
+/**
+ * BR-14: output limit of each call, in tokens. Claude's adaptive thinking counts against it, so a tight limit (it was 300 for
+ * a turn) can leave a post cut off or empty; the first real run lost one turn that way.
+ */
+export const SIM_TOKENS = { personas: 4000, turn: 1500, report: 4000 } as const
+
+/** AC-4.6: at most `max` characters, cut at the last word that fits and marked with «…». */
+export function cutWords(text: string, max: number): string {
+  const clean = text.trim()
+  if (clean.length <= max) return clean
+  const head = clean.slice(0, max)
+  const space = head.lastIndexOf(' ')
+  return `${(space > 0 ? head.slice(0, space) : head).replace(/[\s,.;:]+$/, '')}…`
+}
+
 export type Stance = 'for' | 'against' | 'undecided'
 export const STANCES: readonly Stance[] = ['for', 'against', 'undecided']
 
@@ -138,20 +153,35 @@ const str = (value: unknown): string => (typeof value === 'string' ? value.trim(
 export function parsePersonas(text: string, count: number): Omit<Persona, 'id'>[] | null {
   const list = jsonIn(text, '[')
   if (!Array.isArray(list) || list.length !== count) return null
-  const personas = list.map((p: Record<string, unknown>) => ({ name: str(p?.name).slice(0, 60), profile: str(p?.profile).slice(0, 300), stance: stanceOf(p?.stance) }))
+  const personas = list.map((p: Record<string, unknown>) => ({ name: cutWords(str(p?.name), 60), profile: cutWords(str(p?.profile), 400), stance: stanceOf(p?.stance) }))
   return personas.every((p) => p.name && p.profile) ? personas : null
 }
 
-/** AC-2.1, AC-2.2, BR-4: a post with a stance; a reply to an unknown post becomes a new post. */
-export function parseTurn(text: string, postIds: readonly string[]): { text: string; stance: Stance; replyTo?: string } | null {
-  const turn = jsonIn(text, '{') as Record<string, unknown> | null
-  const post = str(turn?.post)
-  if (!turn || !post) return null
-  const words = post.split(/\s+/)
+/** The post of an answer JSON.parse refused: unescaped quotes inside it, or cut off by the output limit (AC-2.6). */
+function looseTurn(text: string): Record<string, unknown> | null {
+  const start = text.search(/"post"\s*:\s*"/)
+  if (start < 0) return null
+  const body = text.slice(text.indexOf('"', text.indexOf(':', start)) + 1)
+  // The post ends where the next key starts; without one the answer was cut off and the post runs to its end.
+  const next = body.search(/"\s*,\s*"(stance|replyTo)"\s*:/)
+  const post = (next >= 0 ? body.slice(0, next) : body.replace(/"?\s*}?\s*$/, '')).replace(/\\"/g, '"')
+  const field = (key: string) => body.match(new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`))?.[1]
+  return { post, stance: field('stance'), replyTo: field('replyTo'), cut: next < 0 }
+}
+
+/** AC-2.1, AC-2.2, AC-2.6, BR-4: a post with a stance; a reply to an unknown post becomes a new post; a missing stance keeps `last`. */
+export function parseTurn(text: string, postIds: readonly string[], last: Stance = 'undecided'): { text: string; stance: Stance; replyTo?: string } | null {
+  const parsed = jsonIn(text, '{') as Record<string, unknown> | null
+  const turn = parsed && typeof parsed.post === 'string' ? parsed : looseTurn(text)
+  const raw = str(turn?.post)
+  if (!turn || !raw) return null
+  const words = raw.split(/\s+/)
+  // A cut-off answer ends in a broken word: drop it.
+  const post = turn.cut && raw.includes(' ') ? `${raw.slice(0, raw.lastIndexOf(' ')).replace(/[\s,.;:]+$/, '')}…` : words.length > SIM_POST_WORDS ? words.slice(0, SIM_POST_WORDS).join(' ') : raw
   const replyTo = str(turn.replyTo)
   return {
-    text: words.length > SIM_POST_WORDS ? words.slice(0, SIM_POST_WORDS).join(' ') : post,
-    stance: stanceOf(turn.stance),
+    text: post,
+    stance: turn.stance === undefined ? last : stanceOf(turn.stance),
     ...(replyTo && postIds.includes(replyTo) ? { replyTo } : {})
   }
 }
@@ -198,7 +228,7 @@ export function reportNote(sim: Simulation, summary: string | null, language: La
   const name = (id: string) => sim.personas.find((p) => p.id === id)?.name ?? id
   const stance = (s: Stance) => t(language, `simulation.stance.${s}`)
   const idea = sim.idea.trim()
-  const out: string[] = [`# ${t(language, 'simulation.report.title', { idea: idea.split('\n')[0].slice(0, 80) })}`, '', `> ${t(language, 'simulation.report.disclaimer')}`, '']
+  const out: string[] = [`# ${t(language, 'simulation.report.title', { idea: cutWords(idea.split('\n')[0], 80) })}`, '', `> ${t(language, 'simulation.report.disclaimer')}`, '']
   out.push(`## ${t(language, 'simulation.report.idea')}`, '', idea, '')
   if (sim.notes.length) out.push(`## ${t(language, 'simulation.report.background')}`, '', ...sim.notes.map((n) => `- [[${n.replace(/\.md$/, '')}]]`), '')
   out.push(
@@ -211,7 +241,7 @@ export function reportNote(sim: Simulation, summary: string | null, language: La
   )
   out.push(`## ${t(language, 'simulation.report.summary')}`, '', summary?.trim() || t(language, 'simulation.report.noSummary'), '')
   out.push(`## ${t(language, 'simulation.report.personas')}`, '', ...sim.personas.map((p) => `- **${p.name}** — ${p.profile} (${stance(p.stance)})`), '')
-  out.push(`## ${t(language, 'simulation.report.stances')}`, '', t(language, 'simulation.report.stanceHeader'), '|---|---|---|---|', ...stanceByRound(sim).map((r) => `| ${r.round} | ${r.for} | ${r.against} | ${r.undecided} |`), '')
+  out.push(`## ${t(language, 'simulation.report.stances')}`, '', ...stanceByRound(sim).map((r) => `- ${t(language, 'simulation.report.stanceLine', { round: r.round, for: r.for, against: r.against, undecided: r.undecided })}`), '')
   if (sim.facts.length) out.push(`## ${t(language, 'simulation.report.facts')}`, '', ...sim.facts.map((f) => `- ${t(language, 'simulation.report.factLine', { round: f.round, text: f.text })}`), '')
   out.push(`## ${t(language, 'simulation.report.timeline')}`, '')
   const rounds = [...new Set(sim.posts.map((p) => p.round))].sort((a, b) => a - b)

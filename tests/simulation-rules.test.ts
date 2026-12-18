@@ -10,6 +10,8 @@ import {
   parseTurn,
   reportNote,
   SIM_LIMITS,
+  SIM_TOKENS,
+  cutWords,
   type Simulation,
   stanceByRound,
   turnOrder
@@ -135,5 +137,43 @@ describe('067 idea simulation rules', () => {
   it('BR-12 AC-4.5 a simulation that was running when Alma closed loads as interrupted', () => {
     const loaded = interruptOnLoad([sim({ status: 'running' }), sim({ id: 's2', status: 'done' })])
     expect(loaded.map((s) => s.status)).toEqual(['interrupted', 'done'])
+  })
+
+  it('AC-2.6 a turn cut off by the output limit still yields its post, cut at a word, and keeps the last stance', () => {
+    expect(parseTurn('{"post": "Me gusta la idea pero el precio me parece alt', [], 'against')).toEqual({ text: 'Me gusta la idea pero el precio me parece…', stance: 'against' })
+  })
+
+  it('AC-2.6 unescaped quotes inside the post do not lose the turn', () => {
+    expect(parseTurn('{"post": "Para el "Día del Maestro" lo compraría", "stance": "for", "replyTo": "p1"}', ['p1'])).toEqual({ text: 'Para el "Día del Maestro" lo compraría', stance: 'for', replyTo: 'p1' })
+  })
+
+  it('AC-2.6 an answer with no post at all is still a failed turn', () => {
+    expect(parseTurn('{"stance": "for"}', [])).toBeNull()
+    expect(parseTurn('Lo siento, no puedo.', [])).toBeNull()
+  })
+
+  it('BR-14 every call leaves room for the model thinking before it writes', () => {
+    expect(SIM_TOKENS.turn).toBeGreaterThanOrEqual(1500)
+    expect(SIM_TOKENS.personas).toBeGreaterThanOrEqual(4000)
+    expect(SIM_TOKENS.report).toBeGreaterThanOrEqual(4000)
+  })
+
+  it('AC-4.6 long texts are cut at a word with an ellipsis', () => {
+    expect(cutWords('uno dos tres cuatro', 12)).toBe('uno dos…')
+    expect(cutWords('corto', 12)).toBe('corto')
+    expect(cutWords('palabralarguisima', 5)).toBe('palab…')
+    const long = Array.from({ length: 120 }, (_, i) => `p${i}`).join(' ')
+    const [persona] = parsePersonas(JSON.stringify([{ name: 'Ana', profile: long, stance: 'for' }]), 1) ?? []
+    expect(persona.profile.endsWith('…')).toBe(true)
+    expect(persona.profile.slice(0, -1).split(' ').every((w) => /^p\d+$/.test(w))).toBe(true)
+  })
+
+  it('AC-4.6 the report title is cut at a word and the stances read as one line per round', () => {
+    const note = reportNote(sim({ idea: 'Vender mates de algarrobo grabados con láser con el nombre o un dibujo a elección para regalar' }), null, 'es')
+    const title = note.split('\n')[0]
+    expect(title.endsWith('…')).toBe(true)
+    expect(title).not.toMatch(/elecció…|elecci…/)
+    expect(note).not.toContain('|---|')
+    expect(note).toContain('Ronda 0: 0 a favor · 1 en contra · 1 indecisos')
   })
 })

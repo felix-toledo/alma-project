@@ -5,4 +5,5 @@
 - [x] **T3** Wire requests and event in `shared/types.ts` and `coordinator/index.ts`; dictionary keys es/en; `docs/references/ipc-messages.md`
 - [x] **T4** The «Simulaciones» tab (`companies/Simulations.tsx`, `CompaniesView.tsx`, `companies.css`), umbra rules
 - [x] **T5** Docs: `docs/modules/companies.md`, `docs/context.md` (Simulation, Persona, New fact), `docs/security/CONTROLS.md`
+- [x] **T7** (AC-2.6, AC-4.6, AC-4.7, BR-14) Fixes from the first real run: tolerant turn parsing, output limits with room for thinking, word-boundary cuts, stance lines, the report opens in the vault; failing tests first
 - [ ] **T6** (AC-5.1) [manual] Owner's run with a real key
