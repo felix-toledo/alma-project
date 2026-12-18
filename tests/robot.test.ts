@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeLook, ROBOT_FPS, ROBOT_MAX_PIXEL_RATIO, robotFrameDue, robotPixelRatio, robotSpeed, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
+import { normalizeLook, ROBOT_FPS, ROBOT_MAX_PIXEL_RATIO, robotFrameDue, robotPixelRatio, robotReducedMotion, robotSpeed, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
 
 describe('robot look', () => {
   it('falls back to the default for missing or invalid saved values', () => {
@@ -112,6 +112,12 @@ describe('robot frame budget', () => {
 
   it('AC-4.2 draws nothing while the window is hidden', () => {
     expect(robotFrameDue(0, 5000, true)).toBe(false)
+  })
+
+  it('AC-4.6 the moving-background switch does not slow the robot', () => {
+    expect(robotReducedMotion(false, 'reduced')).toBe(false)
+    expect(robotReducedMotion(false, 'off')).toBe(false)
+    expect(robotReducedMotion(true, '')).toBe(true)
   })
 
   it('AC-4.3 reduced motion moves slower but keeps the same frame rate', () => {

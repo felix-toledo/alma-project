@@ -176,6 +176,11 @@ export const ROBOT_FPS = 30
 /** The canvas never draws at a higher pixel ratio than this (060 BR-6). */
 export const ROBOT_MAX_PIXEL_RATIO = 1.5
 
+/** Only the system's reduced-motion preference slows the robot; the app's "moving background" switch is about the background alone (060 BR-4). */
+export function robotReducedMotion(systemReduced: boolean, _backgroundSwitch?: string): boolean {
+  return systemReduced
+}
+
 /** Under reduced motion the robot moves slower but stays smooth at the same frame rate (060 AC-4.3). */
 export function robotSpeed(reduced: boolean): number {
   return reduced ? 0.15 : 1

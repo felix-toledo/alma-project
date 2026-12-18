@@ -12,3 +12,4 @@
 - [x] **T5** (AC-4.3) `robotSpeed(reduced)` in `src/shared/robot.ts` (slower, same 30 fps under reduced motion), test first
 - [x] **T6** (AC-4.1 to AC-4.4) `scene.ts` uses those rules: 30 fps gate, stop and restart on `visibilitychange` (listener removed in `dispose`), pixel ratio cap, slower animation under reduced motion
 - [ ] **T7** (AC-4.5) [manual] Owner's check on his PC: Task Manager and Core Temp with Alma idle
+- [x] **T8** (AC-4.6, BR-4) `robotReducedMotion` in `src/shared/robot.ts`, test first; the scene stops reading `data-motion`

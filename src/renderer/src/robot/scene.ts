@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type RobotCostume, type RobotLook, type RobotMood, robotFrameDue, robotLayout, robotPixelRatio, robotPointer, robotSpeed } from '../../../shared/robot'
+import { type RobotCostume, type RobotLook, type RobotMood, robotFrameDue, robotLayout, robotPixelRatio, robotPointer, robotReducedMotion, robotSpeed } from '../../../shared/robot'
 
 export interface RobotScene {
   setState(mood: RobotMood, costume: RobotCostume): void
@@ -612,7 +612,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   ro.observe(canvas)
   resize()
 
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced'
+  const reduce = robotReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches, document.documentElement.dataset.motion)
   const lerp = (a: number, b: number, k: number): number => a + (b - a) * k
   let blinkT = 1.5
   let blinkK = 0
