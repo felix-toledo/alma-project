@@ -46,3 +46,15 @@ export const reportPrompt = (input: { idea: string; facts: string[]; stances: st
   ]
     .filter(Boolean)
     .join('\n\n')
+
+/** US-5, BR-15, BR-17: what the company's head is asked when the person wants the company to propose what to simulate. */
+export const proposePrompt = (company: { name: string; mission?: string; goals?: string }): string =>
+  [
+    `The board of ${company.name} wants to test new products or offers on a simulated audience before launching them.`,
+    company.mission ? `The company's mission: ${company.mission}` : '',
+    company.goals ? `Its goals:\n${company.goals}` : '',
+    'Look at what the company already has in its vault (plans, prices, materials, past simulations in Simulaciones/ or Simulations/) with your tools if it helps. Do not create, change or send anything, and do not assign tasks.',
+    'Propose exactly three concrete, different products or offers the company could really launch now, fitted to its mission and goals. Answer only with a JSON list of 3 objects: {"title": "short name", "product": "what it is, in one or two whole sentences", "price": "the price you propose", "audience": "who it is for"}. Write the values in the language the board uses in the company.'
+  ]
+    .filter(Boolean)
+    .join('\n\n')

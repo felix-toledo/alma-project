@@ -58,5 +58,12 @@ export const simulation = {
   'simulation.report.spend': 'Estimated spend: USD {amount}',
   'error.simulationShort': 'The idea is too short: write at least 10 characters.',
   'error.simulationNoModel': 'No economy model has a key to simulate with.',
-  'error.simulationUnknown': 'That simulation no longer exists.'
+  'error.simulationUnknown': 'That simulation no longer exists.',
+  'simulation.proposal.idea': '{title}: {product} Price: {price} Audience: {audience}',
+  'simulation.propose': 'Let the company propose',
+  'simulation.proposing': '{name} is thinking of three ideas to simulate…',
+  'simulation.proposeHint': 'Pick one: it is copied into the idea and you can edit it before simulating.',
+  'simulation.company.title': 'Ideas to simulate',
+  'error.simulationNoHead': 'The company has no positions to propose ideas.',
+  'error.simulationProposals': 'The company’s ideas could not be read. Try again.'
 } as const

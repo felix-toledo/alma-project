@@ -225,6 +225,7 @@ All take `companyId`; an unknown company throws from `companies.company(...)`.
 | `company.meeting.start` / `say` / `end` / `cancel` | `meetingId` (+ `text` for `say`) | `null` | Meeting control |
 | `company.simulation.list` | none | `Simulation[]` | Newest first; a run cut by closing Alma reads as interrupted (spec 067) |
 | `company.simulation.models` | — (no `companyId`) | `{ provider, model }[]` | Economy models with a key, cheapest first |
+| `company.simulation.propose` | none | `IdeaProposal[]` (3) | The head proposes three products to simulate (one run, its spend goes to the company month; spec 067 US-5) |
 | `company.simulation.notes` | none | `string[]` | Markdown paths of the company vault, for the background |
 | `company.simulation.start` | `idea, notes[], settings, model?` | `Simulation` | Checks the idea and the model, then runs in the background |
 | `company.simulation.fact` | `simulationId, text` | `null` | A new fact, from the next round |

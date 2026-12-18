@@ -58,5 +58,12 @@ export const simulation = {
   'simulation.report.spend': 'Gasto estimado: USD {amount}',
   'error.simulationShort': 'La idea es muy corta: escribí al menos 10 caracteres.',
   'error.simulationNoModel': 'No hay ningún modelo económico con clave para simular.',
-  'error.simulationUnknown': 'Esa simulación ya no existe.'
+  'error.simulationUnknown': 'Esa simulación ya no existe.',
+  'simulation.proposal.idea': '{title}: {product} Precio: {price} Público: {audience}',
+  'simulation.propose': 'Que la empresa proponga',
+  'simulation.proposing': '{name} está pensando tres ideas para simular…',
+  'simulation.proposeHint': 'Elegí una: se copia en la idea y la podés editar antes de simular.',
+  'simulation.company.title': 'Ideas para simular',
+  'error.simulationNoHead': 'La empresa no tiene puestos para proponer ideas.',
+  'error.simulationProposals': 'No se pudieron leer las ideas de la empresa. Probá de nuevo.'
 } as const

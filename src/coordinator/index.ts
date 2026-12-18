@@ -117,6 +117,7 @@ import { TelegramChannel } from './channels/telegram'
 import { InputBroker } from './input/broker'
 import { WhatsAppChannel } from './channels/whatsapp'
 import { SimulationRunner } from './company/simulation'
+import { parseProposals } from '../shared/simulation'
 import { CompanyEngine } from './company/engine'
 import { CompanyStore } from './company/store'
 import { HomeService } from './home'
@@ -2004,6 +2005,11 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       return simulations.list(request.companyId)
     case 'company.simulation.models':
       return simulations.models().map((row) => ({ provider: row.provider, model: row.model }))
+    case 'company.simulation.propose': {
+      const proposals = parseProposals(await companies.proposeIdeas(companies.company(request.companyId)))
+      if (!proposals) throw new Error(translate(settings.language, 'error.simulationProposals'))
+      return proposals
+    }
     case 'company.simulation.notes':
       return simulations.notes(companies.company(request.companyId))
     case 'company.simulation.start':

@@ -184,6 +184,28 @@ export function parseTurn(text: string, postIds: readonly string[], last: Stance
   }
 }
 
+/** US-5, BR-17: one of the three things the company's head proposes to simulate. */
+export interface IdeaProposal {
+  title: string
+  product: string
+  price: string
+  audience: string
+}
+
+/** AC-6.1, AC-6.4: exactly three proposals, every field filled; anything else is null. */
+export function parseProposals(text: string): IdeaProposal[] | null {
+  const list = jsonIn(text, '[')
+  if (!Array.isArray(list) || list.length !== 3) return null
+  const proposals = list.map((p: Record<string, unknown>) => ({ title: str(p?.title), product: str(p?.product), price: str(p?.price), audience: str(p?.audience) }))
+  return proposals.every((p) => p.title && p.product && p.price && p.audience) ? proposals : null
+}
+
+/** AC-6.2: the idea text a picked proposal fills the form with, whole. */
+export function ideaFromProposal(p: IdeaProposal, language: Language): string {
+  const end = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
+  return translate(language, 'simulation.proposal.idea', { title: p.title, product: end(p.product), price: end(p.price), audience: end(p.audience) })
+}
+
 /** AC-2.5: the same order every round, the order the personas were created in. */
 export const turnOrder = (sim: Pick<Simulation, 'personas'>, _round: number): string[] => sim.personas.map((p) => p.id)
 

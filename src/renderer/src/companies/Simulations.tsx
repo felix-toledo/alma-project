@@ -1,8 +1,8 @@
 // The «Simulaciones» tab (spec 067): past runs on the left, the live feed of the chosen one on the right.
-import { FileText, Play, Plus, Square, Trash2, X } from 'lucide-react'
+import { FileText, Lightbulb, Play, Plus, Square, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from '../../../shared/i18n/format'
-import { callCount, clampSettings, ideaIssue, type SimModel, SIM_LIMITS, SIM_NOTES, type Simulation, type Stance } from '../../../shared/simulation'
+import { callCount, clampSettings, type IdeaProposal, ideaFromProposal, ideaIssue, type SimModel, SIM_LIMITS, SIM_NOTES, type Simulation, type Stance } from '../../../shared/simulation'
 import type { Company } from '../../../shared/types'
 import { useLanguage, useT } from '../i18n/useT'
 import { onEvent, request } from '../lib/coordinator'
@@ -206,6 +206,19 @@ function NewSimulation({ company, onClose, onCreated }: { company: Company; onCl
   const [models, setModels] = useState<SimModel[] | null>(null)
   const [model, setModel] = useState('')
   const [error, setError] = useState('')
+  const language = useLanguage()
+  const [proposals, setProposals] = useState<IdeaProposal[] | null>(null)
+  const [proposing, setProposing] = useState(false)
+  const head = company.members.find((m) => m.reportsTo === null) ?? company.members[0]
+  // US-5: the head proposes three things to simulate; picking one only fills the idea (BR-16).
+  const propose = (): void => {
+    setError('')
+    setProposing(true)
+    request<IdeaProposal[]>({ method: 'company.simulation.propose', companyId: company.id })
+      .then(setProposals)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setProposing(false))
+  }
   useEffect(() => {
     void request<string[]>({ method: 'company.simulation.notes', companyId: company.id })
       .then(setNotes)
@@ -248,6 +261,33 @@ function NewSimulation({ company, onClose, onCreated }: { company: Company; onCl
             <span>{tr('simulation.idea.label')}</span>
             <textarea autoFocus rows={4} value={idea} onChange={(e) => setIdea(e.target.value)} placeholder={tr('simulation.idea.placeholder')} />
           </label>
+          {head && (
+            <div className="field">
+              <button type="button" className="ghost small" onClick={propose} disabled={proposing} aria-busy={proposing}>
+                <Icon icon={Lightbulb} size={14} /> {tr('simulation.propose')}
+              </button>
+              {proposing && <p className="small muted typing">{tr('simulation.proposing', { name: head.title })}</p>}
+              {proposals && !proposing && (
+                <>
+                  <p className="small muted">{tr('simulation.proposeHint')}</p>
+                  <div className="sim-proposals">
+                    {proposals.map((p) => {
+                      const text = ideaFromProposal(p, language)
+                      return (
+                        <button type="button" key={p.title} className={`sim-proposal${idea === text ? ' active' : ''}`} aria-pressed={idea === text} onClick={() => setIdea(text)}>
+                          <strong>{p.title}</strong>
+                          <span className="small">{p.product}</span>
+                          <span className="small muted">
+                            {p.price} · {p.audience}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           <div className="field">
             <span>{tr('simulation.notes.label')}</span>
             {notes.length === 0 ? (

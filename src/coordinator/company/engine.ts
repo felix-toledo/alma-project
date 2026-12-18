@@ -18,6 +18,7 @@ import { formatDateTime } from '../../shared/i18n/format'
 import type { Language } from '../../shared/i18n/language'
 import { type MessageKey, type ParamsArg, translate } from '../../shared/i18n/messages'
 import { namesOf, resolveName } from '../../shared/i18n/names'
+import { proposePrompt } from '../prompts/simulation'
 import { askPrompt, MEETING_BOARD_SPOKE, MEETING_OPEN, MINUTES_SYSTEM, meetingClosePoint, meetingMemberPoint, meetingNextPoint, meetingPrepPrompt, meetingSystem, meetingTurnPrompt, minutesPrompt, reviewPrompt, taskPrompt } from '../prompts/company'
 import type { ToolText } from '../../shared/types'
 import { ToolError } from '../tools/types'
@@ -387,6 +388,23 @@ export class CompanyEngine {
     this.log(company, from, { kind: 'consulted', to: this.name(company, to) })
     this.changed(company.id)
     return done
+  }
+
+  /** Spec 067 US-5: the head proposes three things to simulate; resolves with its answer, parsed by the caller (AC-6.1, AC-6.3). */
+  async proposeIdeas(company: Company): Promise<string> {
+    const headId = this.head(company)
+    if (!headId) throw new Error(this.text('error.simulationNoHead'))
+    const why = this.overBudget(company, headId)
+    if (why) throw new Error(why)
+    this.setWorking(company.id, headId, true)
+    this.changed(company.id)
+    try {
+      const { done } = this.deps.runMember(company, headId, this.text('simulation.company.title'), proposePrompt(company), { noAsk: true })
+      return await done
+    } finally {
+      this.setWorking(company.id, headId, false)
+      this.changed(company.id)
+    }
   }
 
   // ---------------------------------------------------------------------------

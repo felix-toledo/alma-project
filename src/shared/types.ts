@@ -936,6 +936,7 @@ export type CoordinatorRequest =
   | { method: 'company.simulation.list'; companyId: string }
   | { method: 'company.simulation.models' }
   | { method: 'company.simulation.notes'; companyId: string }
+  | { method: 'company.simulation.propose'; companyId: string }
   | { method: 'company.simulation.start'; companyId: string; idea: string; notes: string[]; settings: Partial<SimSettings>; model?: SimModel }
   | { method: 'company.simulation.fact'; companyId: string; simulationId: string; text: string }
   | { method: 'company.simulation.stop'; companyId: string; simulationId: string }
