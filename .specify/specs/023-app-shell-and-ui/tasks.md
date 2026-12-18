@@ -15,3 +15,8 @@
 - [x] **T13** (AC-9.4, AC-9.5) Implement the hover and focus halo, button scale 1.06 and the dimmed neighbors of the focused thread row in `src/renderer/src/umbra/base.css` and `src/renderer/src/styles.css` — [manual]: hover and Tab through the sidebar, focus a conversation and look at the others
 - [x] **T14** (AC-9.6, AC-9.7, AC-9.8, AC-9.9, BR-12) Implement synthesized sounds, per-event cooldowns, the generated ambient loop and persisted preferences in `src/renderer/src/umbra/useUISound.ts`, `sounds.config.ts` and `AmbienceControls.tsx`, and hook the global `hover` / `select` sounds in `src/renderer/src/main.tsx` — AC-9.6, AC-9.8 and AC-9.9 are [manual]: click once then hover buttons, toggle music and minimize the window, change the volume and reload; AC-9.7 is [gap]: no automated test yet
 - [x] **T15** (AC-10.1, AC-10.2, AC-10.3, AC-10.4, AC-10.5, BR-13) Implement spatial arrow navigation, gamepad polling, `umbra:back` and `FocusScope` in `src/renderer/src/umbra/FocusManager.tsx` — AC-10.1, AC-10.2 and AC-10.4 are [manual]: press arrows from the sidebar, type in the composer, connect a controller; AC-10.3 and AC-10.5 are [gap]: no automated test yet
+
+## Fix 2026-12-18: cost at rest (US-11)
+
+- [x] **T16** (AC-10.6, BR-19) `gamepadPollNeeded` in `src/shared/gamepad.ts`, failing test first; `FocusManager` polls only while a gamepad is connected (`gamepadconnected` / `gamepaddisconnected`)
+- [x] **T17** (AC-10.7, BR-19) The window sets `data-window-hidden` on the root from `onWindowShown`; `styles.css` pauses every animation under it

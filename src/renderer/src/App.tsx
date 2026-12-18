@@ -248,6 +248,16 @@ export function App(): React.JSX.Element {
     []
   )
 
+  // With the window hidden or minimized every animation pauses (023 BR-19); the page cannot see it is hidden because throttling is off for the voice.
+  useEffect(
+    () =>
+      window.desktop.onWindowShown((shown) => {
+        if (shown) delete document.documentElement.dataset.windowHidden
+        else document.documentElement.dataset.windowHidden = ''
+      }),
+    []
+  )
+
   // A server that fell back to needing a login is noticed once per session (spec 051 AC-4.6); the set lives only in this window.
   const loginSeen = useRef<{ prev: McpServerStatus[]; noticed: ReadonlySet<string> }>({ prev: [], noticed: new Set() })
   useEffect(() => {

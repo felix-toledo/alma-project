@@ -40,6 +40,7 @@ and every screen shares the same look, sounds and focus behavior with options to
 - **US-8** As a person, I want to move between Chat, Vault, Empresas and Casa and return to the last section after a restart.
 - **US-9** As a person, I want the interface to feel like a console: calm background, glass, halo on the focused item, soft sounds and music, that I can mute or freeze.
 - **US-10** As a person, I want to drive the app with arrow keys or a gamepad, and Esc/B to go back.
+- **US-11** As a person, I want the app to cost almost nothing at rest, so that Alma left open does not heat the PC (owner's report, 2026-12-18: CPU and temperature high at rest even after the robot fix of 060).
 
 ## 5. Acceptance criteria
 
@@ -126,6 +127,8 @@ and every screen shares the same look, sounds and focus behavior with options to
 - **AC-10.2** (US-10) Arrow keys are left alone inside text inputs, textareas and selects; Left/Right are also left alone inside elements marked `data-consumes-lr` (the volume slider). [manual] Type in the composer and use arrows; drag the volume with Left/Right.
 - **AC-10.3** (US-10) Esc dispatches the `umbra:back` event to the window. [gap]
 - **AC-10.4** (US-10) A connected gamepad drives the same navigation: D-pad or left stick (threshold 0.6) moves focus, A clicks the focused control, B dispatches `umbra:back`; holding repeats after 380 ms then every 120 ms. [manual] Connect a controller and navigate.
+- **AC-10.6** (US-11) The gamepad is polled only while at least one gamepad is connected: with none, no animation-frame loop runs; connecting one starts it and disconnecting the last one stops it. Test: tests/gamepad-poll.test.ts › "AC-10.6 polls only while a gamepad is connected"
+- **AC-10.7** (US-11) [manual] While the main window is hidden or minimized (main's `app:shown`), every CSS animation is paused (`:root[data-window-hidden]`), and none runs again until it shows. Check: DevTools › Animations is quiet with the window minimized.
 - **AC-10.5** (US-10) `FocusScope` with `trap` confines navigation to its group and returns focus to the opener on close; it is available but no current screen uses it, so arrow navigation works over the whole page. [gap]
 
 ## 6. Business rules
@@ -148,6 +151,7 @@ and every screen shares the same look, sounds and focus behavior with options to
 - **BR-17** The app is styled with the `console-ui` and `umbra-ui` conventions. Interface text comes from the `es`/`en` dictionaries and follows the `language` setting live (`../025-i18n-es-en/spec.md`); the Spanish is rioplatense as before and the English is US English. Spanish text quoted in this spec is the `es` value of a dictionary key. (docs/architecture.md)
 
 - **BR-18** While remote access is on, the tray icon stays even with run-in-tray off; turning remote access off is its kill switch (spec 026). *Amended by [028](../028-remote-vault-and-threads/spec.md) (2026-11-08): the kill switch also aborts the runs a phone started and denies their pending approvals; the tray item itself is unchanged, and the "Remote access" tab gains the Notes and History scopes, the sub-switch and the exclusion list.*
+- **BR-19** Nothing keeps a frame loop or an animation running without a reason: the gamepad poll runs only with a gamepad connected, and every animation pauses while the window is hidden (owner, 2026-12-18).
 
 ## 7. Constraints and risks
 - Layers: `main` (`src/main/index.ts`, `render.ts`, `guard.ts`, `instagram.ts`), `preload` (`src/preload/index.ts`, `api.d.ts`), `shared` (`desktop-api.ts`, `types.ts`), `renderer` (`App.tsx`, `main.tsx`, `components/Sidebar.tsx`, `umbra/*`, `styles.css`, `lib/*`). The renderer has no component tests; its logic is covered only by typecheck, lint and manual runs.

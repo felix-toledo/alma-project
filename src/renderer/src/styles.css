@@ -1357,3 +1357,10 @@ pre.code.diff-add {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* With the window hidden or minimized nothing animates (023 BR-19). */
+:root[data-window-hidden] *,
+:root[data-window-hidden] *::before,
+:root[data-window-hidden] *::after {
+  animation-play-state: paused !important;
+}
