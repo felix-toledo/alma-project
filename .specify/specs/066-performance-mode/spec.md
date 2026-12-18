@@ -16,7 +16,7 @@ On the owner's PC, Alma at rest used ~67 % CPU and ~70 °C with the moving backg
 
 ## 3. Scope
 **In:** the switch and its place in Settings; what it turns off; how it gives back the person's own choices when turned off; the dictionary keys (es/en).
-**Out (and why):** background work in the coordinator (embeddings indexing, dream, heartbeat, Home Assistant in WSL): it is not graphics and has its own switches; changing it needs its own spec (Q4). Automatic detection of a slow PC (Q3).
+**Out (and why):** background work in the coordinator (embeddings indexing, dream, heartbeat, Home Assistant in WSL): it is not graphics and has its own switches; changing it needs its own spec (Q4). Automatic detection or suggestion for a slow PC (Q3, a later spec).
 
 ## 4. Users and stories
 - **US-1** As a person with an older PC, I want one switch that makes Alma light, so that it does not heat my PC or slow it down.
@@ -32,15 +32,16 @@ On the owner's PC, Alma at rest used ~67 % CPU and ~70 °C with the moving backg
 - **BR-1** The switch never changes the person's own choices: it overrides them while on and leaves them as they were (AC-2.1).
 - **BR-2** It removes only looks, never a function: no tool, channel, voice or notice is turned off by it.
 - **BR-3** It is off by default (pending Q2).
+- **BR-4** The switch lives in its own Settings section, "Rendimiento" (Q1).
 
 ## 7. Constraints and risks
 - **Layers:** the decision is a pure function in `shared`; the renderer applies it as a root attribute plus CSS, like `data-motion`.
 - The umbra design system expects glass and a moving background; this mode is an explicit, chosen exception.
 
 ## 8. Open Questions
-- [ ] Q1 Where does the switch go? Recommended: Settings › "Sonido y ambiente", at the top, as "Optimizar rendimiento", with a one-line hint of what it turns off.
+- [x] Q1 Where does the switch go? **Answered by the owner on 2026-12-18:** a new Settings section of its own, "Rendimiento", holding the switch "Optimizar rendimiento" (BR-4).
 - [ ] Q2 Default off for everyone? Recommended: off; the person turns it on.
-- [ ] Q3 Should Alma suggest it by itself when the PC is slow (for example, few cores or low memory)? Recommended: not now; a later spec.
-- [ ] Q4 Should it also slow down background work (indexing notes with fewer pieces at a time, Home Assistant cameras)? Recommended: no, only graphics, in this spec.
-- [ ] Q5 Should the robot be hidden, or kept still (one frame, no animation)? Recommended: hidden; it is the costliest piece after the background.
+- [x] Q3 Should Alma suggest it by itself when the PC is slow? **Answered by the owner on 2026-12-18:** not now; a later spec.
+- [x] Q4 Should it also slow down background work? **Answered by the owner on 2026-12-18:** no, only what is visual, in this spec.
+- [x] Q5 Should the robot be hidden or kept still? **Answered by the owner on 2026-12-18:** hidden.
 - [ ] Q6 Should the interface sounds and ambient music also turn off? Recommended: no, they cost almost nothing.
