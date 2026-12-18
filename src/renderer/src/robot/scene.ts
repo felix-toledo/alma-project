@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type RobotCostume, type RobotLook, type RobotMood, robotFps, robotFrameDue, robotLayout, robotPixelRatio, robotPointer } from '../../../shared/robot'
+import { type RobotCostume, type RobotLook, type RobotMood, robotFrameDue, robotLayout, robotPixelRatio, robotPointer, robotSpeed } from '../../../shared/robot'
 
 export interface RobotScene {
   setState(mood: RobotMood, costume: RobotCostume): void
@@ -619,11 +619,10 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   let last = performance.now()
   let t = 0
   let raf = 0
-  const fps = robotFps(reduce)
   const draw = (now: number): void => {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
-    t += reduce ? dt * 0.15 : dt
+    t += dt * robotSpeed(reduce)
     const talking = mood === 'speaking'
     const thinking = mood === 'thinking'
     const listening = mood === 'listening'
@@ -763,7 +762,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       return
     }
     raf = requestAnimationFrame(frame)
-    if (robotFrameDue(last, now, false, fps)) draw(now)
+    if (robotFrameDue(last, now, false)) draw(now)
   }
   // Hidden when the page says so or when main reports the window hidden or minimized (the page cannot always tell).
   let windowHidden = false

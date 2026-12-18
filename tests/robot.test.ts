@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeLook, ROBOT_FPS, ROBOT_MAX_PIXEL_RATIO, robotFps, robotFrameDue, robotPixelRatio, ROBOT_REDUCED_FPS, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
+import { normalizeLook, ROBOT_FPS, ROBOT_MAX_PIXEL_RATIO, robotFrameDue, robotPixelRatio, robotSpeed, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
 
 describe('robot look', () => {
   it('falls back to the default for missing or invalid saved values', () => {
@@ -114,12 +114,9 @@ describe('robot frame budget', () => {
     expect(robotFrameDue(0, 5000, true)).toBe(false)
   })
 
-  it('AC-4.3 reduced motion keeps moving, slowly, at 10 frames per second', () => {
-    expect(robotFps(true)).toBe(ROBOT_REDUCED_FPS)
-    expect(ROBOT_REDUCED_FPS).toBe(10)
-    expect(robotFps(false)).toBe(ROBOT_FPS)
-    expect(robotFrameDue(0, 60, false, robotFps(true))).toBe(false)
-    expect(robotFrameDue(0, 100, false, robotFps(true))).toBe(true)
+  it('AC-4.3 reduced motion moves slower but keeps the same frame rate', () => {
+    expect(robotSpeed(true)).toBe(0.15)
+    expect(robotSpeed(false)).toBe(1)
   })
 
   it('AC-4.4 caps the pixel ratio at 1.5', () => {
