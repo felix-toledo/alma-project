@@ -226,12 +226,22 @@ describe('067 idea simulation runner', () => {
     expect(again.runner.list('c1').map((s) => s.id)).toEqual([two.id, one.id])
   })
 
-  it('AC-2.6 a turn answer cut off mid-way is kept as a post with the persona stance, not skipped', async () => {
-    const { runner } = setup([JSON.stringify([{ name: 'A', profile: 'x', stance: 'against' }, { name: 'B', profile: 'y', stance: 'for' }, { name: 'C', profile: 'z', stance: 'undecided' }]), post('a'), '{"post": "Me interesa pero no s', post('c'), 'r'])
+  it('AC-2.6 a turn answer cut off mid-way is asked again once and the whole post is kept', async () => {
+    const { runner, calls } = setup([personas(3), post('a'), '{"post": "Me interesa pero no s', post('Me interesa, pero no sé cuánto tarda.'), post('c'), 'r'])
     const sim = start(runner, { settings: { people: 3, rounds: 1, capUsd: 0.2 } })
     await runner.done(sim.id)
     const final = runner.list('c1')[0]
     expect(final.skipped).toEqual([])
-    expect(final.posts[1]).toMatchObject({ text: 'Me interesa pero no…', stance: 'for' })
+    expect(final.posts.map((p) => p.text)).toEqual(['a', 'Me interesa, pero no sé cuánto tarda.', 'c'])
+    expect(calls).toHaveLength(6)
+  })
+
+  it('AC-2.6 BR-4 cut off twice is a failed turn: nothing cut is ever shown', async () => {
+    const { runner } = setup([personas(3), post('a'), '{"post": "Me interesa pero no s', '{"post": "Me interesa pero', post('c'), 'r'])
+    const sim = start(runner, { settings: { people: 3, rounds: 1, capUsd: 0.2 } })
+    await runner.done(sim.id)
+    const final = runner.list('c1')[0]
+    expect(final.skipped).toEqual([{ round: 1, personaId: 'per2' }])
+    expect(final.posts.map((p) => p.text)).toEqual(['a', 'c'])
   })
 })

@@ -88,9 +88,9 @@ describe('067 idea simulation rules', () => {
     expect(parseTurn('{"post":"Hola","stance":"against","replyTo":"p9"}', ['p1'])).toEqual({ text: 'Hola', stance: 'against' })
   })
 
-  it('BR-4 a post is cut at 80 words, an empty or broken answer is not a turn', () => {
+  it('BR-4 a long post is kept whole, never cut; an empty or broken answer is not a turn', () => {
     const long = Array.from({ length: 100 }, (_, i) => `w${i}`).join(' ')
-    expect(parseTurn(JSON.stringify({ post: long, stance: 'for' }), [])?.text.split(' ')).toHaveLength(80)
+    expect(parseTurn(JSON.stringify({ post: long, stance: 'for' }), [])?.text).toBe(long)
     expect(parseTurn('{"post":"  ","stance":"for"}', [])).toBeNull()
     expect(parseTurn('sin json', [])).toBeNull()
     expect(parseTurn('{"post":"Ok","stance":"maybe"}', [])).toEqual({ text: 'Ok', stance: 'undecided' })
@@ -139,8 +139,9 @@ describe('067 idea simulation rules', () => {
     expect(loaded.map((s) => s.status)).toEqual(['interrupted', 'done'])
   })
 
-  it('AC-2.6 a turn cut off by the output limit still yields its post, cut at a word, and keeps the last stance', () => {
-    expect(parseTurn('{"post": "Me gusta la idea pero el precio me parece alt', [], 'against')).toEqual({ text: 'Me gusta la idea pero el precio me parece…', stance: 'against' })
+  it('AC-2.6 a turn cut off by the output limit is flagged as cut, so it can be asked again', () => {
+    expect(parseTurn('{"post": "Me gusta la idea pero el precio me parece alt', [], 'against')).toMatchObject({ cut: true })
+    expect(parseTurn('{"post": "Completo.", "stance": "for"}', [])).not.toHaveProperty('cut')
   })
 
   it('AC-2.6 unescaped quotes inside the post do not lose the turn', () => {
@@ -158,14 +159,13 @@ describe('067 idea simulation rules', () => {
     expect(SIM_TOKENS.report).toBeGreaterThanOrEqual(4000)
   })
 
-  it('AC-4.6 long texts are cut at a word with an ellipsis', () => {
+  it('AC-4.6 a heading is cut at a word with an ellipsis, a persona profile is kept whole', () => {
     expect(cutWords('uno dos tres cuatro', 12)).toBe('uno dos…')
     expect(cutWords('corto', 12)).toBe('corto')
     expect(cutWords('palabralarguisima', 5)).toBe('palab…')
     const long = Array.from({ length: 120 }, (_, i) => `p${i}`).join(' ')
     const [persona] = parsePersonas(JSON.stringify([{ name: 'Ana', profile: long, stance: 'for' }]), 1) ?? []
-    expect(persona.profile.endsWith('…')).toBe(true)
-    expect(persona.profile.slice(0, -1).split(' ').every((w) => /^p\d+$/.test(w))).toBe(true)
+    expect(persona.profile).toBe(long)
   })
 
   it('AC-4.6 the report title is cut at a word and the stances read as one line per round', () => {

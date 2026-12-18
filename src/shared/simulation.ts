@@ -23,7 +23,7 @@ export const SIM_NOTES = { max: 3, chars: 4000 } as const
 /** AC-4.2: this many failed turns in a row end the run. */
 export const SIM_FAIL_STREAK = 3
 
-/** BR-4: a post longer than this is cut. */
+/** BR-4: the length a persona is asked for; a longer post is kept whole, Alma never cuts what it writes. */
 export const SIM_POST_WORDS = 80
 
 /** How many recent posts a turn sees: enough to reply, bounded so late rounds do not cost more and more. */
@@ -153,7 +153,7 @@ const str = (value: unknown): string => (typeof value === 'string' ? value.trim(
 export function parsePersonas(text: string, count: number): Omit<Persona, 'id'>[] | null {
   const list = jsonIn(text, '[')
   if (!Array.isArray(list) || list.length !== count) return null
-  const personas = list.map((p: Record<string, unknown>) => ({ name: cutWords(str(p?.name), 60), profile: cutWords(str(p?.profile), 400), stance: stanceOf(p?.stance) }))
+  const personas = list.map((p: Record<string, unknown>) => ({ name: cutWords(str(p?.name), 60), profile: str(p?.profile), stance: stanceOf(p?.stance) }))
   return personas.every((p) => p.name && p.profile) ? personas : null
 }
 
@@ -169,20 +169,18 @@ function looseTurn(text: string): Record<string, unknown> | null {
   return { post, stance: field('stance'), replyTo: field('replyTo'), cut: next < 0 }
 }
 
-/** AC-2.1, AC-2.2, AC-2.6, BR-4: a post with a stance; a reply to an unknown post becomes a new post; a missing stance keeps `last`. */
-export function parseTurn(text: string, postIds: readonly string[], last: Stance = 'undecided'): { text: string; stance: Stance; replyTo?: string } | null {
+/** AC-2.1, AC-2.2, AC-2.6, BR-4: a whole post with a stance; a reply to an unknown post becomes a new post; a missing stance keeps `last`; an answer cut off by the output limit comes back flagged `cut`, never trimmed. */
+export function parseTurn(text: string, postIds: readonly string[], last: Stance = 'undecided'): { text: string; stance: Stance; replyTo?: string; cut?: true } | null {
   const parsed = jsonIn(text, '{') as Record<string, unknown> | null
   const turn = parsed && typeof parsed.post === 'string' ? parsed : looseTurn(text)
-  const raw = str(turn?.post)
-  if (!turn || !raw) return null
-  const words = raw.split(/\s+/)
-  // A cut-off answer ends in a broken word: drop it.
-  const post = turn.cut && raw.includes(' ') ? `${raw.slice(0, raw.lastIndexOf(' ')).replace(/[\s,.;:]+$/, '')}…` : words.length > SIM_POST_WORDS ? words.slice(0, SIM_POST_WORDS).join(' ') : raw
+  const post = str(turn?.post)
+  if (!turn || !post) return null
   const replyTo = str(turn.replyTo)
   return {
     text: post,
     stance: turn.stance === undefined ? last : stanceOf(turn.stance),
-    ...(replyTo && postIds.includes(replyTo) ? { replyTo } : {})
+    ...(replyTo && postIds.includes(replyTo) ? { replyTo } : {}),
+    ...(turn.cut ? { cut: true as const } : {})
   }
 }
 

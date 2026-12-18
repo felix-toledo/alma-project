@@ -244,9 +244,15 @@ export class SimulationRunner {
           sim.status = 'capped'
           break rounds
         }
-        const answer = await this.call(sim, row, turnSys, turn, TURN_TOKENS).catch(() => null)
         const last = [...sim.posts].reverse().find((p) => p.personaId === personaId)?.stance ?? persona.stance
-        const parsed = answer === null ? null : parseTurn(answer, sim.posts.map((p) => p.id), last)
+        const ask = async () => {
+          const answer = await this.call(sim, row, turnSys, turn, TURN_TOKENS).catch(() => null)
+          return answer === null ? null : parseTurn(answer, sim.posts.map((p) => p.id), last)
+        }
+        // AC-2.6, BR-4: an answer cut off is asked again once; cut off twice, the turn fails rather than show a cut post.
+        let parsed = await ask()
+        if (parsed?.cut && this.fits(sim, row, turnSys.length + turn.length, TURN_TOKENS, reserve)) parsed = await ask()
+        if (parsed?.cut) parsed = null
         if (!parsed) {
           sim.skipped.push({ round, personaId })
           this.changed(sim)
@@ -257,7 +263,7 @@ export class SimulationRunner {
           continue
         }
         streak = 0
-        sim.posts.push({ id: `p${sim.posts.length + 1}`, round, personaId, ...parsed })
+        sim.posts.push({ id: `p${sim.posts.length + 1}`, round, personaId, text: parsed.text, stance: parsed.stance, ...(parsed.replyTo ? { replyTo: parsed.replyTo } : {}) })
         this.changed(sim)
       }
     }

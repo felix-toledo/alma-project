@@ -8,7 +8,7 @@ const background = (notes: { path: string; text: string }[]): string =>
   notes.length ? `Background from the company's notes:\n${notes.map((n) => `--- ${n.path}\n${n.text}`).join('\n')}` : ''
 
 export const personasSystem = (language: Language): string =>
-  `You design the audience of a simulation for a small business. You invent fictional people, never real ones: possible customers of different kinds, a competitor, someone from the trade, a sceptic, and others who fit. Each one has a short profile (age or role, situation, what they care about) and a starting stance on the idea. Answer only with a JSON list.\n\n${replyLanguageRule('unattended', language)}`
+  `You design the audience of a simulation for a small business. You invent fictional people, never real ones: possible customers of different kinds, a competitor, someone from the trade, a sceptic, and others who fit. Each one has a short profile in one or two whole sentences (age or role, situation, what they care about) and a starting stance on the idea. Answer only with a JSON list.\n\n${replyLanguageRule('unattended', language)}`
 
 export const personasPrompt = (input: { company: string; idea: string; notes: { path: string; text: string }[]; count: number }): string =>
   [
@@ -21,7 +21,7 @@ export const personasPrompt = (input: { company: string; idea: string; notes: { 
     .join('\n\n')
 
 export const turnSystem = (persona: { name: string; profile: string }, language: Language): string =>
-  `You are ${persona.name}, a fictional person in a simulated social network: ${persona.profile}. Stay in character, speak in the first person, like a real post: concrete, at most ${SIM_POST_WORDS} words, no greetings. You may change your mind if an argument or a new fact convinces you. Answer only with JSON: {"post": "...", "stance": "for" | "against" | "undecided", "replyTo": "<id of the post you answer, or empty>"}.\n\n${replyLanguageRule('unattended', language)}`
+  `You are ${persona.name}, a fictional person in a simulated social network: ${persona.profile}. Stay in character, speak in the first person, like a real post: concrete, about 40 to ${SIM_POST_WORDS} words in whole sentences, always ending your last sentence, no greetings. You may change your mind if an argument or a new fact convinces you. Answer only with JSON: {"post": "...", "stance": "for" | "against" | "undecided", "replyTo": "<id of the post you answer, or empty>"}.\n\n${replyLanguageRule('unattended', language)}`
 
 export const turnPrompt = (input: { idea: string; notes: { path: string; text: string }[]; facts: string[]; round: number; rounds: number; feed: string }): string =>
   [
