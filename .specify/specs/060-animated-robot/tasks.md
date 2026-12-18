@@ -9,6 +9,6 @@
 ## Fix 2026-12-18: CPU at 100 % at rest (US-4)
 
 - [x] **T4** (AC-4.1, AC-4.2, AC-4.4) Pure frame rules in `src/shared/robot.ts` (`ROBOT_FPS`, `ROBOT_MAX_PIXEL_RATIO`, `robotFrameDue`, `robotPixelRatio`) with failing tests first in `tests/robot.test.ts`
-- [x] **T5** (AC-4.3) `robotKeepsLoop(reduced)` in `src/shared/robot.ts`, test first
-- [x] **T6** (AC-4.1 to AC-4.4) `scene.ts` uses those rules: 30 fps gate, stop and restart on `visibilitychange` (listener removed in `dispose`), pixel ratio cap, one still frame under reduced motion redrawn on `setState`, `setLook` and resize
+- [x] **T5** (AC-4.3) `robotFps(reduced)` in `src/shared/robot.ts` (10 fps under reduced motion), test first
+- [x] **T6** (AC-4.1 to AC-4.4) `scene.ts` uses those rules: 30 fps gate, stop and restart on `visibilitychange` (listener removed in `dispose`), pixel ratio cap, 10 fps under reduced motion
 - [ ] **T7** (AC-4.5) [manual] Owner's check on his PC: Task Manager and Core Temp with Alma idle

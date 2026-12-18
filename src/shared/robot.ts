@@ -176,15 +176,17 @@ export const ROBOT_FPS = 30
 /** The canvas never draws at a higher pixel ratio than this (060 BR-6). */
 export const ROBOT_MAX_PIXEL_RATIO = 1.5
 
-/** Whether a frame is due at `now`, given the last drawn frame; nothing is drawn while the window is hidden. */
-export function robotFrameDue(last: number, now: number, hidden: boolean): boolean {
-  // One millisecond of slack: a 60 Hz display ticks every ~16.6 ms, so two ticks can land just under 1000/30.
-  return !hidden && now - last >= 1000 / ROBOT_FPS - 1
+/** Under reduced motion the robot still moves, slowly, at this many frames per second (060 BR-6). */
+export const ROBOT_REDUCED_FPS = 10
+
+export function robotFps(reduced: boolean): number {
+  return reduced ? ROBOT_REDUCED_FPS : ROBOT_FPS
 }
 
-/** Under reduced motion the scene draws still frames on change and keeps no loop. */
-export function robotKeepsLoop(reduced: boolean): boolean {
-  return !reduced
+/** Whether a frame is due at `now`, given the last drawn frame; nothing is drawn while the window is hidden. */
+export function robotFrameDue(last: number, now: number, hidden: boolean, fps: number = ROBOT_FPS): boolean {
+  // One millisecond of slack: a 60 Hz display ticks every ~16.6 ms, so two ticks can land just under 1000/30.
+  return !hidden && now - last >= 1000 / fps - 1
 }
 
 export function robotPixelRatio(devicePixelRatio: number): number {

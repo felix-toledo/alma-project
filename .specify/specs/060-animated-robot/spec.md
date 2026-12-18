@@ -37,7 +37,7 @@ Alma works in the background and the window gives little sign of life while she 
 
 - **AC-4.1** (US-4) Given the time since the last drawn frame, then a frame is drawn only once at least 1000/30 ms have passed, less 1 ms of slack for the display's tick (at most 30 frames per second, so two ticks of a 60 Hz display give one frame). Test: tests/robot.test.ts › "AC-4.1 draws at most 30 frames per second"
 - **AC-4.2** (US-4) Given the window is hidden (minimized or in the tray: main sends `app:shown`, because with `backgroundThrottling: false` the page visibility API keeps saying visible), then no frame is drawn and the loop stops; when it shows again the loop restarts without a jump in the animation. Test: tests/robot.test.ts › "AC-4.2 draws nothing while the window is hidden"
-- **AC-4.3** (US-4) Given reduced motion (`prefers-reduced-motion: reduce` or `data-motion="reduced"`), then the scene keeps no loop: it draws one still frame at start and again only when the mood, outfit, look or size changes. Test: tests/robot.test.ts › "AC-4.3 reduced motion keeps no animation loop"
+- **AC-4.3** (US-4) Given reduced motion (`prefers-reduced-motion: reduce` or `data-motion="reduced"`), then the robot keeps moving, slowed down, at 10 frames per second. Test: tests/robot.test.ts › "AC-4.3 reduced motion keeps moving, slowly, at 10 frames per second"
 - **AC-4.4** (US-4) Given any screen, then the canvas draws at a pixel ratio of at most 1.5. Test: tests/robot.test.ts › "AC-4.4 caps the pixel ratio at 1.5"
 - **AC-4.5** (US-4) [manual] With Alma open and idle, the CPU drops to one digit and the temperature stays around 50-60 °C in Core Temp (owner's PC, Windows Task Manager and Core Temp).
 
@@ -46,7 +46,7 @@ Alma works in the background and the window gives little sign of life while she 
 - **BR-2** The look (visibility, corner, size, colors, accessories) is a personal preference kept in the window's `localStorage` under `alma.robot`, not an app setting; it is shown by default (`visible: true`, medium, bottom right).
 - **BR-3** The robot only reflects events; a failed run is never celebrated.
 - **BR-4** With `prefers-reduced-motion: reduce` or the app's reduced-motion mode (`data-motion="reduced"`) the scene reads that flag when it starts (`scene.ts`). If WebGL cannot start, the robot simply does not render.
-- **BR-6** The scene draws at most 30 frames per second, never while the window is hidden, and at a pixel ratio of at most 1.5 (owner, 2026-12-18).
+- **BR-6** The scene draws at most 30 frames per second (10 under reduced motion), never while the window is hidden, and at a pixel ratio of at most 1.5 (owner, 2026-12-18).
 - **BR-7** The main window keeps `backgroundThrottling: false`: the voice assistant listens and speaks while the window is hidden in the tray, and throttling would cut it. The robot does not rely on throttling: it stops itself on `visibilitychange` (BR-6).
 - **BR-5** `three` is imported only from `src/renderer/src/robot/`.
 
@@ -56,6 +56,6 @@ Alma works in the background and the window gives little sign of life while she 
 - **Cost:** an always-on WebGL canvas uses some GPU; the setting to hide it is the escape.
 
 ## 8. Open Questions
-- [x] Q1 Exactly what the scene does under reduced motion? **Answered by the owner on 2026-12-18:** a still frame and no animation loop (AC-4.3).
+- [x] Q1 Exactly what the scene does under reduced motion? **Answered by the owner on 2026-12-18:** first a still frame; the same day, seeing it frozen, the owner asked for it to keep moving: slowed down at 10 frames per second (AC-4.3).
 - [x] Q2 (NOT DECIDED; today's behaviour stands for 1.0.0, the owner may revisit) Is the look meant to stay per window (`localStorage`) or to sync with the rest of Settings and the phone app? Today it is per window.
 - [x] Q3 (NOT DECIDED; today's behaviour stands for 1.0.0, the owner may revisit) Should the robot be hidden by default for new installs, given its GPU cost? Today it is shown.

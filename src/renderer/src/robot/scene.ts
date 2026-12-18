@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type RobotCostume, type RobotLook, type RobotMood, robotFrameDue, robotKeepsLoop, robotLayout, robotPixelRatio, robotPointer } from '../../../shared/robot'
+import { type RobotCostume, type RobotLook, type RobotMood, robotFps, robotFrameDue, robotLayout, robotPixelRatio, robotPointer } from '../../../shared/robot'
 
 export interface RobotScene {
   setState(mood: RobotMood, costume: RobotCostume): void
@@ -608,10 +608,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     cam.fov = w / h < 0.8 ? 44 : 32
     cam.updateProjectionMatrix()
   }
-  const ro = new ResizeObserver(() => {
-    resize()
-    still()
-  })
+  const ro = new ResizeObserver(resize)
   ro.observe(canvas)
   resize()
 
@@ -622,7 +619,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   let last = performance.now()
   let t = 0
   let raf = 0
-  const loop = robotKeepsLoop(reduce)
+  const fps = robotFps(reduce)
   const draw = (now: number): void => {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
@@ -766,17 +763,12 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       return
     }
     raf = requestAnimationFrame(frame)
-    if (robotFrameDue(last, now, false)) draw(now)
-  }
-  // Under reduced motion there is no loop: one still frame, drawn again when something changes.
-  function still(): void {
-    if (!loop) draw(performance.now())
+    if (robotFrameDue(last, now, false, fps)) draw(now)
   }
   // Hidden when the page says so or when main reports the window hidden or minimized (the page cannot always tell).
   let windowHidden = false
   const isHidden = (): boolean => document.hidden || windowHidden
   const onVisibility = (): void => {
-    if (!loop) return
     if (isHidden()) {
       cancelAnimationFrame(raf)
       raf = 0
@@ -790,8 +782,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     windowHidden = !value
     onVisibility()
   })
-  if (loop) raf = requestAnimationFrame(frame)
-  else draw(performance.now())
+  raf = requestAnimationFrame(frame)
 
   return {
     setState(m, c) {
@@ -800,12 +791,8 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
         costume = c
         setLook(userLook)
       }
-      still()
     },
-    setLook(l) {
-      setLook(l)
-      still()
-    },
+    setLook,
     dispose() {
       cancelAnimationFrame(raf)
       document.removeEventListener('visibilitychange', onVisibility)
