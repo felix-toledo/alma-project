@@ -46,6 +46,7 @@ import { isComplete, MAIL_ACCOUNT_LIMIT } from '../../../shared/mail/accounts'
 import { mailHelpAfterTest, mailProviderOf } from '../../../shared/mail/presets'
 import { MailAccountForm } from './MailAccountForm'
 import { AmbienceSettings } from '../umbra/AmbienceControls'
+import { PerformanceSettings } from './PerformanceSettings'
 import { RobotSettings } from '../robot/RobotSettings'
 import { SeeProviderDialog } from './AttachDialogs'
 import { Icon } from '../umbra/Icon'
@@ -72,8 +73,8 @@ interface Props {
   onReopenOnboarding?(): void
 }
 
-export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'browser' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience' | 'instructions' | 'skills' | 'calendars'
-const TABS: Tab[] = ['providers', 'agents', 'teams', 'approvals', 'telegram', 'whatsapp', 'email', 'voice', 'images', 'instagram', 'browser', 'home', 'remote', 'mcp', 'instructions', 'skills', 'calendars', 'general', 'ambience']
+export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'browser' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience' | 'performance' | 'instructions' | 'skills' | 'calendars'
+const TABS: Tab[] = ['providers', 'agents', 'teams', 'approvals', 'telegram', 'whatsapp', 'email', 'voice', 'images', 'instagram', 'browser', 'home', 'remote', 'mcp', 'instructions', 'skills', 'calendars', 'general', 'ambience', 'performance']
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 export function SettingsDialog(props: Props): React.JSX.Element {
@@ -123,6 +124,7 @@ export function SettingsDialog(props: Props): React.JSX.Element {
             {tab === 'skills' && <SkillsSettings settings={props.settings} />}
             {tab === 'calendars' && <CalendarsSettings settings={props.settings} />}
             {tab === 'general' && <GeneralTab {...props} />}
+            {tab === 'performance' && <PerformanceSettings />}
             {tab === 'ambience' && (
               <>
                 <AmbienceSettings />

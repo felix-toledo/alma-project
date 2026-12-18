@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { performanceView } from '../../../shared/performance'
 import { QUIET_ACTIVITY, type RobotActivity, robotState, trackActivity } from '../../../shared/robot'
 import type { VoiceState } from '../../../shared/types'
 import { useT } from '../i18n/useT'
 import { onEvent } from '../lib/coordinator'
+import { usePerformance } from '../lib/performance'
 import { AlmaRobot } from './AlmaRobot'
 import { useRobotLook } from './useRobotLook'
 import './robot.css'
@@ -11,6 +13,7 @@ import './robot.css'
 export function RobotDock({ voice, running }: { voice: VoiceState; running: boolean }): React.JSX.Element | null {
   const t = useT()
   const look = useRobotLook()
+  const light = usePerformance()
   const activity = useRef<RobotActivity>(QUIET_ACTIVITY)
   const [now, setNow] = useState(() => Date.now())
 
@@ -31,7 +34,7 @@ export function RobotDock({ voice, running }: { voice: VoiceState; running: bool
     return () => window.clearInterval(id)
   }, [])
 
-  if (!look.visible) return null
+  if (!performanceView(light, { motion: true, robotVisible: look.visible }).robot) return null
   const { mood, costume } = robotState(voice, running, activity.current, now)
   return (
     <div className={`robot-dock ${look.corner} ${look.size}`}>
