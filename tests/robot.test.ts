@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeLook, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
+import { normalizeLook, ROBOT_FPS, ROBOT_MAX_PIXEL_RATIO, robotFrameDue, robotKeepsLoop, robotPixelRatio, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
 
 describe('robot look', () => {
   it('falls back to the default for missing or invalid saved values', () => {
@@ -98,5 +98,31 @@ describe('robot pointer', () => {
   })
   it('spins the robot only when nothing clickable is under it', () => {
     expect(robotPointer({ overRobot: true, overControl: false })).toEqual({ grab: true, seeThrough: false })
+  })
+})
+
+describe('robot frame budget', () => {
+  it('AC-4.1 draws at most 30 frames per second', () => {
+    expect(ROBOT_FPS).toBe(30)
+    expect(robotFrameDue(1000, 1016.7, false)).toBe(false)
+    expect(robotFrameDue(1000, 1020, false)).toBe(false)
+    expect(robotFrameDue(1000, 1033.2, false)).toBe(true)
+    expect(robotFrameDue(1000, 1100, false)).toBe(true)
+  })
+
+  it('AC-4.2 draws nothing while the window is hidden', () => {
+    expect(robotFrameDue(0, 5000, true)).toBe(false)
+  })
+
+  it('AC-4.3 reduced motion keeps no animation loop', () => {
+    expect(robotKeepsLoop(true)).toBe(false)
+    expect(robotKeepsLoop(false)).toBe(true)
+  })
+
+  it('AC-4.4 caps the pixel ratio at 1.5', () => {
+    expect(ROBOT_MAX_PIXEL_RATIO).toBe(1.5)
+    expect(robotPixelRatio(3)).toBe(1.5)
+    expect(robotPixelRatio(1)).toBe(1)
+    expect(robotPixelRatio(0)).toBe(1)
   })
 })

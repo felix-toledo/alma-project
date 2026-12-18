@@ -112,6 +112,8 @@ export interface DesktopApi {
   onOpenThread(listener: (threadId: string) => void): () => void
   /** A reminder fired: shown inside the app too, since OS toasts can be dropped. */
   onReminder(listener: (reminder: { title: string; body: string }) => void): () => void
+  /** The main window was shown (true) or hidden or minimized (false); the page visibility API cannot tell, because the window keeps `backgroundThrottling: false`. */
+  onWindowShown(listener: (shown: boolean) => void): () => void
   pickFolder(): Promise<string | null>
   openPath(path: string): Promise<string>
   /** Documents\Alma\Vault: where a new vault goes by default. */

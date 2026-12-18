@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type RobotCostume, type RobotLook, type RobotMood, robotLayout, robotPointer } from '../../../shared/robot'
+import { type RobotCostume, type RobotLook, type RobotMood, robotFrameDue, robotKeepsLoop, robotLayout, robotPixelRatio, robotPointer } from '../../../shared/robot'
 
 export interface RobotScene {
   setState(mood: RobotMood, costume: RobotCostume): void
@@ -17,7 +17,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   } catch {
     return null
   }
-  R.setPixelRatio(Math.min(2, window.devicePixelRatio))
+  R.setPixelRatio(robotPixelRatio(window.devicePixelRatio))
   R.shadowMap.enabled = true
   R.shadowMap.type = THREE.PCFSoftShadowMap
   R.outputEncoding = THREE.sRGBEncoding
@@ -608,7 +608,10 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     cam.fov = w / h < 0.8 ? 44 : 32
     cam.updateProjectionMatrix()
   }
-  const ro = new ResizeObserver(resize)
+  const ro = new ResizeObserver(() => {
+    resize()
+    still()
+  })
   ro.observe(canvas)
   resize()
 
@@ -619,7 +622,8 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   let last = performance.now()
   let t = 0
   let raf = 0
-  const frame = (now: number): void => {
+  const loop = robotKeepsLoop(reduce)
+  const draw = (now: number): void => {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     t += reduce ? dt * 0.15 : dt
@@ -754,9 +758,40 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       })
     }
     R.render(scene, cam)
-    raf = requestAnimationFrame(frame)
   }
-  raf = requestAnimationFrame(frame)
+  // At most 30 frames per second and nothing while the window is hidden: an endless 60 fps loop kept the CPU at 100 % at rest (060 US-4).
+  const frame = (now: number): void => {
+    if (isHidden()) {
+      raf = 0
+      return
+    }
+    raf = requestAnimationFrame(frame)
+    if (robotFrameDue(last, now, false)) draw(now)
+  }
+  // Under reduced motion there is no loop: one still frame, drawn again when something changes.
+  function still(): void {
+    if (!loop) draw(performance.now())
+  }
+  // Hidden when the page says so or when main reports the window hidden or minimized (the page cannot always tell).
+  let windowHidden = false
+  const isHidden = (): boolean => document.hidden || windowHidden
+  const onVisibility = (): void => {
+    if (!loop) return
+    if (isHidden()) {
+      cancelAnimationFrame(raf)
+      raf = 0
+    } else if (!raf) {
+      last = performance.now()
+      raf = requestAnimationFrame(frame)
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+  const offShown = window.desktop?.onWindowShown((value) => {
+    windowHidden = !value
+    onVisibility()
+  })
+  if (loop) raf = requestAnimationFrame(frame)
+  else draw(performance.now())
 
   return {
     setState(m, c) {
@@ -765,10 +800,16 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
         costume = c
         setLook(userLook)
       }
+      still()
     },
-    setLook,
+    setLook(l) {
+      setLook(l)
+      still()
+    },
     dispose() {
       cancelAnimationFrame(raf)
+      document.removeEventListener('visibilitychange', onVisibility)
+      offShown?.()
       ro.disconnect()
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerdown', onDown)

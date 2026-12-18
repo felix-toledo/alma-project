@@ -175,6 +175,7 @@ const api: DesktopApi = {
     ipcRenderer.on('app:reminder', handler)
     return () => ipcRenderer.removeListener('app:reminder', handler)
   },
+  onWindowShown: (listener: (shown: boolean) => void): (() => void) => on('app:shown', listener),
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('dialog:pickFolder'),
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('shell:openPath', path),
   defaultVaultPath: (): Promise<string> => ipcRenderer.invoke('vault:defaultPath')

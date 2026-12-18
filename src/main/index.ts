@@ -759,6 +759,12 @@ function createWindow(): void {
   // ponytail: a landing the coordinator reports after the first show at start waits for the next opening; a startup flag if that race shows up.
   mainWindow.on('show', land)
   mainWindow.on('restore', land)
+  // The page cannot see that it is hidden (backgroundThrottling is off for the voice), so the robot is told and stops drawing (060 BR-6).
+  const shown = (value: boolean) => (): void => mainWindow?.webContents.send('app:shown', value)
+  mainWindow.on('show', shown(true))
+  mainWindow.on('restore', shown(true))
+  mainWindow.on('hide', shown(false))
+  mainWindow.on('minimize', shown(false))
   // With the tray enabled, closing the window keeps the app (and its routines) running.
   mainWindow.on('close', (event) => {
     if (!quitting && settings.get().background.runInTray) {

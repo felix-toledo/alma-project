@@ -6,7 +6,7 @@ The contracts between the three processes: renderer (window), main (Electron) an
 renderer ──window.desktop (preload)──┬─ ipcRenderer.invoke ──► main        (settings, dialogs, Instagram, shell)
                                      └─ MessagePort ─────────► coordinator (RequestEnvelope / AudioEnvelope)
 renderer ◄── MessagePort ─────────── coordinator   (ResponseEnvelope, EventEnvelope)
-renderer ◄── ipcRenderer.send ────── main          (settings:changed, app:openThread, app:reminder, coordinator:*)
+renderer ◄── ipcRenderer.send ────── main          (settings:changed, app:openThread, app:reminder, app:shown, coordinator:*)
 main ──── parentPort ──► coordinator   (ParentToCoordinator)
 main ◄─── parentPort ─── coordinator   (CoordinatorToParent, incl. host.request)
 ```
@@ -49,6 +49,7 @@ Defined in `src/shared/desktop-api.ts`, built in `src/preload/index.ts`, exposed
 | `instagram.status()` / `connect()` / `disconnect()` | `Promise<InstagramStatus>` | `invoke('instagram:status' \| 'instagram:connect' \| 'instagram:disconnect')` | No arguments |
 | `onOpenThread(listener)` | `(threadId) => void` | `on('app:openThread')` | n/a |
 | `onReminder(listener)` | `({ title, body }) => void` | `on('app:reminder')` | n/a |
+| `onWindowShown(listener)` | `(shown: boolean) => void` | `on('app:shown')` | n/a |
 | `onInputRequest(listener)` | `(InputRequestView) => void` | `on('input:request')` | n/a |
 | `onInputClosed(listener)` | `(requestId, why) => void` | `on('input:closed')` | n/a |
 | `answerInput(requestId, answer)` | `(string, { value: string } | { cancel: true }) => Promise<void>` | `invoke('input:answer')` | `requestId` must be a string; the value goes to main only (spec 054) |
@@ -106,6 +107,7 @@ All `ipcMain.handle` channels go through `handle()` in `src/main/index.ts`, whic
 | `ui:prefs.apply` | `{ id, patch }` | Main applies an interface-preference change an agent proposed (spec 041); the window answers with `ui:prefs.applied` `{ id, previous }` | `ui.onPrefs` |
 | `app:openThread` | `threadId: string` | A notification was clicked, or the window opened with a pending greeting landing (spec 033) | `onOpenThread` |
 | `app:reminder` | `{ title, body }` | A `notify` with `always` (reminders, home notices): also shown in-app because OS toasts can be dropped | `onReminder` |
+| `app:shown` | `boolean` | The main window was shown or restored (`true`) or hidden or minimized (`false`); the page visibility API cannot tell because the window keeps `backgroundThrottling: false`. The robot stops drawing while hidden (060 BR-6) | `onWindowShown` |
 | `input:request` | `InputRequestView` | The coordinator raised a request for input (spec 054): the window shows the card | `onInputRequest` |
 | `input:closed` | `requestId, why` | The request ended (answered elsewhere, cancelled, expired): the card is removed and a staged sink is dropped | `onInputClosed` |
 
