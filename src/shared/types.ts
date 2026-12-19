@@ -466,6 +466,8 @@ export interface Company {
   /** Its own WhatsApp number, linked by QR (answered by the top of the org chart). */
   whatsapp: boolean
   createdAt: number
+  /** Spec 070: a rehearsal. Members carry on with marked example data and nothing leaves Alma. */
+  testMode?: boolean
 }
 
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'blocked'
@@ -500,6 +502,8 @@ export interface CompanyTask {
   threadId?: string
   /** A meeting that produced it. */
   meetingId?: string
+  /** Spec 070: born while the company was in test mode. */
+  test?: true
 }
 
 export interface MeetingTurn {

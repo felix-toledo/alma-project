@@ -134,6 +134,7 @@ export const coordinator = {
   'approval.note.cancelled': 'Cancelado',
   'approval.note.rejectedByYou': 'Rechazado por vos',
   'approval.note.readOnly': 'Solo lectura',
+  'approval.note.testMode': 'Modo prueba: no se envía nada',
   'approval.note.blocked': 'Bloqueado por el modo de aprobación',
   'approval.note.memory': 'Memoria de Alma',
   'approval.note.home': 'Control de la casa',

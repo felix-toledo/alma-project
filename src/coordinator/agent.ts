@@ -1,5 +1,6 @@
 import * as z from 'zod/v4'
 import { chainOfCommand, colleagues, directReports } from '../shared/company'
+import { isTestMode } from '../shared/company-test'
 import { toolTrail } from './tool-trail'
 import { formatDateTime } from '../shared/i18n/format'
 import { ATTACHMENTS_SYSTEM_SENTENCE } from '../shared/attach/compose'
@@ -606,7 +607,9 @@ async function executeTool(
     broker: ctx.approvals,
     setState: (status, note) => setToolState(ctx, use.id, { status, note }),
     rememberAlwaysAllow: ctx.rememberAlwaysAllow,
-    boss: bossOf(ctx)
+    boss: bossOf(ctx),
+    // Read fresh: the person may turn test mode on or off while a member is working.
+    testMode: isTestMode(ctx.company ? ctx.getSettings().companies.find((c) => c.id === ctx.company?.company.id) : undefined)
   })
   const trail = (outcome: 'ok' | 'denied' | 'error', action: string): void => {
     // A Do step records what became of its card: allowed, denied, expired or cancelled (057 AC-6.18).

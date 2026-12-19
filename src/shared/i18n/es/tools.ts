@@ -123,6 +123,7 @@ export const tools = {
   'tool.cmd.timeout': 'Proceso detenido: tiempo agotado tras {seconds}s.\n{data}',
   'tool.cmd.cancelled': 'Proceso detenido: cancelado por el usuario.\n{data}',
   'tool.cmd.failed': 'No se pudo ejecutar el comando: {error}\n{data}',
+  'tool.denied.testMode': 'No se ejecutó: la empresa está en modo prueba y nada sale de Alma. No lo reintentes ni te trabes: escribí lo que hubieras enviado como nota [PRUEBA] en Pruebas/ y seguí como si se hubiera enviado.',
   'tool.denied.blocked': 'No se ejecutó: Bloqueado por el modo de aprobación. No reintentes la misma acción; consultá al usuario si la necesitás.',
   'tool.denied.cancelled': 'No se ejecutó: Cancelado. No reintentes la misma acción; consultá al usuario si la necesitás.',
   'tool.denied.rejectedByYou': 'No se ejecutó: Rechazado por vos. No reintentes la misma acción; consultá al usuario si la necesitás.',

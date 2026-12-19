@@ -125,6 +125,15 @@
   font-weight: 600;
   letter-spacing: 0.02em;
 }
+.test-mode.on {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.test-badge {
+  align-self: flex-start;
+  border-color: var(--warn);
+  color: var(--warn);
+}
 .column-clear {
   padding: 1px 6px;
   font-size: 11px;

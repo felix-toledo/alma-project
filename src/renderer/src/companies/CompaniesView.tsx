@@ -1,6 +1,7 @@
-import { CalendarClock, MessageSquare, Network, Play, Plus, Send, Sparkles, Square, Trash2, Users, X } from 'lucide-react'
+import { CalendarClock, FlaskConical, MessageSquare, Network, Play, Plus, Send, Sparkles, Square, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Company, CompanyActor, CompanySnapshot, CompanyTask, Meeting, PendingApproval, PublicSettings, TaskStatus, Thread, ThreadSummary } from '../../../shared/types'
+import { isTestMode } from '../../../shared/company-test'
 import { Markdown } from '../components/Markdown'
 import { onEvent, request } from '../lib/coordinator'
 import { formatDateTime } from '../../../shared/i18n/format'
@@ -29,6 +30,8 @@ interface Props {
   onDeleteThread(threadId: string): void
   onOpenThread(threadId: string): void
   onOpenSettings(): void
+  /** Saves a change to one company (spec 070: the test-mode switch). */
+  onPatchCompany(company: Company): void
   /** Opens the company's vault in Conocimientos (to read minutes and documents). */
   onOpenVault(path: string, note?: string): void
 }
@@ -48,7 +51,7 @@ function useSnapshot(companyId: string | null): { snapshot: CompanySnapshot | nu
   return { snapshot, reload }
 }
 
-export function CompaniesView({ settings, companyId, threads, activeId, running, approvals, chat, onDeleteThread, onOpenThread: openThread, onOpenSettings, onOpenVault }: Props): React.JSX.Element {
+export function CompaniesView({ settings, companyId, threads, activeId, running, approvals, chat, onDeleteThread, onOpenThread: openThread, onOpenSettings, onPatchCompany, onOpenVault }: Props): React.JSX.Element {
   const tr = useT()
   const company = settings.companies.find((c) => c.id === companyId) ?? null
   const { snapshot } = useSnapshot(company?.id ?? null)
@@ -94,6 +97,16 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
           </div>
         </div>
         <div className="row">
+          <button
+            type="button"
+            className={`ghost small test-mode${isTestMode(company) ? ' on' : ''}`}
+            role="switch"
+            aria-checked={isTestMode(company)}
+            title={tr('companies.testMode.title')}
+            onClick={() => onPatchCompany({ ...company, testMode: !isTestMode(company) })}
+          >
+            <Icon icon={FlaskConical} size={14} /> {tr(isTestMode(company) ? 'companies.testMode.on' : 'companies.testMode.off')}
+          </button>
           {spend && (
             <span className={`badge${company.budgetUsd && spend.totalUsd >= company.budgetUsd * 0.8 ? ' warn' : ''}`} title={tr('companies.spendTitle')}>
               {tr('companies.spend', { total: spend.totalUsd.toFixed(2), budget: company.budgetUsd ? ` / ${company.budgetUsd}` : '' })}
@@ -290,6 +303,7 @@ function Board({ company, snapshot, settings, name, onOpenThread }: SectionProps
                     {t.due && <span title={tr('companies.due')}>⏱ {t.due}</span>}
                   </span>
                   {t.status === 'review' && t.createdBy === 'user' && <span className="badge warn small">{tr('companies.reviewMine')}</span>}
+                  {t.test && <span className="badge small test-badge">{tr('companies.testMode.badge')}</span>}
                 </button>
               ))}
             </div>

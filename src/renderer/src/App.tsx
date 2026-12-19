@@ -516,6 +516,7 @@ export function App(): React.JSX.Element {
             onOpenThread={(threadId) => void openThread(threadId)}
             onDeleteThread={(threadId) => void deleteThread(threadId)}
             onOpenSettings={() => openSettings('teams')}
+            onPatchCompany={(next) => void updateSettings({ companies: settings.companies.map((c) => (c.id === next.id ? next : c)) })}
             onOpenVault={(path, note) => {
               if (settings.activeVault !== path) switchVault(path)
               setMode('vault')

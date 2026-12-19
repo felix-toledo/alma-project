@@ -129,6 +129,8 @@ export interface AuthorizationRequest {
   rememberAlwaysAllow(toolName: string): void
   /** In a company, the agent's boss sees what goes out first; only if they agree does it reach the user. */
   boss?: { name: string; profile: AgentProfile }
+  /** Spec 070 BR-3: the agent's company is in test mode, so nothing that acts outward runs. */
+  testMode?: boolean
 }
 
 /** A refusal also carries what the model is told (English) and what the card shows, as one key (BR-18). */
@@ -139,7 +141,7 @@ export type Authorization = ({ allowed: true; note: string } | { allowed: false;
   expired?: true
 }
 
-function deny(language: Language, why: 'blocked' | 'cancelled' | 'rejectedByYou'): Authorization {
+function deny(language: Language, why: 'blocked' | 'cancelled' | 'rejectedByYou' | 'testMode'): Authorization {
   return { allowed: false, note: translate(language, `approval.note.${why}`), denial: { key: `tool.denied.${why}` } }
 }
 
@@ -213,6 +215,8 @@ export async function authorize(request: AuthorizationRequest): Promise<Authoriz
   const language = request.language ?? settings.language
   if (request.risk === 'read') return { allowed: true, note: translate(language, 'approval.note.readOnly') }
   if (settings.approvalMode === 'blocked') return deny(language, 'blocked')
+  // Spec 070 BR-3: a rehearsal sends nothing, whatever the mode, the rules or the reviewer say.
+  if (request.testMode && request.risk === 'publish') return deny(language, 'testMode')
   // Before every allowance: a call that widens what agents may do is never covered by "Always allow", the mode or the reviewer.
   if (request.alwaysAsk) return askUser(request, false, translate(language, 'settingsTool.sensitiveNote'), false)
   if (request.risk === 'memory') return { allowed: true, note: translate(language, 'approval.note.memory') }

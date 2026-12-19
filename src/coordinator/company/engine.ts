@@ -14,6 +14,7 @@ import type {
   TaskStatus,
   Usage
 } from '../../shared/types'
+import { isTestMode } from '../../shared/company-test'
 import { formatDateTime } from '../../shared/i18n/format'
 import type { Language } from '../../shared/i18n/language'
 import { type MessageKey, type ParamsArg, translate } from '../../shared/i18n/messages'
@@ -110,6 +111,11 @@ export class CompanyEngine {
     this.deps.store.log(company.id, { actor, text: companyLog(this.deps.settings().language, entry), ...refs })
   }
 
+  /** Spec 070: read fresh, a caller may hold the company as it was when its run started. */
+  private testing(company: Company): boolean {
+    return isTestMode(this.deps.settings().companies.find((c) => c.id === company.id) ?? company)
+  }
+
   snapshot(companyId: string): CompanySnapshot {
     const data = this.deps.store.data(companyId)
     return {
@@ -187,7 +193,8 @@ export class CompanyEngine {
       due: input.due,
       comments: [],
       revisions: 0,
-      meetingId: input.meetingId
+      meetingId: input.meetingId,
+      ...(this.testing(company) ? { test: true as const } : {})
     }
     this.deps.store.data(company.id).tasks.push(task)
     this.log(company, input.createdBy, { kind: 'assigned', title: task.title, assignee: this.name(company, task.assignee) }, { taskId: task.id })
@@ -323,7 +330,8 @@ export class CompanyEngine {
         description: task.description,
         assignee: this.name(company, task.assignee),
         result: task.result,
-        comments: task.comments.map((c) => ({ author: this.name(company, c.author), text: c.text }))
+        comments: task.comments.map((c) => ({ author: this.name(company, c.author), text: c.text })),
+        testMode: this.testing(company)
       })
       const { done } = this.deps.runMember(company, reviewer, this.text('company.title.review', { title: task.title }), prompt)
       void done
@@ -369,7 +377,8 @@ export class CompanyEngine {
       due: task.due,
       askedBy: this.name(company, task.createdBy),
       previousResult: task.result,
-      comments: task.comments.map((c) => ({ author: this.name(company, c.author), text: c.text }))
+      comments: task.comments.map((c) => ({ author: this.name(company, c.author), text: c.text })),
+      testMode: this.testing(company)
     })
     const { threadId, done } = this.deps.runMember(company, task.assignee, this.text('company.title.task', { title: task.title }), prompt)
     task.threadId = threadId
@@ -521,7 +530,8 @@ export class CompanyEngine {
         company: company.name,
         topic: meeting.topic,
         agenda: meeting.agenda,
-        participants: meeting.participants.map((id) => this.name(company, id))
+        participants: meeting.participants.map((id) => this.name(company, id)),
+        testMode: this.testing(company)
       })
       try {
         const { done } = this.deps.runMember(company, memberId, this.text('company.title.prep', { title: meeting.topic }), prompt, { noAsk: true })

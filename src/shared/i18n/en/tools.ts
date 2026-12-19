@@ -123,6 +123,7 @@ export const tools = {
   'tool.cmd.timeout': 'Process stopped: timed out after {seconds}s.\n{data}',
   'tool.cmd.cancelled': 'Process stopped: cancelled by the user.\n{data}',
   'tool.cmd.failed': 'Could not run the command: {error}\n{data}',
+  'tool.denied.testMode': 'Not run: the company is in test mode and nothing leaves Alma. Do not retry and do not block: write what you would have sent as a [PRUEBA] note under Pruebas/ and go on as if it had been sent.',
   'tool.denied.blocked': 'Not executed: Blocked by the approval mode. Do not retry the same action; ask the user if you need it.',
   'tool.denied.cancelled': 'Not executed: Cancelled. Do not retry the same action; ask the user if you need it.',
   'tool.denied.rejectedByYou': 'Not executed: Rejected by the user. Do not retry the same action; ask the user if you need it.',
