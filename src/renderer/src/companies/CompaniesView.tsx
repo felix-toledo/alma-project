@@ -255,8 +255,23 @@ function Board({ company, snapshot, settings, name, onOpenThread }: SectionProps
                 if (id) void request({ method: 'company.task.move', companyId: company.id, taskId: id, status: column })
               }}
             >
-              <h3>
-                {tr(`companies.col.${column}`)} <span className="muted">{tasks.length}</span>
+              <h3 className="row space">
+                <span>
+                  {tr(`companies.col.${column}`)} <span className="muted">{tasks.length}</span>
+                </span>
+                {tasks.length > 0 && (
+                  <button
+                    type="button"
+                    className="ghost small danger-text column-clear"
+                    title={tr('companies.board.clearTitle')}
+                    onClick={() =>
+                      confirm(tr('companies.board.clearConfirm', { count: tasks.length, column: tr(`companies.col.${column}`) })) &&
+                      void request({ method: 'company.task.clear', companyId: company.id, status: column }).then(() => setOpen(null))
+                    }
+                  >
+                    <Icon icon={Trash2} size={12} /> {tr('companies.board.clear')}
+                  </button>
+                )}
               </h3>
               {tasks.map((t) => (
                 <button

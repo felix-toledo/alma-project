@@ -931,6 +931,7 @@ export type CoordinatorRequest =
   | { method: 'company.task.review'; companyId: string; taskId: string; approve: boolean; comment?: string }
   | { method: 'company.task.move'; companyId: string; taskId: string; status: TaskStatus }
   | { method: 'company.task.delete'; companyId: string; taskId: string }
+  | { method: 'company.task.clear'; companyId: string; status: TaskStatus }
   | { method: 'company.meeting.create'; companyId: string; topic: string; agenda: string[]; participants: string[]; chair: string; at: number; prepHours: number }
   /** Starts now (preparing first if nobody prepared yet). */
   | { method: 'company.meeting.start'; companyId: string; meetingId: string }

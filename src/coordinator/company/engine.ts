@@ -228,6 +228,18 @@ export class CompanyEngine {
     this.changed(company.id)
   }
 
+  /** Spec 069: empties one column of the board; deletes as `remove` does and says how many. */
+  clearColumn(company: Company, status: TaskStatus): number {
+    const data = this.deps.store.data(company.id)
+    const kept = data.tasks.filter((t) => t.status !== status)
+    const count = data.tasks.length - kept.length
+    if (count === 0) return 0
+    data.tasks = kept
+    this.log(company, 'user', { kind: 'cleared', status, count })
+    this.changed(company.id)
+    return count
+  }
+
   /** The assignee reports: delivered (review), finished (done when nobody else has to check), or blocked. */
   report(company: Company, taskId: string, memberId: string, status: 'review' | 'done' | 'blocked', text: string): ToolText {
     const task = this.task(company, taskId)

@@ -103,6 +103,7 @@ export const coordinator = {
   'log.commented': 'comentó en «{title}»',
   'log.moved': 'movió «{title}» a {status}',
   'log.blocked': 'se trabó en «{title}»: {text}',
+  'log.cleared': 'limpió la columna {status}: {count} tareas borradas',
   'log.delivered': 'entregó «{title}»',
   'log.approved': 'aprobó «{title}»',
   'log.returnedToBoard': 'devolvió «{title}» por {count}ª vez: pasa al Directorio',

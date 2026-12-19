@@ -1985,6 +1985,8 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
     case 'company.task.delete':
       companies.remove(companies.company(request.companyId), request.taskId)
       return null
+    case 'company.task.clear':
+      return companies.clearColumn(companies.company(request.companyId), request.status)
     case 'company.meeting.create': {
       const { companyId, topic, agenda, participants, chair, at, prepHours } = request
       return companies.createMeeting(companies.company(companyId), { topic, agenda, participants, chair, at, prepHours, createdBy: 'user' })

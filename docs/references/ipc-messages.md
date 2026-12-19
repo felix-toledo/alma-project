@@ -221,6 +221,7 @@ All take `companyId`; an unknown company throws from `companies.company(...)`.
 | `company.task.review` | `taskId, approve, comment?` | | Approve, or send back with a comment |
 | `company.task.move` | `taskId, status: TaskStatus` | `null` | |
 | `company.task.delete` | `taskId` | `null` | |
+| `company.task.clear` | `status` | `number` (tasks deleted) | Spec 069: empties one board column |
 | `company.meeting.create` | `topic, agenda[], participants[], chair, at, prepHours` | meeting | |
 | `company.meeting.start` / `say` / `end` / `cancel` | `meetingId` (+ `text` for `say`) | `null` | Meeting control |
 | `company.simulation.list` | none | `Simulation[]` | Newest first; a run cut by closing Alma reads as interrupted (spec 067) |
