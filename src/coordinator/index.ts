@@ -2023,6 +2023,10 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
     case 'company.simulation.delete':
       simulations.delete(request.companyId, request.simulationId)
       return null
+    case 'company.simulation.meeting': {
+      const company = companies.company(request.companyId)
+      return companies.simulationMeeting(company, simulations.get(request.companyId, request.simulationId)).id
+    }
     case 'company.whatsapp.status':
       return companyChannels.get(request.companyId)?.currentStatus() ?? { state: 'off' }
     case 'company.whatsapp.logout':

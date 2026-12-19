@@ -206,6 +206,9 @@ export function ideaFromProposal(p: IdeaProposal, language: Language): string {
   return translate(language, 'simulation.proposal.idea', { title: p.title, product: end(p.product), price: end(p.price), audience: end(p.audience) })
 }
 
+/** AC-7.2, BR-18: only a run that ended with a report can go to a company meeting. */
+export const canTakeToMeeting = (sim: Pick<Simulation, 'status' | 'reportPath'>): boolean => !!sim.reportPath && (sim.status === 'done' || sim.status === 'stopped' || sim.status === 'capped')
+
 /** AC-2.5: the same order every round, the order the personas were created in. */
 export const turnOrder = (sim: Pick<Simulation, 'personas'>, _round: number): string[] => sim.personas.map((p) => p.id)
 

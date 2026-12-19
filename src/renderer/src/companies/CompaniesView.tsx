@@ -141,7 +141,7 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
         ) : tab === 'meetings' ? (
           <Meetings company={company} snapshot={snapshot} settings={settings} name={name} onOpenMinutes={(path) => onOpenVault(company.vault, path)} />
         ) : tab === 'simulations' ? (
-          <Simulations company={company} onOpenReport={(path) => onOpenVault(company.vault, path)} />
+          <Simulations company={company} meetings={snapshot.meetings} onOpenReport={(path) => onOpenVault(company.vault, path)} onOpenMeetings={() => setTab('meetings')} />
         ) : tab === 'org' ? (
           <div className="company-org">
             <OrgChart company={company} agents={settings.agents} working={snapshot.working} spend={spend?.byMember} onSelect={(id) => id && void talkTo(id)} />

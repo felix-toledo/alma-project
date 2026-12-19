@@ -1,9 +1,9 @@
 // The «Simulaciones» tab (spec 067): past runs on the left, the live feed of the chosen one on the right.
-import { FileText, Lightbulb, Play, Plus, Square, Trash2, X } from 'lucide-react'
+import { FileText, Lightbulb, Play, Plus, Repeat, Square, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from '../../../shared/i18n/format'
-import { callCount, clampSettings, type IdeaProposal, ideaFromProposal, ideaIssue, type SimModel, SIM_LIMITS, SIM_NOTES, type Simulation, type Stance } from '../../../shared/simulation'
-import type { Company } from '../../../shared/types'
+import { callCount, canTakeToMeeting, clampSettings, type IdeaProposal, ideaFromProposal, ideaIssue, type SimModel, SIM_LIMITS, SIM_NOTES, type Simulation, type Stance } from '../../../shared/simulation'
+import type { Company, Meeting } from '../../../shared/types'
 import { useLanguage, useT } from '../i18n/useT'
 import { onEvent, request } from '../lib/coordinator'
 import { Icon } from '../umbra/Icon'
@@ -27,18 +27,18 @@ function useSimulations(companyId: string): { list: Simulation[]; reload(): void
   return { list, reload }
 }
 
-export function Simulations({ company, onOpenReport }: { company: Company; onOpenReport(path: string): void }): React.JSX.Element {
+export function Simulations({ company, meetings, onOpenReport, onOpenMeetings }: { company: Company; meetings: Meeting[]; onOpenReport(path: string): void; onOpenMeetings(): void }): React.JSX.Element {
   const tr = useT()
   const language = useLanguage()
   const { list, reload } = useSimulations(company.id)
   const [open, setOpen] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<{ idea: string } | null>(null)
   const sim = list.find((s) => s.id === open) ?? list.find((s) => s.status === 'running') ?? list[0]
 
   return (
     <div className="meetings simulations">
       <div className="meeting-list">
-        <button type="button" className="primary small" onClick={() => setCreating(true)}>
+        <button type="button" className="primary small" onClick={() => setCreating({ idea: '' })}>
           <Icon icon={Plus} size={14} /> {tr('simulation.new')}
         </button>
         {list.length === 0 && <p className="small muted">{tr('simulation.empty')}</p>}
@@ -54,7 +54,10 @@ export function Simulations({ company, onOpenReport }: { company: Company; onOpe
       {sim ? (
         <SimRoom
           sim={sim}
+          meeting={[...meetings].reverse().find((m) => m.simulationId === sim.id)}
           onOpenReport={onOpenReport}
+          onOpenMeetings={onOpenMeetings}
+          onSimulate={(idea) => setCreating({ idea })}
           onDelete={() => {
             if (!confirm(tr('simulation.deleteConfirm'))) return
             void request({ method: 'company.simulation.delete', companyId: company.id, simulationId: sim.id }).then(() => {
@@ -68,16 +71,41 @@ export function Simulations({ company, onOpenReport }: { company: Company; onOpe
           <p>{tr('simulation.intro')}</p>
         </div>
       )}
-      {creating && <NewSimulation company={company} onClose={() => setCreating(false)} onCreated={(id) => setOpen(id)} />}
+      {creating && <NewSimulation company={company} initialIdea={creating.idea} onClose={() => setCreating(null)} onCreated={(id) => setOpen(id)} />}
     </div>
   )
 }
 
 const STANCE_CLASS: Record<Stance, string> = { for: 'for', against: 'against', undecided: 'undecided' }
 
-function SimRoom({ sim, onOpenReport, onDelete }: { sim: Simulation; onOpenReport(path: string): void; onDelete(): void }): React.JSX.Element {
+function SimRoom({
+  sim,
+  meeting,
+  onOpenReport,
+  onOpenMeetings,
+  onSimulate,
+  onDelete
+}: {
+  sim: Simulation
+  meeting?: Meeting
+  onOpenReport(path: string): void
+  onOpenMeetings(): void
+  onSimulate(idea: string): void
+  onDelete(): void
+}): React.JSX.Element {
   const tr = useT()
   const [fact, setFact] = useState('')
+  const [meetingError, setMeetingError] = useState('')
+  const [asking, setAsking] = useState(false)
+  // US-6: the whole company meets about this run; refused while a meeting about it is still on.
+  const meetingOn = !!meeting && meeting.status !== 'done' && meeting.status !== 'cancelled'
+  const toMeeting = (): void => {
+    setMeetingError('')
+    setAsking(true)
+    request<string>({ method: 'company.simulation.meeting', companyId: sim.companyId, simulationId: sim.id })
+      .catch((e: Error) => setMeetingError(e.message))
+      .finally(() => setAsking(false))
+  }
   const running = sim.status === 'running'
   const name = (id: string): string => sim.personas.find((p) => p.id === id)?.name ?? '?'
   // The latest stance of each persona, for the chips and the counts.
@@ -116,6 +144,11 @@ function SimRoom({ sim, onOpenReport, onDelete }: { sim: Simulation; onOpenRepor
               <Icon icon={FileText} size={14} /> {tr('simulation.openReport')}
             </button>
           )}
+          {canTakeToMeeting(sim) && !meetingOn && (
+            <button type="button" className="ghost small" onClick={toMeeting} disabled={asking} aria-busy={asking}>
+              <Icon icon={Users} size={14} /> {tr('simulation.toMeeting')}
+            </button>
+          )}
           {!running && (
             <button type="button" className="icon-button" onClick={onDelete} title={tr('simulation.delete')} aria-label={tr('simulation.delete')}>
               <Icon icon={Trash2} size="sm" />
@@ -123,6 +156,26 @@ function SimRoom({ sim, onOpenReport, onDelete }: { sim: Simulation; onOpenRepor
           )}
         </div>
       </div>
+      {meetingError && <p className="small error">{meetingError}</p>}
+      {meeting && (
+        <div className="sim-meeting">
+          <p className="sim-meeting-text small">
+            {meetingOn ? tr('simulation.meeting.running') : tr('simulation.meeting.done')}{' '}
+            <button type="button" className="link small" onClick={onOpenMeetings}>
+              {meeting.topic}
+            </button>
+          </p>
+          {meeting.revisedIdea && (
+            <>
+              <strong className="small">{tr('simulation.revised.title')}</strong>
+              <p className="sim-meeting-text">{meeting.revisedIdea}</p>
+              <button type="button" className="primary small" onClick={() => onSimulate(meeting.revisedIdea as string)}>
+                <Icon icon={Repeat} size={14} /> {tr('simulation.revised.simulate')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {sim.personas.length > 0 && (
         <>
           <div className="meeting-people">
@@ -197,9 +250,9 @@ function SimRoom({ sim, onOpenReport, onDelete }: { sim: Simulation; onOpenRepor
   )
 }
 
-function NewSimulation({ company, onClose, onCreated }: { company: Company; onClose(): void; onCreated(id: string): void }): React.JSX.Element {
+function NewSimulation({ company, initialIdea, onClose, onCreated }: { company: Company; initialIdea: string; onClose(): void; onCreated(id: string): void }): React.JSX.Element {
   const tr = useT()
-  const [idea, setIdea] = useState('')
+  const [idea, setIdea] = useState(initialIdea)
   const [notes, setNotes] = useState<string[]>([])
   const [chosen, setChosen] = useState<string[]>([])
   const [settings, setSettings] = useState(clampSettings({}))

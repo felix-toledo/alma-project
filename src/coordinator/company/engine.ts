@@ -19,6 +19,7 @@ import type { Language } from '../../shared/i18n/language'
 import { type MessageKey, type ParamsArg, translate } from '../../shared/i18n/messages'
 import { namesOf, resolveName } from '../../shared/i18n/names'
 import { proposePrompt } from '../prompts/simulation'
+import { canTakeToMeeting, cutWords, type Simulation } from '../../shared/simulation'
 import { askPrompt, MEETING_BOARD_SPOKE, MEETING_OPEN, MINUTES_SYSTEM, meetingClosePoint, meetingMemberPoint, meetingNextPoint, meetingPrepPrompt, meetingSystem, meetingTurnPrompt, minutesPrompt, reviewPrompt, taskPrompt } from '../prompts/company'
 import type { ToolText } from '../../shared/types'
 import { ToolError } from '../tools/types'
@@ -407,6 +408,27 @@ export class CompanyEngine {
     }
   }
 
+  /** Spec 067 US-6: the whole company meets at once about a finished simulation; the minutes add the adjusted idea (AC-7.1, BR-19). */
+  simulationMeeting(company: Company, sim: Simulation): Meeting {
+    if (!canTakeToMeeting(sim)) throw new Error(this.text('error.simulationMeeting'))
+    const chair = this.head(company)
+    if (!chair) throw new Error(this.text('error.simulationNoHead'))
+    const report = sim.reportPath ?? ''
+    const meeting = this.createMeeting(company, {
+      topic: this.text('simulation.meeting.topic', { idea: cutWords(sim.idea.split('\n')[0], 60) }),
+      agenda: [this.text('simulation.meeting.point1', { report }), this.text('simulation.meeting.point2'), this.text('simulation.meeting.point3')],
+      participants: company.members.map((m) => m.id),
+      chair,
+      at: Date.now(),
+      prepHours: 0,
+      createdBy: 'user',
+      simulationId: sim.id,
+      simulationIdea: sim.idea
+    })
+    this.startNow(company, meeting.id)
+    return meeting
+  }
+
   // ---------------------------------------------------------------------------
   // Meetings
 
@@ -575,13 +597,13 @@ export class CompanyEngine {
     const chair = this.deps.settings().agents.find((a) => a.id === meeting.chair)
     const roster = meeting.participants.map((id) => `${id} = ${this.name(company, id)}`).join('\n')
     const transcript = meeting.transcript.map((t) => `${this.name(company, t.speaker)}: ${t.text}`).join('\n\n')
-    let parsed: { summary?: string; decisions?: string[]; actions?: { owner: string; title: string; description?: string; due?: string }[] } = {}
+    let parsed: { summary?: string; decisions?: string[]; revisedIdea?: string; actions?: { owner: string; title: string; description?: string; due?: string }[] } = {}
     if (chair) {
       try {
         const { text, usage } = await this.deps.complete(
           chair,
           MINUTES_SYSTEM,
-          minutesPrompt({ topic: meeting.topic, company: company.name, roster, transcript })
+          minutesPrompt({ topic: meeting.topic, company: company.name, roster, transcript, idea: meeting.simulationIdea })
         )
         if (usage) this.recordUsage(company, chair.id, chair.provider, usage)
         parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
@@ -590,6 +612,7 @@ export class CompanyEngine {
       }
     }
     meeting.decisions = parsed.decisions ?? []
+    if (meeting.simulationId && typeof parsed.revisedIdea === 'string' && parsed.revisedIdea.trim()) meeting.revisedIdea = parsed.revisedIdea.trim()
     const actions = (parsed.actions ?? []).filter((a) => meeting.participants.includes(a.owner) && a.title)
     const date = new Date(meeting.at)
     const path = minutesPath(this.deps.settings().language, date, meeting.topic, (name) => this.deps.noteExists?.(company, name) ?? false)
@@ -601,7 +624,8 @@ export class CompanyEngine {
       summary: parsed.summary ?? '',
       decisions: meeting.decisions,
       actions: actions.map((a) => ({ title: a.title, owner: this.name(company, a.owner), due: a.due })),
-      transcript: meeting.transcript.map((t) => ({ speaker: this.name(company, t.speaker), text: t.text }))
+      transcript: meeting.transcript.map((t) => ({ speaker: this.name(company, t.speaker), text: t.text })),
+      revisedIdea: meeting.revisedIdea
     })
     try {
       await this.deps.writeNote(company, path, note)

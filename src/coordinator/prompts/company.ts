@@ -82,5 +82,5 @@ export const askPrompt = (from: string, question: string): string => `${from} as
 
 export const MINUTES_SYSTEM = 'You write the minutes of a meeting. Answer ONLY with valid JSON, with no text around it.'
 
-export const minutesPrompt = (m: { topic: string; company: string; roster: string; transcript: string }): string =>
-  `Meeting “${m.topic}” of ${m.company}.\nParticipants (id = name):\n${m.roster}\n\nTranscript:\n${m.transcript}\n\nReturn {"summary": "3-5 sentences", "decisions": ["…"], "actions": [{"owner": "id of a participant", "title": "…", "description": "what exactly to do", "due": "date or empty"}]}. Only actions that were agreed.`
+export const minutesPrompt = (m: { topic: string; company: string; roster: string; transcript: string; idea?: string }): string =>
+  `Meeting “${m.topic}” of ${m.company}.\nParticipants (id = name):\n${m.roster}\n\nTranscript:\n${m.transcript}\n\n${m.idea ? `The meeting discussed the result of a simulation of this idea:\n${m.idea}\n\n` : ''}Return {"summary": "3-5 sentences", "decisions": ["…"], "actions": [{"owner": "id of a participant", "title": "…", "description": "what exactly to do", "due": "date or empty"}]${m.idea ? ', "revisedIdea": "the idea rewritten with what was agreed: product, price and audience, in whole sentences, ready to simulate again"' : ''}}. Only actions that were agreed.`

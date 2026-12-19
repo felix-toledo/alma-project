@@ -82,6 +82,8 @@ export interface MinutesInput {
   decisions: string[]
   actions: { title: string; owner: string; due?: string }[]
   transcript: { speaker: string; text: string }[]
+  /** Spec 067 US-6: the idea as the meeting left it. */
+  revisedIdea?: string
 }
 
 /** The minutes of a meeting as a markdown note: headings follow the language, what people said stays as said. */
@@ -95,6 +97,7 @@ export function minutesNote(language: Language, minutes: MinutesInput): string {
     minutes.summary,
     `## ${translate(language, 'minutes.decisions')}`,
     ...(minutes.decisions.length ? minutes.decisions.map((d) => `- ${d}`) : [none]),
+    ...(minutes.revisedIdea ? [`## ${translate(language, 'minutes.revisedIdea')}`, minutes.revisedIdea] : []),
     `## ${translate(language, 'minutes.tasks')}`,
     ...(minutes.actions.length ? minutes.actions.map((a) => `- [ ] ${a.title} — ${a.owner}${a.due ? ` ${translate(language, 'minutes.due', { due: a.due })}` : ''}`) : [none]),
     `## ${translate(language, 'minutes.prep')}`,

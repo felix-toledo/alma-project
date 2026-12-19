@@ -94,6 +94,11 @@ export class SimulationRunner {
     renameSync(`${file}.tmp`, file)
   }
 
+  /** One simulation, for a meeting about it (spec 067 US-6). */
+  get(companyId: string, id: string): Simulation {
+    return this.find(companyId, id)
+  }
+
   private find(companyId: string, id: string): Simulation {
     const sim = this.list(companyId).find((s) => s.id === id)
     if (!sim) throw new Error(translate(this.deps.language(), 'error.simulationUnknown'))

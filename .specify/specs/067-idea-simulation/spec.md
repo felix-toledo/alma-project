@@ -4,7 +4,7 @@ status: ready
 
 # 067 — Idea simulation in Companies
 
-<!-- US-5 added on 2026-12-18 at the owner's request: «que la empresa primero genere un producto X o una idea, y esa idea vaya a la simulación… porque ahora es una idea random» (Q14–Q17 answered the same day). Amended again on 2026-12-18 after the second run: posts that reached 80 words were cut mid-sentence; the owner ruled that nothing is ever cut (BR-4, AC-2.6, AC-4.6). Amended on 2026-12-18 after the owner's first real run (3 people, 1 round, Haiku): one turn failed, texts were cut mid-word, the stance table showed as raw text and «Ver informe» opened the vault without the note (AC-2.6, AC-4.6, AC-4.7, BR-14). Set ready by the owner on 2026-12-18 after answering all 13 questions. Written on 2026-12-18 from the owner's request (translated, by voice): "a button inside Companies with the feature of that GitHub repo where many people interact and give their opinion on the idea: the company produces an idea or a piece of information, you simulate it with the button, and you can watch everything that happens, the discussions and all". The repo is MiroFish (github.com/666ghj/MiroFish), confirmed by the owner. Facts read from its README the same day: a Python backend on OASIS (CAMEL-AI), memory in Zep Cloud (a cloud service with its own key), AGPL-3.0, "high consumption", "try fewer than 40 rounds first". The owner chose to rebuild the idea inside Alma, not to embed or run MiroFish: no MiroFish code, no Python service, no cloud memory, no licence coupling. He asked that the number of people, rounds and the rest be configurable in the section itself. Facts about Alma read from docs/modules/companies.md, src/coordinator/company/engine.ts (meetings: one model call per turn, no tools, low effort) and src/shared/dream/model.ts (ECONOMY_MODELS, pickDreamModel, wouldCross: the cheapest keyed model and a nano-dollar cap check, spec 033). -->
+<!-- US-6 added on 2026-12-18 at the owner's request: «esa idea vuelve a la empresa como feedback… y que tienen reuniones» (Q18–Q21 answered the same day). US-5 added on 2026-12-18 at the owner's request: «que la empresa primero genere un producto X o una idea, y esa idea vaya a la simulación… porque ahora es una idea random» (Q14–Q17 answered the same day). Amended again on 2026-12-18 after the second run: posts that reached 80 words were cut mid-sentence; the owner ruled that nothing is ever cut (BR-4, AC-2.6, AC-4.6). Amended on 2026-12-18 after the owner's first real run (3 people, 1 round, Haiku): one turn failed, texts were cut mid-word, the stance table showed as raw text and «Ver informe» opened the vault without the note (AC-2.6, AC-4.6, AC-4.7, BR-14). Set ready by the owner on 2026-12-18 after answering all 13 questions. Written on 2026-12-18 from the owner's request (translated, by voice): "a button inside Companies with the feature of that GitHub repo where many people interact and give their opinion on the idea: the company produces an idea or a piece of information, you simulate it with the button, and you can watch everything that happens, the discussions and all". The repo is MiroFish (github.com/666ghj/MiroFish), confirmed by the owner. Facts read from its README the same day: a Python backend on OASIS (CAMEL-AI), memory in Zep Cloud (a cloud service with its own key), AGPL-3.0, "high consumption", "try fewer than 40 rounds first". The owner chose to rebuild the idea inside Alma, not to embed or run MiroFish: no MiroFish code, no Python service, no cloud memory, no licence coupling. He asked that the number of people, rounds and the rest be configurable in the section itself. Facts about Alma read from docs/modules/companies.md, src/coordinator/company/engine.ts (meetings: one model call per turn, no tools, low effort) and src/shared/dream/model.ts (ECONOMY_MODELS, pickDreamModel, wouldCross: the cheapest keyed model and a nano-dollar cap check, spec 033). -->
 
 **Depends on:** 007 (companies: engine, vault), 033 (economy model table and cap arithmetic).
 
@@ -23,6 +23,7 @@ A small business decides alone: the owner and one or two people, with no second 
 - **US-2** As a company owner, I want to watch the discussion as it happens and drop in a new fact, so that I understand why opinions move and can try "what if".
 - **US-3** As a company owner, I want to set how many people, how many rounds, which model and how much it may cost, so that a simulation never spends more than I accept.
 - **US-5** As a company owner, I want the company itself to propose what to simulate, from what it is and what it knows, so that I test the products the company would really launch, not a random idea.
+- **US-6** As a company owner, I want the company to meet about a finished simulation and adjust the idea, so that the feedback goes back into the company and the next simulation tests a better version.
 - **US-4** As a company owner, I want a report at the end, kept with the company, so that I can read it again and share it.
 
 ## 5. Acceptance criteria
@@ -52,6 +53,10 @@ A small business decides alone: the owner and one or two people, with no second 
 - **AC-6.2** (US-5) Given the three proposals, when the person picks one, then the idea field is filled with it, still editable, and nothing runs until the person presses Simular.
 - **AC-6.3** (US-5) Given the company or its head over the monthly budget, or a company with no members, when the person asks for proposals, then nothing runs and the form says why.
 - **AC-6.4** (US-5) Given the head's answer is not three readable proposals, then the form says the ideas could not be read and the idea field is untouched.
+- **AC-7.1** (US-6) Given a finished, stopped or capped simulation with a report, when the person presses «Llevar a reunión», then a meeting starts at once with every member, chaired by the head, with no preparation time, whose agenda points to the report note.
+- **AC-7.2** (US-6) Given a running simulation, or one without a report, then «Llevar a reunión» is not offered and the request is refused.
+- **AC-7.3** (US-6) Given that meeting ends, then its minutes hold the summary, decisions and tasks like any meeting plus «Idea ajustada»: the idea rewritten with what was agreed (product, price, audience, in whole sentences).
+- **AC-7.4** (US-6) Given a simulation whose meeting produced an adjusted idea, when the person opens that simulation, then the adjusted idea shows there with «Simular la idea ajustada», which opens the new-simulation form with it, editable.
 
 ## 6. Business rules
 - **BR-1** A simulation is started only by the person, from the «Simulaciones» tab; no agent, routine or channel can start one (Q9).
@@ -71,6 +76,9 @@ A small business decides alone: the owner and one or two people, with no second 
 - **BR-15** Proposals come from the company's head (Q14): one run of its agent, without asking anything, with its own tools to read the company vault; its spend counts against the company's monthly budget like any run of a member (the simulation that follows keeps its own cap, BR-6).
 - **BR-16** The flow is propose, review, simulate (Q15): proposing never starts a simulation by itself; the person picks and may edit.
 - **BR-17** Exactly three proposals each time (Q16), each with product, price and target audience (Q17); a proposal is new to the company, fitted to its mission and goals.
+- **BR-18** A simulation goes to a meeting only when the person asks (Q18): «Llevar a reunión» on the finished run; never by itself.
+- **BR-19** That meeting is an ordinary company meeting (spec 007): all members (Q19), the head chairs, it starts at once with 0 preparation hours (Q21); its spend is the members' and counts against the company's monthly budget.
+- **BR-20** Its minutes add the adjusted idea (Q20); the adjusted idea is only a proposal for a new simulation, never simulated by itself (BR-16).
 
 ## 7. Constraints and risks
 - Layers: pure rules (limits, estimate, order, parsing a turn, report text) in `shared`; the runner in `coordinator/company`; the tab in `renderer/src/companies`.
@@ -95,4 +103,8 @@ A small business decides alone: the owner and one or two people, with no second 
 - [x] Q15 How does it flow? **Answered by the owner on 2026-12-18:** propose, review, then simulate (BR-16).
 - [x] Q16 How many proposals? **Answered by the owner on 2026-12-18:** three to choose from (BR-17).
 - [x] Q17 What does a proposal hold? **Answered by the owner on 2026-12-18:** product, price and target audience (BR-17).
+- [x] Q18 How does the feedback go back to the company? **Answered by the owner on 2026-12-18:** a «Llevar a reunión» button on the finished simulation (BR-18).
+- [x] Q19 Who attends? **Answered by the owner on 2026-12-18:** every member (BR-19).
+- [x] Q20 What comes out? **Answered by the owner on 2026-12-18:** minutes, tasks and an adjusted idea ready to simulate again (BR-20).
+- [x] Q21 When does it start? **Answered by the owner on 2026-12-18:** at once (BR-19).
 - [x] Q13 A run cut by closing Alma? **Answered by the owner on 2026-12-18:** shown as interrupted, without a report and without any call at start-up (BR-12).

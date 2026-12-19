@@ -65,5 +65,16 @@ export const simulation = {
   'simulation.proposeHint': 'Pick one: it is copied into the idea and you can edit it before simulating.',
   'simulation.company.title': 'Ideas to simulate',
   'error.simulationNoHead': 'The company has no positions to propose ideas.',
-  'error.simulationProposals': 'The company’s ideas could not be read. Try again.'
+  'error.simulationProposals': 'The company’s ideas could not be read. Try again.',
+  'simulation.meeting.topic': 'Simulation result: {idea}',
+  'simulation.meeting.point1': 'What the simulated audience said: read the report {report} in the company vault',
+  'simulation.meeting.point2': 'What we change in the idea: product, price and audience',
+  'simulation.meeting.point3': 'Next steps and who takes them',
+  'simulation.toMeeting': 'Take to a meeting',
+  'simulation.meeting.running': 'The company is meeting about this simulation. Follow it in Meetings.',
+  'simulation.meeting.done': 'The company met about this simulation.',
+  'simulation.revised.title': 'Idea adjusted in the meeting',
+  'simulation.revised.simulate': 'Simulate the adjusted idea',
+  'minutes.revisedIdea': 'Adjusted idea',
+  'error.simulationMeeting': 'Only a finished simulation with a report can go to a meeting.'
 } as const

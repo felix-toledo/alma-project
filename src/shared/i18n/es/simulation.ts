@@ -65,5 +65,16 @@ export const simulation = {
   'simulation.proposeHint': 'Elegí una: se copia en la idea y la podés editar antes de simular.',
   'simulation.company.title': 'Ideas para simular',
   'error.simulationNoHead': 'La empresa no tiene puestos para proponer ideas.',
-  'error.simulationProposals': 'No se pudieron leer las ideas de la empresa. Probá de nuevo.'
+  'error.simulationProposals': 'No se pudieron leer las ideas de la empresa. Probá de nuevo.',
+  'simulation.meeting.topic': 'Resultado de la simulación: {idea}',
+  'simulation.meeting.point1': 'Qué dijo el público simulado: leer el informe {report} del vault de la empresa',
+  'simulation.meeting.point2': 'Qué cambiamos de la idea: producto, precio y público',
+  'simulation.meeting.point3': 'Próximos pasos y quién se encarga',
+  'simulation.toMeeting': 'Llevar a reunión',
+  'simulation.meeting.running': 'La empresa se está reuniendo sobre esta simulación. Seguila en Reuniones.',
+  'simulation.meeting.done': 'La empresa se reunió sobre esta simulación.',
+  'simulation.revised.title': 'Idea ajustada en la reunión',
+  'simulation.revised.simulate': 'Simular la idea ajustada',
+  'minutes.revisedIdea': 'Idea ajustada',
+  'error.simulationMeeting': 'Solo una simulación terminada y con informe se puede llevar a reunión.'
 } as const

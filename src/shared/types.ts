@@ -528,6 +528,10 @@ export interface Meeting {
   minutesPath?: string
   decisions?: string[]
   createdBy: CompanyActor
+  /** Spec 067 US-6: the simulation this meeting discusses and its idea; the minutes add the adjusted idea. */
+  simulationId?: string
+  simulationIdea?: string
+  revisedIdea?: string
 }
 
 export interface CompanyActivity {
@@ -941,6 +945,7 @@ export type CoordinatorRequest =
   | { method: 'company.simulation.fact'; companyId: string; simulationId: string; text: string }
   | { method: 'company.simulation.stop'; companyId: string; simulationId: string }
   | { method: 'company.simulation.delete'; companyId: string; simulationId: string }
+  | { method: 'company.simulation.meeting'; companyId: string; simulationId: string }
   | { method: 'company.whatsapp.status'; companyId: string }
   | { method: 'company.whatsapp.logout'; companyId: string }
   | { method: 'voice.status' }

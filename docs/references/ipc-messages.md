@@ -230,6 +230,7 @@ All take `companyId`; an unknown company throws from `companies.company(...)`.
 | `company.simulation.start` | `idea, notes[], settings, model?` | `Simulation` | Checks the idea and the model, then runs in the background |
 | `company.simulation.fact` | `simulationId, text` | `null` | A new fact, from the next round |
 | `company.simulation.stop` / `delete` | `simulationId` | `null` | Stop writes the report; delete keeps the note |
+| `company.simulation.meeting` | `simulationId` | `string` (meeting id) | The whole company meets at once about a finished run; the minutes add the adjusted idea (spec 067 US-6) |
 | `company.whatsapp.status` | none | `WhatsAppStatus` | `{ state: 'off' }` if no session exists |
 | `company.whatsapp.logout` | none | `null` | |
 
