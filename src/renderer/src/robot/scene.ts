@@ -326,14 +326,16 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   }
   body.add(scarf)
   const bowtie = new THREE.Group()
+  // Its own material: the person's cloth colour normally, red over the office outfit so it stands out on the chest.
+  const bowM = clothM.clone()
   for (const s of [-1, 1]) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 20), clothM)
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 20), bowM)
     c.rotation.z = (s * Math.PI) / 2
     c.position.x = 0.09 * s
     c.scale.set(1, 1, 0.6)
     bowtie.add(c)
   }
-  bowtie.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), clothM))
+  bowtie.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), bowM))
   bowtie.position.set(0, 0.3, 0.44)
   body.add(bowtie)
   const vest = new THREE.Mesh(new THREE.SphereGeometry(0.725, 48, 36, Math.PI * 0.62, Math.PI * 1.76, Math.PI * 0.2, Math.PI * 0.62), clothM)
@@ -560,6 +562,8 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     // Under the head the tie hides from the camera, so the office one sits lower on the chest and larger.
     bowtie.position.set(0, c === 'office' ? 0.16 : 0.3, c === 'office' ? 0.55 : 0.44)
     bowtie.scale.setScalar(c === 'office' ? 1.3 : 1)
+    if (c === 'office') bowM.color.setHex(0xc8363e)
+    else bowM.color.copy(clothM.color)
   }
   setLook(look)
 
@@ -706,10 +710,12 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       let x = writing ? -1.1 + Math.sin(t * 18 + i * 3) * 0.12 : 0
       // The right hand goes up to the bow tie and gives it a small tug.
       const tug = s > 0 ? officeGesture(now - officeAt, reduce) : 0
+      // The shoulder and the forward swing lead, so the hand rises in front of the body rather than through it.
+      const lead = Math.min(1, tug * 1.6)
+      p.position.set(0.78 * s - 0.25 * lead, 0.05 + 0.1 * lead, 0.35 * lead)
       if (tug > 0) {
-        // Raised (z) and swung forward (x) so the hand ends in front of the chest, at the bow tie.
-        r = lerp(r, -2.2, tug)
-        x = lerp(x, 1.37 + Math.sin(now / 45) * 0.08, tug)
+        r = lerp(r, -2.11, tug)
+        x = lerp(x, 1.53 + Math.sin(now / 45) * 0.08, lead)
       }
       p.rotation.z = lerp(p.rotation.z, r, tug > 0 ? 0.3 : 0.1)
       p.rotation.x = lerp(p.rotation.x, x, 0.2)
