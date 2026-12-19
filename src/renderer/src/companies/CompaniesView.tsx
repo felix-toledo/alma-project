@@ -7,6 +7,7 @@ import { formatDateTime } from '../../../shared/i18n/format'
 import { useLanguage, useT } from '../i18n/useT'
 import { relativeTime } from '../lib/format'
 import { Icon } from '../umbra/Icon'
+import { MeetingScene } from './MeetingScene'
 import { initials, OrgChart } from './OrgChart'
 import { Simulations } from './Simulations'
 import './companies.css'
@@ -499,6 +500,7 @@ function MeetingRoom({ meeting, company, name, working, onOpenMinutes }: { meeti
           )}
         </div>
       </div>
+      <MeetingScene key={meeting.id} meeting={meeting} working={working} name={name} />
       <div className="meeting-people">
         {meeting.participants.map((id) => (
           <span key={id} className={`person${working.includes(id) ? ' speaking' : ''}`} title={meeting.prep[id] ? tr('companies.meeting.prepared') : tr('companies.meeting.notPrepared')}>

@@ -309,6 +309,121 @@
 .person.speaking {
   border-color: var(--company);
 }
+/* Spec 068: the meeting drawn as a room of little robots. */
+.meeting-scene-wrap {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meeting-scene {
+  position: relative;
+  height: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse at 50% 60%, var(--bg-elev-2), transparent 75%);
+  overflow: hidden;
+}
+.meeting-scene svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.scene-table {
+  fill: var(--bg-elev-2);
+  stroke: var(--border);
+  stroke-width: 1.5;
+}
+.scene-chair {
+  fill: var(--bg-hover);
+  stroke: var(--border);
+}
+.scene-body {
+  fill: hsl(var(--hue) 55% 58%);
+}
+.scene-skull {
+  fill: var(--text);
+}
+.scene-screen {
+  fill: var(--bg);
+}
+.scene-eye,
+.scene-mouth {
+  fill: var(--accent);
+}
+.scene-antenna {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.scene-light {
+  fill: var(--text-muted);
+}
+.scene-bow {
+  fill: var(--danger);
+}
+.scene-name {
+  fill: var(--text-muted);
+  font-size: 8.5px;
+}
+.scene-head {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 0.35s var(--ease);
+}
+.scene-robot.speaking .scene-light {
+  fill: var(--accent);
+  animation: scene-light 1.2s ease-in-out infinite;
+}
+.scene-robot.speaking .scene-skull {
+  filter: drop-shadow(0 0 5px var(--accent));
+}
+.scene-robot.speaking .scene-name {
+  fill: var(--text);
+}
+.scene-robot.speaking .scene-mouth {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: scene-talk 0.32s ease-in-out infinite alternate;
+}
+.scene-arm {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+.scene-robot.closing .scene-arm {
+  animation: scene-close 1.2s var(--ease) 2;
+}
+.scene-bubble {
+  position: absolute;
+  z-index: 1;
+  max-width: 230px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  font-size: 11.5px;
+  line-height: 1.35;
+  transform: translate(-50%, -100%);
+  animation: scene-bubble 0.25s var(--ease);
+}
+.scene-bubble.below {
+  transform: translate(-50%, 0);
+  animation-name: scene-bubble-below;
+}
+@keyframes scene-light {
+  50% { opacity: 0.4; }
+}
+@keyframes scene-talk {
+  to { transform: scaleY(2.6); }
+}
+@keyframes scene-close {
+  50% { transform: rotate(-150deg); }
+}
+@keyframes scene-bubble {
+  from { opacity: 0; transform: translate(-50%, -90%); }
+}
+@keyframes scene-bubble-below {
+  from { opacity: 0; transform: translate(-50%, -10%); }
+}
 .agenda {
   margin: 0;
   padding-left: 20px;
