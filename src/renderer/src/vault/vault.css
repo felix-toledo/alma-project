@@ -500,8 +500,14 @@
   flex-direction: column;
   gap: 8px;
   width: min(360px, 90vw);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  /* The gaps between toasts must not block the view under them. */
+  pointer-events: none;
 }
 .reminder-toast {
+  pointer-events: auto;
+  flex: none;
   display: flex;
   align-items: flex-start;
   gap: 10px;
