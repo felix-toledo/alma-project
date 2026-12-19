@@ -1,7 +1,7 @@
 import type { LiveEvent, VoiceState } from './types'
 
 export type RobotMood = 'idle' | 'listening' | 'thinking' | 'writing' | 'working' | 'speaking' | 'happy'
-export type RobotCostume = 'none' | 'home' | 'company'
+export type RobotCostume = 'none' | 'home' | 'company' | 'office'
 export type RobotHat = 'none' | 'cap' | 'tophat' | 'crown' | 'bow'
 export type RobotNeck = 'none' | 'scarf' | 'bowtie'
 export type RobotCorner = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
@@ -141,8 +141,10 @@ export function trackActivity(a: RobotActivity, event: LiveEvent, now: number): 
 }
 
 /** The robot's action and outfit: a voice turn decides the action; a chat run shows thinking, writing or working. */
-export function robotState(voice: VoiceState, running: boolean, a: RobotActivity, now: number): { mood: RobotMood; costume: RobotCostume } {
-  const costume = a.costume !== 'none' && (running || now - a.costumeAt < ROBOT_TIMING.costume) ? a.costume : 'none'
+export function robotState(voice: VoiceState, running: boolean, a: RobotActivity, now: number, section?: string): { mood: RobotMood; costume: RobotCostume } {
+  const byTool = a.costume !== 'none' && (running || now - a.costumeAt < ROBOT_TIMING.costume) ? a.costume : 'none'
+  // Spec 060 BR-8: Companies dresses the robot for the office; a tool's outfit in progress still wins.
+  const costume: RobotCostume = byTool === 'none' && section === 'companies' ? 'office' : byTool
   const byVoice = robotMood(voice, false)
   if (byVoice !== 'idle') return { mood: byVoice, costume }
   if (running) {
@@ -152,6 +154,15 @@ export function robotState(voice: VoiceState, running: boolean, a: RobotActivity
   }
   if (now - a.finishedAt < ROBOT_TIMING.happy) return { mood: 'happy', costume }
   return { mood: 'idle', costume }
+}
+
+/** How long the robot takes to straighten its bow tie on entering Companies (spec 060 AC-5.3). */
+export const OFFICE_GESTURE_MS = 1200
+
+/** How far the hand is raised to the bow tie, 0 to 1, a given time after the office outfit went on; none under reduced motion. */
+export function officeGesture(elapsed: number, reduced: boolean): number {
+  if (reduced || elapsed <= 0 || elapsed >= OFFICE_GESTURE_MS) return 0
+  return Math.sin((Math.PI * elapsed) / OFFICE_GESTURE_MS)
 }
 
 /** A hat sits where the antenna is, so the antenna hides; the halo rises above a tall hat. */

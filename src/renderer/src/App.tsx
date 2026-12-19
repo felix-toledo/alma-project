@@ -582,7 +582,7 @@ export function App(): React.JSX.Element {
       )}
       <BrowserDock panel={panel} />
       {settings && <VoiceLayer settings={settings} status={state.voice} />}
-      <RobotDock voice={state.voice.state} running={state.running.length > 0} />
+      <RobotDock voice={state.voice.state} running={state.running.length > 0} section={mode} />
       <InputRequests />
       {reminders.length > 0 && (
         <div className="reminder-stack" role="status" aria-live="assertive">

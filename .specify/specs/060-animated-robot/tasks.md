@@ -13,3 +13,5 @@
 - [x] **T6** (AC-4.1 to AC-4.4) `scene.ts` uses those rules: 30 fps gate, stop and restart on `visibilitychange` (listener removed in `dispose`), pixel ratio cap, slower animation under reduced motion
 - [ ] **T7** (AC-4.5) [manual] Owner's check on his PC: Task Manager and Core Temp with Alma idle
 - [x] **T8** (AC-4.6, BR-4) `robotReducedMotion` in `src/shared/robot.ts`, test first; the scene stops reading `data-motion`
+- [x] **T9** (US-5, AC-5.1–5.3, BR-8) `RobotCostume` 'office', `robotState` takes the section, `officeGesture`; scene shows bow tie and briefcase and plays the gesture; failing tests first in `tests/robot.test.ts`
+- [ ] **T10** (AC-5.4) [manual] Owner's look in Companies

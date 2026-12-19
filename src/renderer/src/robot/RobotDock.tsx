@@ -10,7 +10,7 @@ import { useRobotLook } from './useRobotLook'
 import './robot.css'
 
 /** Floating robot in a corner of the window that acts out what Alma is doing. */
-export function RobotDock({ voice, running }: { voice: VoiceState; running: boolean }): React.JSX.Element | null {
+export function RobotDock({ voice, running, section }: { voice: VoiceState; running: boolean; section?: string }): React.JSX.Element | null {
   const t = useT()
   const look = useRobotLook()
   const light = usePerformance()
@@ -35,7 +35,7 @@ export function RobotDock({ voice, running }: { voice: VoiceState; running: bool
   }, [])
 
   if (!performanceView(light, { motion: true, robotVisible: look.visible }).robot) return null
-  const { mood, costume } = robotState(voice, running, activity.current, now)
+  const { mood, costume } = robotState(voice, running, activity.current, now, section)
   return (
     <div className={`robot-dock ${look.corner} ${look.size}`}>
       <AlmaRobot look={look} mood={mood} costume={costume} label={t(`ambience.robot.mood.${mood}`)} />

@@ -4,7 +4,7 @@ status: ready
 
 # 060 — Alma's animated robot
 
-<!-- Retroactive spec, written on 2026-12-16. A contributor's commit (ca8aed1, "feat(ui): animated 3D robot that acts out what Alma is doing") landed with no spec. The owner wants it in 1.0.0 but smaller (about 60% of the first size, done in `robot.css`). This describes what the code does today; it invents no rule. Facts read from `src/shared/robot.ts`, `src/renderer/src/robot/*`, `tests/robot.test.ts`. -->
+<!-- US-5 added on 2026-12-18 at the owner's request: «algún skin de cuando se está reuniendo… cuando es empresarial»; answers: in Companies, bow tie and briefcase, straightens the bow tie. Retroactive spec, written on 2026-12-16. A contributor's commit (ca8aed1, "feat(ui): animated 3D robot that acts out what Alma is doing") landed with no spec. The owner wants it in 1.0.0 but smaller (about 60% of the first size, done in `robot.css`). This describes what the code does today; it invents no rule. Facts read from `src/shared/robot.ts`, `src/renderer/src/robot/*`, `tests/robot.test.ts`. -->
 
 **Depends on:** none; the robot only listens to the live events the window already receives (`run.started`, `stream.text`, `stream.tool`, `run.finished`) and to the voice state.
 
@@ -24,6 +24,8 @@ Alma works in the background and the window gives little sign of life while she 
 - **US-4** As the person, I want the robot to cost almost nothing while nobody is looking at it, so that Alma left open does not keep the processor at 100 % and the PC at 90 °C (owner's report, 2026-12-18: CPU at 100 % and 90-96 °C at rest; DevTools showed the robot's `frame` loop drawing at 60 fps forever, also minimized).
 - **US-3** As the maintainer, I want the rules (look validation, mood, outfit, timing) in pure functions with tests, so that the scene holds only drawing.
 
+- **US-5** As the person, I want the robot to dress for business in Companies, with a bow tie and a briefcase, and to straighten the bow tie when I come in, so that the company part of Alma feels like its own place (owner, 2026-12-18).
+
 ## 5. Acceptance criteria
 - **AC-1.1** (US-1) Given the voice state and whether a chat run is going, then the mood is `listening` while recording, `speaking` while speaking, `thinking` while transcribing or thinking or while a run is going, else `idle`; the voice turn wins over a chat run. Test: tests/robot.test.ts › "follows the voice turn first, then a running chat"
 - **AC-1.2** (US-1) Given a running chat, then the robot is `thinking`, becomes `writing` while text streamed in the last 1.5 s and `working` while a tool ran in the last 3 s. Test: tests/robot.test.ts › "thinks while running, writes while text streams, works while a tool runs"
@@ -40,6 +42,10 @@ Alma works in the background and the window gives little sign of life while she 
 - **AC-4.3** (US-4) Given the system's reduced motion (`prefers-reduced-motion: reduce`), then the robot keeps moving at the same 30 frames per second, slowed to 0.15 of its speed. Test: tests/robot.test.ts › "AC-4.3 reduced motion moves slower but keeps the same frame rate"
 - **AC-4.4** (US-4) Given any screen, then the canvas draws at a pixel ratio of at most 1.5. Test: tests/robot.test.ts › "AC-4.4 caps the pixel ratio at 1.5"
 - **AC-4.6** (US-4) Given the app's "Fondo en movimiento" switch off (`data-motion` set to `reduced` or `off`), then the robot is not slowed: that switch is about the background only (owner, 2026-12-18: "uno es un robot y el otro es el fondo"). Test: tests/robot.test.ts › "AC-4.6 the moving-background switch does not slow the robot"
+- **AC-5.1** (US-5) Given the Companies section open and no work outfit from a tool in progress, then the robot wears its office outfit: bow tie and briefcase. In any other section it goes back to the person's own look.
+- **AC-5.2** (US-5) Given a tool outfit in progress (hard hat for the house, suit for a company tool), then that outfit wins over the office one, which comes back when it ends.
+- **AC-5.3** (US-5) Given the robot puts on the office outfit, then it raises a hand to straighten the bow tie once, for about 1.2 s; under the system's reduced motion it skips the gesture. The person's «Disfraces» switch off means no outfit at all.
+- **AC-5.4** (US-5) [manual] The outfit and the gesture look right in Companies on the owner's PC.
 - **AC-4.5** (US-4) [manual] With Alma open and idle, the CPU drops to one digit and the temperature stays around 50-60 °C in Core Temp (owner's PC, Windows Task Manager and Core Temp).
 
 ## 6. Business rules
@@ -49,6 +55,7 @@ Alma works in the background and the window gives little sign of life while she 
 - **BR-4** Only the system's `prefers-reduced-motion: reduce` slows the robot, read when the scene starts (`scene.ts`); the app's "Fondo en movimiento" switch does not (owner, 2026-12-18). If WebGL cannot start, the robot simply does not render.
 - **BR-6** The scene draws at most 30 frames per second, never while the window is hidden, and at a pixel ratio of at most 1.5 (owner, 2026-12-18).
 - **BR-7** The main window keeps `backgroundThrottling: false`: the voice assistant listens and speaks while the window is hidden in the tray, and throttling would cut it. The robot does not rely on throttling: it stops itself on `visibilitychange` (BR-6).
+- **BR-8** The office outfit depends only on the section on screen (Companies), never on a tool (owner, 2026-12-18: «En Empresas», «Moño y maletín», «se acomoda»); tool outfits keep priority (AC-5.2).
 - **BR-5** `three` is imported only from `src/renderer/src/robot/`.
 
 ## 7. Constraints and risks

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type RobotCostume, type RobotLook, type RobotMood, robotFrameDue, robotLayout, robotPixelRatio, robotPointer, robotReducedMotion, robotSpeed } from '../../../shared/robot'
+import { officeGesture, type RobotCostume, type RobotLook, type RobotMood, robotFrameDue, robotLayout, robotPixelRatio, robotPointer, robotReducedMotion, robotSpeed } from '../../../shared/robot'
 
 export interface RobotScene {
   setState(mood: RobotMood, costume: RobotCostume): void
@@ -504,6 +504,8 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
 
   let mood: RobotMood = 'idle'
   let costume: RobotCostume = 'none'
+  // When the office outfit went on, for the bow-tie gesture (AC-5.3).
+  let officeAt = Number.NEGATIVE_INFINITY
   let userLook = look
   let haloY = 1.68
   let happyT = 0
@@ -539,7 +541,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     helmet.visible = house.visible = c === 'home'
     suit.visible = org.visible = c === 'company'
     const briefcase = suit.userData.briefcase as THREE.Group
-    briefcase.visible = c === 'company'
+    briefcase.visible = c === 'company' || c === 'office'
     if (c === 'home') {
       for (const g of Object.values(hats)) g.visible = false
       ant.visible = false
@@ -548,6 +550,11 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     if (c === 'company') {
       vest.visible = false
       bowtie.visible = false
+      scarf.visible = false
+    }
+    // Spec 060 US-5: in Companies, the bow tie and the briefcase over the person's own look.
+    if (c === 'office') {
+      bowtie.visible = true
       scarf.visible = false
     }
   }
@@ -693,8 +700,15 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       if (listening && s < 0) r = -0.5
       if (happy) r = 2.4 * s
       if (working && busyHead && s > 0) r = 1.3 + Math.sin(t * 3) * 0.15
-      p.rotation.z = lerp(p.rotation.z, r, 0.1)
-      p.rotation.x = lerp(p.rotation.x, writing ? -1.1 + Math.sin(t * 18 + i * 3) * 0.12 : 0, 0.2)
+      let x = writing ? -1.1 + Math.sin(t * 18 + i * 3) * 0.12 : 0
+      // The right hand goes up to the bow tie and gives it a small tug.
+      const tug = s > 0 ? officeGesture(now - officeAt, reduce) : 0
+      if (tug > 0) {
+        r = lerp(r, -2.0, tug)
+        x = lerp(x, -0.6 + Math.sin(now / 45) * 0.08, tug)
+      }
+      p.rotation.z = lerp(p.rotation.z, r, tug > 0 ? 0.3 : 0.1)
+      p.rotation.x = lerp(p.rotation.x, x, 0.2)
     })
     const flap = thinking ? 9 : talking ? 6 : 3.2
     for (const { p, s } of wings) {
@@ -787,6 +801,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     setState(m, c) {
       mood = m
       if (c !== costume) {
+        if (c === 'office') officeAt = performance.now()
         costume = c
         setLook(userLook)
       }

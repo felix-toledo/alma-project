@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeLook, ROBOT_FPS, ROBOT_MAX_PIXEL_RATIO, robotFrameDue, robotPixelRatio, robotReducedMotion, robotSpeed, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
+import { normalizeLook, OFFICE_GESTURE_MS, officeGesture, ROBOT_FPS, ROBOT_MAX_PIXEL_RATIO, robotFrameDue, robotPixelRatio, robotReducedMotion, robotSpeed, presetLook, QUIET_ACTIVITY, ROBOT_DEFAULT, ROBOT_TIMING, robotLayout, robotMood, robotPointer, robotState, toolCostume, trackActivity } from '../src/shared/robot'
+import type { LiveEvent } from '../src/shared/types'
 
 describe('robot look', () => {
   it('falls back to the default for missing or invalid saved values', () => {
@@ -130,5 +131,27 @@ describe('robot frame budget', () => {
     expect(robotPixelRatio(3)).toBe(1.5)
     expect(robotPixelRatio(1)).toBe(1)
     expect(robotPixelRatio(0)).toBe(1)
+  })
+})
+
+describe('060 US-5 the office outfit in Companies', () => {
+  it('AC-5.1 BR-8 in Companies the robot wears the office outfit; elsewhere its own look', () => {
+    expect(robotState('off', false, QUIET_ACTIVITY, 1000, 'companies').costume).toBe('office')
+    expect(robotState('off', false, QUIET_ACTIVITY, 1000, 'chat').costume).toBe('none')
+    expect(robotState('off', false, QUIET_ACTIVITY, 1000).costume).toBe('none')
+  })
+
+  it('AC-5.2 a tool outfit in progress wins over the office one, which comes back when it ends', () => {
+    const working = trackActivity(QUIET_ACTIVITY, { type: 'stream.tool', name: 'home_set_light' } as LiveEvent, 1000)
+    expect(robotState('off', true, working, 1500, 'companies').costume).toBe('home')
+    expect(robotState('off', false, working, 1000 + ROBOT_TIMING.costume + 1, 'companies').costume).toBe('office')
+  })
+
+  it('AC-5.3 the bow-tie gesture lasts about 1.2 s once and is skipped under reduced motion', () => {
+    expect(officeGesture(0, false)).toBe(0)
+    expect(officeGesture(OFFICE_GESTURE_MS / 2, false)).toBeCloseTo(1, 1)
+    expect(officeGesture(OFFICE_GESTURE_MS + 1, false)).toBe(0)
+    expect(OFFICE_GESTURE_MS).toBe(1200)
+    for (const t of [0, 300, 600, 900]) expect(officeGesture(t, true)).toBe(0)
   })
 })
