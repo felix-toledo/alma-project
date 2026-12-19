@@ -27,7 +27,7 @@ function useSimulations(companyId: string): { list: Simulation[]; reload(): void
   return { list, reload }
 }
 
-export function Simulations({ company, meetings, onOpenReport, onOpenMeetings }: { company: Company; meetings: Meeting[]; onOpenReport(path: string): void; onOpenMeetings(): void }): React.JSX.Element {
+export function Simulations({ company, meetings, onOpenReport, onOpenMeetings }: { company: Company; meetings: Meeting[]; onOpenReport(path: string): void; onOpenMeetings(id: string): void }): React.JSX.Element {
   const tr = useT()
   const language = useLanguage()
   const { list, reload } = useSimulations(company.id)
@@ -89,7 +89,7 @@ function SimRoom({
   sim: Simulation
   meeting?: Meeting
   onOpenReport(path: string): void
-  onOpenMeetings(): void
+  onOpenMeetings(id: string): void
   onSimulate(idea: string): void
   onDelete(): void
 }): React.JSX.Element {
@@ -161,7 +161,7 @@ function SimRoom({
         <div className="sim-meeting">
           <p className="sim-meeting-text small">
             {meetingOn ? tr('simulation.meeting.running') : tr('simulation.meeting.done')}{' '}
-            <button type="button" className="link small" onClick={onOpenMeetings}>
+            <button type="button" className="link small" onClick={() => onOpenMeetings(meeting.id)}>
               {meeting.topic}
             </button>
           </p>

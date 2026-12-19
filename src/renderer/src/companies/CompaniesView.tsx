@@ -52,6 +52,8 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
   const company = settings.companies.find((c) => c.id === companyId) ?? null
   const { snapshot } = useSnapshot(company?.id ?? null)
   const [tab, setTab] = useState<Tab>('board')
+  // A simulation's meeting link opens that meeting, not just the tab (spec 067 US-6).
+  const [focusMeeting, setFocusMeeting] = useState<string | null>(null)
   // Opening any conversation (task, org chart, "Hablar con…") lands in this company's Chats tab.
   const onOpenThread = (threadId: string): void => {
     openThread(threadId)
@@ -139,9 +141,12 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
             onDelete={onDeleteThread}
           />
         ) : tab === 'meetings' ? (
-          <Meetings company={company} snapshot={snapshot} settings={settings} name={name} onOpenMinutes={(path) => onOpenVault(company.vault, path)} />
+          <Meetings company={company} snapshot={snapshot} settings={settings} name={name} initial={focusMeeting} onOpenMinutes={(path) => onOpenVault(company.vault, path)} />
         ) : tab === 'simulations' ? (
-          <Simulations company={company} meetings={snapshot.meetings} onOpenReport={(path) => onOpenVault(company.vault, path)} onOpenMeetings={() => setTab('meetings')} />
+          <Simulations company={company} meetings={snapshot.meetings} onOpenReport={(path) => onOpenVault(company.vault, path)} onOpenMeetings={(id) => {
+              setFocusMeeting(id)
+              setTab('meetings')
+            }} />
         ) : tab === 'org' ? (
           <div className="company-org">
             <OrgChart company={company} agents={settings.agents} working={snapshot.working} spend={spend?.byMember} onSelect={(id) => id && void talkTo(id)} />
@@ -413,10 +418,10 @@ function TaskDrawer({ task, company, name, onClose, onOpenThread }: { task: Comp
 
 // ---------------------------------------------------------------------------
 
-function Meetings({ company, snapshot, settings, name, onOpenMinutes }: SectionProps & { onOpenMinutes(path: string): void }): React.JSX.Element {
+function Meetings({ company, snapshot, settings, name, initial, onOpenMinutes }: SectionProps & { initial?: string | null; onOpenMinutes(path: string): void }): React.JSX.Element {
   const tr = useT()
   const language = useLanguage()
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(initial ?? null)
   const [creating, setCreating] = useState(false)
   const meetings = useMemo(() => [...snapshot.meetings].sort((a, b) => b.at - a.at), [snapshot.meetings])
   const meeting = meetings.find((m) => m.id === open) ?? meetings.find((m) => m.status === 'live')

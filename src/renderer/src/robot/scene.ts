@@ -557,6 +557,9 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       bowtie.visible = true
       scarf.visible = false
     }
+    // Under the head the tie hides from the camera, so the office one sits lower on the chest and larger.
+    bowtie.position.set(0, c === 'office' ? 0.16 : 0.3, c === 'office' ? 0.55 : 0.44)
+    bowtie.scale.setScalar(c === 'office' ? 1.3 : 1)
   }
   setLook(look)
 
@@ -704,8 +707,9 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       // The right hand goes up to the bow tie and gives it a small tug.
       const tug = s > 0 ? officeGesture(now - officeAt, reduce) : 0
       if (tug > 0) {
-        r = lerp(r, -2.0, tug)
-        x = lerp(x, -0.6 + Math.sin(now / 45) * 0.08, tug)
+        // Raised (z) and swung forward (x) so the hand ends in front of the chest, at the bow tie.
+        r = lerp(r, -2.2, tug)
+        x = lerp(x, 1.37 + Math.sin(now / 45) * 0.08, tug)
       }
       p.rotation.z = lerp(p.rotation.z, r, tug > 0 ? 0.3 : 0.1)
       p.rotation.x = lerp(p.rotation.x, x, 0.2)
