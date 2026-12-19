@@ -125,7 +125,17 @@
   font-weight: 600;
   letter-spacing: 0.02em;
 }
+.column-clear {
+  padding: 1px 6px;
+  font-size: 11px;
+  opacity: 0.7;
+}
+.column-clear:is(:hover, :focus-visible) {
+  opacity: 1;
+}
 .task-card {
+  /* Never squeezed by a full column: the column scrolls instead of the cards overlapping. */
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -318,111 +328,52 @@
 }
 .meeting-scene {
   position: relative;
-  height: 220px;
+  height: 270px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: radial-gradient(ellipse at 50% 60%, var(--bg-elev-2), transparent 75%);
+  background: radial-gradient(ellipse at 50% 85%, var(--bg-elev-2), transparent 70%);
   overflow: hidden;
 }
-.meeting-scene svg {
+.meeting-scene canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
-.scene-table {
-  fill: var(--bg-elev-2);
-  stroke: var(--border);
-  stroke-width: 1.5;
-}
-.scene-chair {
-  fill: var(--bg-hover);
-  stroke: var(--border);
-}
-.scene-body {
-  fill: hsl(var(--hue) 55% 58%);
-}
-.scene-skull {
-  fill: var(--text);
-}
-.scene-screen {
-  fill: var(--bg);
-}
-.scene-eye,
-.scene-mouth {
-  fill: var(--accent);
-}
-.scene-antenna {
-  stroke: var(--text);
-  stroke-width: 1.5;
-}
-.scene-light {
-  fill: var(--text-muted);
-}
-.scene-bow {
-  fill: var(--danger);
-}
 .scene-name {
-  fill: var(--text-muted);
-  font-size: 8.5px;
+  position: absolute;
+  bottom: 6px;
+  max-width: 120px;
+  padding: 1px 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
 }
-.scene-head {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  transition: transform 0.35s var(--ease);
-}
-.scene-robot.speaking .scene-light {
-  fill: var(--accent);
-  animation: scene-light 1.2s ease-in-out infinite;
-}
-.scene-robot.speaking .scene-skull {
-  filter: drop-shadow(0 0 5px var(--accent));
-}
-.scene-robot.speaking .scene-name {
-  fill: var(--text);
-}
-.scene-robot.speaking .scene-mouth {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: scene-talk 0.32s ease-in-out infinite alternate;
-}
-.scene-arm {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-}
-.scene-robot.closing .scene-arm {
-  animation: scene-close 1.2s var(--ease) 2;
+.scene-name.speaking {
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .scene-bubble {
   position: absolute;
   z-index: 1;
-  max-width: 230px;
+  width: max-content;
+  max-width: 300px;
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-panel);
+  top: 8px;
   font-size: 11.5px;
   line-height: 1.35;
-  transform: translate(-50%, -100%);
+  transform: translateX(-50%);
   animation: scene-bubble 0.25s var(--ease);
 }
-.scene-bubble.below {
-  transform: translate(-50%, 0);
-  animation-name: scene-bubble-below;
-}
-@keyframes scene-light {
-  50% { opacity: 0.4; }
-}
-@keyframes scene-talk {
-  to { transform: scaleY(2.6); }
-}
-@keyframes scene-close {
-  50% { transform: rotate(-150deg); }
-}
 @keyframes scene-bubble {
-  from { opacity: 0; transform: translate(-50%, -90%); }
-}
-@keyframes scene-bubble-below {
-  from { opacity: 0; transform: translate(-50%, -10%); }
+  from { opacity: 0; transform: translate(-50%, -8px); }
 }
 .agenda {
   margin: 0;

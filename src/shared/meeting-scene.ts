@@ -7,39 +7,36 @@ export const BUBBLE_MS = 6000
 /** The show/hide choice lives in the window's storage under this key (spec 068 BR-4). */
 export const SCENE_KEY = 'alma.meetingScene'
 
-/** The scene's drawing space; seats are placed in it. */
-export const SCENE_WIDTH = 600
-export const SCENE_HEIGHT = 210
-
-export type SeatSide = 'head' | 'top' | 'bottom' | 'foot'
-
 export interface Seat {
   id: string
-  side: SeatSide
+  role: 'chair' | 'member' | 'person'
+  /** Left to right across the arc, -1 to 1. */
   x: number
-  y: number
+  /** How far behind the table, 0 (the ends of the arc) to 1 (the middle). */
+  back: number
 }
 
-const HEAD = { x: 62, y: 120 }
-const FOOT = { x: 538, y: 120 }
-const TOP_Y = 66
-const BOTTOM_Y = 160
-const SIDE_FROM = 165
-const SIDE_TO = 435
+/** Seats are this far apart until the arc is full, then they squeeze to fit. */
+const SEAT_GAP = 0.25
 
-const spread = (count: number): number[] =>
-  Array.from({ length: count }, (_, i) => Math.round(SIDE_FROM + ((SIDE_TO - SIDE_FROM) * (i + 1)) / (count + 1)))
-
-/** Who sits where: the chair at the head, the rest along both sides, the person at the foot only if they spoke (AC-1.1). */
+/** Who sits where: an arc behind the table facing the viewer, the chair in the middle, the person last and only if they spoke (AC-1.1). */
 export function sceneSeats(meeting: Meeting): Seat[] {
   const others = [...new Set(meeting.participants)].filter((id) => id !== meeting.chair && id !== 'user')
-  const top = others.slice(0, Math.ceil(others.length / 2))
-  const bottom = others.slice(top.length)
-  const seats: Seat[] = [{ id: meeting.chair, side: 'head', ...HEAD }]
-  for (const [i, x] of spread(top.length).entries()) seats.push({ id: top[i], side: 'top', x, y: TOP_Y })
-  for (const [i, x] of spread(bottom.length).entries()) seats.push({ id: bottom[i], side: 'bottom', x, y: BOTTOM_Y })
-  if (meeting.transcript.some((turn) => turn.speaker === 'user')) seats.push({ id: 'user', side: 'foot', ...FOOT })
-  return seats
+  const left = others.slice(0, Math.ceil(others.length / 2))
+  const order: { id: string; role: Seat['role'] }[] = [
+    ...left.map((id) => ({ id, role: 'member' as const })),
+    { id: meeting.chair, role: 'chair' },
+    ...others.slice(left.length).map((id) => ({ id, role: 'member' as const }))
+  ]
+  if (meeting.transcript.some((turn) => turn.speaker === 'user')) order.push({ id: 'user', role: 'person' })
+  const middle = order.findIndex((seat) => seat.role === 'chair')
+  const far = Math.max(middle, order.length - 1 - middle, 1)
+  const gap = Math.min(SEAT_GAP, 1 / far)
+  const reach = far * gap
+  return order.map((seat, i) => {
+    const x = Math.round((i - middle) * gap * 1000) / 1000
+    return { ...seat, x: order.length === 1 ? 0 : x, back: order.length === 1 ? 1 : Math.round((1 - (x / reach) ** 2 * 0.999) * 1000) / 1000 }
+  })
 }
 
 /** Which way a robot turns to look at whoever speaks; front when nobody does or it is itself. */

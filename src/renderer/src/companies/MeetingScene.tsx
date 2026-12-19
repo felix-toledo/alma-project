@@ -1,9 +1,10 @@
 import { Eye, EyeOff, Pause, Play, Square } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BUBBLE_MS, bubbleText, closesPoint, lookAt, memberHue, readSceneShown, SCENE_HEIGHT, SCENE_KEY, SCENE_WIDTH, type Seat, sceneSeats } from '../../../shared/meeting-scene'
+import { BUBBLE_MS, bubbleText, closesPoint, lookAt, readSceneShown, SCENE_KEY, sceneSeats } from '../../../shared/meeting-scene'
 import type { CompanyActor, Meeting, MeetingTurn } from '../../../shared/types'
 import { useT } from '../i18n/useT'
 import { Icon } from '../umbra/Icon'
+import { createMeetingStage, type MeetingStage } from './meetingStage'
 
 interface Bubble {
   id: string
@@ -28,7 +29,7 @@ const saveShown = (shown: boolean): void => {
   }
 }
 
-/** Spec 068: the meeting drawn as a room of little robots, from what the meeting already has (BR-1). */
+/** Spec 068: the meeting drawn as a room of Almitas, from what the meeting already has (BR-1). */
 export function MeetingScene({ meeting, working, name }: { meeting: Meeting; working: string[]; name(a: CompanyActor): string }): React.JSX.Element {
   const tr = useT()
   const [shown, setShown] = useState(readShown)
@@ -36,7 +37,14 @@ export function MeetingScene({ meeting, working, name }: { meeting: Meeting; wor
   const [replay, setReplay] = useState<{ index: number; paused: boolean } | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const seen = useRef(meeting.transcript.length)
-  const seats = useMemo(() => sceneSeats(meeting), [meeting])
+  const spoke = meeting.transcript.some((turn) => turn.speaker === 'user')
+  const seatKey = `${meeting.chair}|${meeting.participants.join(',')}|${spoke}`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: seats depend only on who is in the meeting (seatKey), not on every new snapshot
+  const seats = useMemo(() => sceneSeats(meeting), [seatKey])
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const stage = useRef<MeetingStage | null>(null)
+  const [ready, setReady] = useState(0)
+  const [failed, setFailed] = useState(false)
 
   const show = useCallback(
     (turn: MeetingTurn | undefined, hold = BUBBLE_MS): void => {
@@ -85,9 +93,31 @@ export function MeetingScene({ meeting, working, name }: { meeting: Meeting; wor
 
   const live = meeting.status === 'live' ? meeting.participants.find((id) => working.includes(id)) : undefined
   const focusId = live ?? bubble?.id
-  const focus = seats.find((s) => s.id === focusId)
+  const closing = bubble?.closing === true && bubble.id === focusId
   const canReplay = meeting.status === 'done' && meeting.transcript.length > 0
-  const ordered = [...seats.filter((s) => s.side === 'top'), null, ...seats.filter((s) => s.side !== 'top')]
+
+  useEffect(() => {
+    if (!shown || !canvas.current) return
+    const built = createMeetingStage(canvas.current, seats)
+    if (!built) {
+      setFailed(true)
+      return
+    }
+    stage.current = built
+    setReady((n) => n + 1)
+    return () => {
+      built.dispose()
+      stage.current = null
+    }
+  }, [shown, seats])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ready says a new stage exists and must get the current state
+  useEffect(() => {
+    const focus = seats.find((s) => s.id === focusId)
+    stage.current?.update({ speaker: focusId, closing, looks: Object.fromEntries(seats.map((s) => [s.id, lookAt(s, focus)])) })
+  }, [seats, focusId, closing, ready])
+
+  const anchor = bubble?.text ? stage.current?.anchor(bubble.id) : null
 
   return (
     <div className="meeting-scene-wrap">
@@ -114,68 +144,25 @@ export function MeetingScene({ meeting, working, name }: { meeting: Meeting; wor
           </>
         )}
       </div>
-      {shown && (
+      {shown && !failed && (
         <div className="meeting-scene" role="img" aria-label={tr('companies.meeting.scene.aria', { topic: meeting.topic })}>
-          <svg viewBox={`0 0 ${SCENE_WIDTH} ${SCENE_HEIGHT}`} aria-hidden="true">
-            {ordered.map((seat) =>
-              seat ? (
-                <Robot
-                  key={seat.id}
-                  seat={seat}
-                  label={name(seat.id)}
-                  chair={seat.id === meeting.chair}
-                  speaking={seat.id === focusId}
-                  closing={bubble?.closing === true && seat.id === bubble.id}
-                  look={lookAt(seat, focus)}
-                />
-              ) : (
-                <ellipse key="table" className="scene-table" cx={SCENE_WIDTH / 2} cy={122} rx={200} ry={40} />
-              )
-            )}
-          </svg>
-          {bubble &&
-            (() => {
-              const seat = seats.find((s) => s.id === bubble.id)
-              if (!seat || !bubble.text) return null
-              const left = Math.min(80, Math.max(20, (seat.x / SCENE_WIDTH) * 100))
-              return (
-                <div
-                  key={`${bubble.id}-${bubble.text}`}
-                  className={`scene-bubble${seat.side === 'top' ? ' below' : ''}`}
-                  style={{ left: `${left}%`, top: `${((seat.side === 'top' ? seat.y + 30 : seat.y - 48) / SCENE_HEIGHT) * 100}%` }}
-                >
-                  <strong>{name(bubble.id)}</strong> {bubble.text}
-                </div>
-              )
-            })()}
+          <canvas ref={canvas} aria-hidden="true" />
+          {ready > 0 &&
+            seats.map((seat) => {
+              const at = stage.current?.anchor(seat.id)
+              return at ? (
+                <span key={seat.id} className={`scene-name${seat.id === focusId ? ' speaking' : ''}`} style={{ left: `${at.x * 100}%` }}>
+                  {name(seat.id)}
+                </span>
+              ) : null
+            })}
+          {bubble && anchor && (
+            <div key={`${bubble.id}-${bubble.text}`} className="scene-bubble" style={{ left: `${Math.min(80, Math.max(20, anchor.x * 100))}%` }}>
+              <strong>{name(bubble.id)}</strong> {bubble.text}
+            </div>
+          )}
         </div>
       )}
     </div>
-  )
-}
-
-function Robot({ seat, label, chair, speaking, closing, look }: { seat: Seat; label: string; chair: boolean; speaking: boolean; closing: boolean; look: 'left' | 'right' | 'front' }): React.JSX.Element {
-  const turn = look === 'left' ? -4 : look === 'right' ? 4 : 0
-  return (
-    <g className={`scene-robot${speaking ? ' speaking' : ''}${closing ? ' closing' : ''}`} transform={`translate(${seat.x} ${seat.y}) scale(1.3)`} style={{ '--hue': memberHue(seat.id) } as React.CSSProperties}>
-      <rect className="scene-chair" x={-17} y={-12} width={34} height={36} rx={7} />
-      <rect className="scene-body" x={-12} y={-2} width={24} height={22} rx={7} />
-      <g className="scene-arm">
-        <rect className="scene-body" x={12} y={0} width={6} height={15} rx={3} />
-      </g>
-      {chair && <path className="scene-bow" d="M-8 -4 L0 0 L-8 4 Z M8 -4 L0 0 L8 4 Z" />}
-      <g className="scene-head" style={{ transform: `translateX(${turn}px) rotate(${turn * 3}deg)` }}>
-        <line className="scene-antenna" x1={0} y1={-27} x2={0} y2={-33} />
-        <circle className="scene-light" cx={0} cy={-34} r={2.6} />
-        <rect className="scene-skull" x={-14} y={-27} width={28} height={23} rx={8} />
-        <rect className="scene-screen" x={-10} y={-23} width={20} height={14} rx={5} />
-        <circle className="scene-eye" cx={-4 + turn / 2} cy={-17} r={1.8} />
-        <circle className="scene-eye" cx={4 + turn / 2} cy={-17} r={1.8} />
-        <rect className="scene-mouth" x={-3 + turn / 2} y={-13} width={6} height={1.6} rx={0.8} />
-      </g>
-      <text className="scene-name" x={0} y={seat.side === 'top' ? -40 : 32} textAnchor="middle">
-        {label.length > 16 ? `${label.slice(0, 15)}…` : label}
-      </text>
-    </g>
   )
 }

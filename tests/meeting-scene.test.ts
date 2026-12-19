@@ -19,30 +19,44 @@ const meeting = (over: Partial<Meeting> = {}): Meeting => ({
 })
 
 describe('who sits where (spec 068)', () => {
-  it('AC-1.1 every participant sits once, the chair at the head, the others around the table', () => {
+  it('AC-1.1 every participant sits once in an arc, the chair in the middle', () => {
     const seats = sceneSeats(meeting())
     expect(seats.map((s) => s.id).sort()).toEqual(['ana', 'ceo', 'tom', 'val'])
-    expect(seats.find((s) => s.id === 'ceo')?.side).toBe('head')
-    expect(seats.filter((s) => s.side === 'top' || s.side === 'bottom')).toHaveLength(3)
-    expect(new Set(seats.map((s) => `${s.x},${s.y}`)).size).toBe(seats.length)
+    expect(seats.find((s) => s.id === 'ceo')?.role).toBe('chair')
+    expect(new Set(seats.map((s) => s.x)).size).toBe(seats.length)
+    const xs = seats.map((s) => s.x)
+    expect([...xs].sort((a, b) => a - b)).toEqual(xs)
+    const chair = seats.findIndex((s) => s.role === 'chair')
+    expect(chair).toBeGreaterThan(0)
+    expect(chair).toBeLessThan(seats.length - 1)
+    for (const seat of seats) {
+      expect(Math.abs(seat.x)).toBeLessThanOrEqual(1)
+      expect(seat.back).toBeGreaterThanOrEqual(0)
+      expect(seat.back).toBeLessThanOrEqual(1)
+    }
+    const edge = seats[0]
+    expect(seats[chair].back).toBeGreaterThan(edge.back)
   })
 
-  it('AC-1.1 the person gets the foot of the table only if they spoke, and a chair missing from the list still sits', () => {
+  it('AC-1.1 the person gets the last seat only if they spoke, and a chair missing from the list still sits', () => {
     expect(sceneSeats(meeting()).some((s) => s.id === 'user')).toBe(false)
     const spoke = sceneSeats(meeting({ transcript: [{ speaker: 'user', text: 'Hola', at: 1 }] }))
-    expect(spoke.find((s) => s.id === 'user')?.side).toBe('foot')
+    expect(spoke[spoke.length - 1]).toMatchObject({ id: 'user', role: 'person' })
     const outside = sceneSeats(meeting({ participants: ['ana', 'ana', 'tom'] }))
     expect(outside.map((s) => s.id).sort()).toEqual(['ana', 'ceo', 'tom'])
+    expect(sceneSeats(meeting({ participants: ['ceo'] }))).toEqual([{ id: 'ceo', role: 'chair', x: 0, back: 1 }])
+    const full = sceneSeats(meeting({ participants: ['ceo', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], transcript: [{ speaker: 'user', text: 'Hola', at: 1 }] }))
+    expect(full).toHaveLength(10)
+    expect(Math.max(...full.map((s) => Math.abs(s.x)))).toBeLessThanOrEqual(1)
   })
 
   it('AC-1.1 robots turn toward the one speaking and face front when nobody speaks', () => {
     const seats = sceneSeats(meeting())
-    const [head, other] = [seats.find((s) => s.side === 'head'), seats.find((s) => s.id !== 'ceo')]
-    if (!head || !other) throw new Error('seats missing')
-    expect(lookAt(head, other)).toBe('right')
-    expect(lookAt(other, head)).toBe('left')
-    expect(lookAt(other, undefined)).toBe('front')
-    expect(lookAt(other, other)).toBe('front')
+    const [first, last] = [seats[0], seats[seats.length - 1]]
+    expect(lookAt(first, last)).toBe('right')
+    expect(lookAt(last, first)).toBe('left')
+    expect(lookAt(first, undefined)).toBe('front')
+    expect(lookAt(first, first)).toBe('front')
   })
 })
 
