@@ -85,7 +85,7 @@ Pieces, all under `src/`:
 
 **Meetings.** `scheduled` → at `time − prep hours` each participant prepares once («Preparación · <topic>») → at the time it goes live. Turns are a single model call with no tools, low effort, at most 120 words. The turn cap is `min(60, items × (others + 1) + 6)`. The chair opens; for each agenda item every other participant speaks once and the chair closes it. At the end the chair writes the minutes (JSON), the note `Reuniones/<date> <topic>.md` is written into the company vault, and agreed actions become tasks created by the chair.
 
-**Costs and caps.** Each model usage is estimated at the provider's list price (one price per provider, not per model) and added to the company's and the member's month. The check (`overBudget`) runs when a run, review, preparation or turn **starts**; a run already going is not cut (see Known limits).
+**Costs and caps.** Each model usage is estimated at the list price of the model that ran when it has one (`MODEL_PRICES`: the economy models, Haiku 5.5 among them), otherwise at its provider's list price, the dearer estimate (spec 007 BR-15), and added to the company's and the member's month. The check (`overBudget`) runs when a run, review, preparation or turn **starts**; a run already going is not cut (see Known limits).
 
 **Restart.** On startup `in_progress` tasks go back to `todo` and `live`/`preparing` meetings go back to `scheduled`. The file is written to a `.tmp` and renamed; if missing or corrupt, the company starts empty.
 
@@ -189,7 +189,7 @@ Ordered by how likely they are to bite. Spec: [007](../../.specify/specs/007-com
 5. **Dragging on the board skips the rules.** Moving to "En curso" makes nobody work and stays until restart; moving to "Hecho" or «En revisión» ignores review.
 6. **Deleting a company leaves leftovers**: `companies/<id>.json`, the WhatsApp auth folder and the linked session.
 7. **New agents without an Anthropic key cannot run.** Every position is born with provider `anthropic`; without that key you must edit them one by one.
-8. **One price per provider, not per model**, so Vercel AI Gateway or cheap-model spend is an approximation for a "hard" cap.
+8. **Only the economy models have a price of their own**; any other model is billed at its provider's price, so Vercel AI Gateway or other cheap-model spend is an approximation for a "hard" cap.
 9. **The 80 % warning can arrive after the 100 % one** when a single usage jumps both thresholds.
 10. **Every keystroke in the editor saves**, a change of boss or budget applies without confirmation, and deleting a running task leaves no trace (the agent then fails with «No existe la tarea»).
 11. Budget and meeting alerts also go to Telegram even if you did not ask for them.

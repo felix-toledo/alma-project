@@ -186,7 +186,7 @@ describe('dream: model and cost (spec 033)', () => {
     for (const provider of Object.keys(PRICES) as ProviderId[]) {
       const p = PRICES[provider]
       const expected = (1_000_000 * p.input + 200_000 * p.cacheRead + 300_000 * p.output) / 1_000_000
-      expect(costOf(provider, usage)).toBeCloseTo(expected, 10)
+      expect(costOf(provider, usage, undefined)).toBeCloseTo(expected, 10)
       expect(costAt(p, usage)).toBeCloseTo(expected, 10)
     }
     expect(costAt(PRICES.meta, { inputTokens: 1_000_000, outputTokens: 0 })).toBeCloseTo(1.25, 10)

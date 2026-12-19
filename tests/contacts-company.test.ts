@@ -44,7 +44,7 @@ function world(over: { budgetReason?: string } = {}) {
     thread: (space) => ({ id: `t-${space}`, title: '', agentId: 'general', workspace: '', createdAt: 0, updatedAt: 0, messages: [], subagents: {}, toolStates: {} }) as Thread,
     run: async ({ toolset, onUsage }) => {
       toolNames.push(toolset.tools.map((t) => t.name))
-      onUsage({ inputTokens: 1_000_000, outputTokens: 0 } as never, 'meta')
+      onUsage({ inputTokens: 1_000_000, outputTokens: 0 } as never, 'meta', undefined)
       const faq = toolset.tools.find((t) => t.name === 'contact_faq')!
       const text = await faq.run({ question: 'price list' }, { workspace: '', signal: new AbortController().signal, settings, host: { request: async () => ({ ok: true, message: '' }) } } as never)
       answers.push(text)

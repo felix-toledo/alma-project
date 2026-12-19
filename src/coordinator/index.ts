@@ -510,10 +510,10 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     sendTelegramPhoto: (jpeg, caption) => telegram.notifyPhoto(jpeg, caption),
     summarise: (texts) => summariseExternal(summariserDeps(), texts, controller.signal),
     onUsage: company
-      ? (usage, provider) => companies.recordUsage(company, profile.id, provider, usage)
+      ? (usage, provider, model) => companies.recordUsage(company, profile.id, provider, model, usage)
       : options.doRun
-        ? (usage, provider) => {
-            lastCallUsd = costOf(provider, usage)
+        ? (usage, provider, model) => {
+            lastCallUsd = costOf(provider, usage, model)
             recommendations?.recordUsage(threadId, lastCallUsd)
           }
         : undefined

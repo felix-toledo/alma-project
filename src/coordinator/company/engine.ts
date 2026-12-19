@@ -144,8 +144,8 @@ export class CompanyEngine {
     return null
   }
 
-  recordUsage(company: Company, memberId: string, provider: ProviderId, usage: Usage): void {
-    this.recordSpendUsd(company, memberId, costOf(provider, usage))
+  recordUsage(company: Company, memberId: string, provider: ProviderId, model: string | undefined, usage: Usage): void {
+    this.recordSpendUsd(company, memberId, costOf(provider, usage, model))
   }
 
   /** A flat amount against the budget with the same warnings as tokens: what paid web search costs (spec 044 Q9). */
@@ -550,7 +550,7 @@ export class CompanyEngine {
       this.changed(company.id)
       try {
         const { text, usage } = await this.deps.complete(profile, system, prompt)
-        if (usage) this.recordUsage(company, memberId, profile.provider, usage)
+        if (usage) this.recordUsage(company, memberId, profile.provider, profile.model, usage)
         if (text.trim()) meeting.transcript.push({ speaker: memberId, text: text.trim(), at: Date.now() })
       } catch (error) {
         meeting.transcript.push({ speaker: 'system', text: this.text('company.speakFailed', { name: this.name(company, memberId), error: (error as Error).message }), at: Date.now() })
@@ -605,7 +605,7 @@ export class CompanyEngine {
           MINUTES_SYSTEM,
           minutesPrompt({ topic: meeting.topic, company: company.name, roster, transcript, idea: meeting.simulationIdea })
         )
-        if (usage) this.recordUsage(company, chair.id, chair.provider, usage)
+        if (usage) this.recordUsage(company, chair.id, chair.provider, chair.model, usage)
         parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
       } catch (error) {
         parsed = { summary: summaryFailed(this.deps.settings().language, (error as Error).message) }

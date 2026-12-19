@@ -24,7 +24,7 @@ export interface ContactTurnWiring {
   /** The contact's own conversation (made once, then reused). */
   thread(space: SpaceKey, contact: Contact, company: Company | undefined): Thread
   /** One run of the agent over the contact's messages with exactly this toolset. */
-  run(args: { profile: AgentProfile; thread: Thread; toolset: { tools: ToolDefinition[]; system: string }; onUsage(usage: Usage, provider: ProviderId): void }): Promise<string>
+  run(args: { profile: AgentProfile; thread: Thread; toolset: { tools: ToolDefinition[]; system: string }; onUsage(usage: Usage, provider: ProviderId, model: string | undefined): void }): Promise<string>
   save(threadId: string): void
   random(): number
   now(): number
@@ -51,7 +51,7 @@ export function makeContactTurn(w: ContactTurnWiring): (args: { space: SpaceKey;
     let result: Awaited<ReturnType<typeof runContactTurn>>
     try {
       result = await runContactTurn(
-      { random: w.random, now: w.now, run: ({ toolset }) => w.run({ profile, thread, toolset, onUsage: (usage, provider) => void (usd += costOf(provider, usage)) }) },
+      { random: w.random, now: w.now, run: ({ toolset }) => w.run({ profile, thread, toolset, onUsage: (usage, provider, model) => void (usd += costOf(provider, usage, model)) }) },
       thread.messages as ChatMessage[],
       { channel: channelOf(space), handle: contact.handle, text, ownerName: settings.contacts.ownerName || translate(settings.language, 'contacts.ownerFallback'), faqDir: root && cfg.faqFolder ? faqDirectory(root, cfg.faqFolder) : null }
       )

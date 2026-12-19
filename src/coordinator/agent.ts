@@ -130,7 +130,8 @@ export interface RunContext {
   /** `/name` for this turn only (spec 056 AC-2.5); re-checked here: enabled, valid and allowed for the agent. */
   forcedSkill?: string
   /** Every model turn's token usage (company budgets). */
-  onUsage?(usage: Usage, provider: ProviderId): void
+  /** `model` is the one that answered (spend is priced per model, spec 007 BR-15). */
+  onUsage?(usage: Usage, provider: ProviderId, model: string | undefined): void
   /** Asked before each model turn; false ends the run before the call (a Do run's spending cap, spec 057 AC-6.7). */
   beforeCall?(): boolean
   /** See `ToolContext.doNeedsPerson`. */
@@ -465,7 +466,7 @@ async function runLoop(profile: AgentProfile, messages: ChatMessage[], ctx: RunC
       ...(notice ? { notice } : {})
     }
     messages.push(assistant)
-    if (turn.usage) ctx.onUsage?.(turn.usage, profile.provider)
+    if (turn.usage) ctx.onUsage?.(turn.usage, profile.provider, turn.model || profile.model)
     ctx.emit({ type: 'message', scope: ctx.scope, message: assistant })
     ctx.persist()
 

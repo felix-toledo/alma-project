@@ -69,7 +69,7 @@ export function depth(company: Company, memberId: string): number {
 
 // ---------------------------------------------------------------------------
 // Spend (estimated): list prices in USD per million tokens. They change; the board sees "estimado".
-// ponytail: one price per provider; per-model prices if budgets need to be exact.
+// A model with its own price below is billed at it; any other model at its provider's price, the dearer estimate (spec 007 BR-15).
 export const PRICES: Record<ProviderId, { input: number; output: number; cacheRead: number }> = {
   anthropic: { input: 5, output: 25, cacheRead: 0.5 },
   xai: { input: 3, output: 15, cacheRead: 0.75 },
@@ -86,8 +86,19 @@ export function costAt(price: { input: number; output: number; cacheRead: number
   return ((usage.inputTokens - cached) * price.input + cached * price.cacheRead + usage.outputTokens * price.output) / 1_000_000
 }
 
-export function costOf(provider: ProviderId, usage: Usage): number {
-  return costAt(PRICES[provider], usage)
+/** Models with a checked list price of their own: the economy models (spec 033) share this table. */
+export const MODEL_PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01 },
+  // Peak list price, the conservative cost; off-peak is half.
+  'deepseek-flash': { input: 0.3, output: 1.2, cacheRead: 0.006 },
+  'grok-4.3': { input: 1.25, output: 2.5, cacheRead: 0.2 },
+  // Price confirmed only by third parties so far.
+  'muse-spark-1.3': PRICES.meta
+}
+
+/** The model is required so every caller says what ran; `undefined` or '' (the provider's default) is priced at the provider. */
+export function costOf(provider: ProviderId, usage: Usage, model: string | undefined): number {
+  return costAt((model && MODEL_PRICES[model]) || PRICES[provider], usage)
 }
 
 export const monthKey = (at = new Date()): string => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`

@@ -91,7 +91,7 @@ describe('company engine', () => {
 
   it('stops waking agents once the budget is spent', async () => {
     const { company, engine, runs } = setup(1)
-    engine.recordUsage(company, 'ana', 'anthropic', { inputTokens: 1_000_000, outputTokens: 100_000 })
+    engine.recordUsage(company, 'ana', 'anthropic', undefined, { inputTokens: 1_000_000, outputTokens: 100_000 })
     expect(engine.overBudget(company, 'ana')).toContain('presupuesto')
     engine.createTask(company, { title: 'Otra', description: 'x', assignee: 'ana', createdBy: 'ceo' })
     await flush()
