@@ -1,4 +1,4 @@
-# 067 — Plan
+# 076 — Plan
 
 ## 1. Approach
 A pure module in `shared` holds every rule (limits, call estimate, parsing personas and turns, turn order, which facts a turn sees, report text). A small runner in `coordinator/company` drives one simulation: one persona call, then people × rounds turn calls, then one report call, each checked against the cap with spec 033's `wouldCross` and priced with `costAt` on the chosen economy row. Simulations live in their own JSON file per company, apart from the company's board and spend (BR-6), and the tab receives the whole simulation on each change.

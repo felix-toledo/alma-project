@@ -2,7 +2,7 @@
 status: ready
 ---
 
-# 070 — Test mode for a company
+# 079 — Test mode for a company
 
 <!-- Written on 2026-12-19 from the owner's request by voice (translated): "I need something so that tasks go through, as a test. I cannot be signing up WhatsApp or anything if they are just tests." Context: in Taller Láser, tasks stay blocked because WhatsApp Business and Instagram are not connected and no real inquiries exist. -->
 
@@ -16,7 +16,7 @@ Testing a company end to end needs channels and customers that do not exist yet,
 
 ## 3. Scope
 **In:** a per-company switch «Modo prueba»; what members are told while it is on; refusing whatever leaves Alma; the «[PRUEBA]» mark and the `Pruebas/` folder; the mark on tasks born in test mode; dictionary keys (es/en).
-**Out (and why):** connecting real channels; deleting test tasks or notes automatically (the owner clears them: 069); pretending to send (nothing is sent, the member writes what it would have sent).
+**Out (and why):** connecting real channels; deleting test tasks or notes automatically (the owner clears them: 078); pretending to send (nothing is sent, the member writes what it would have sent).
 
 ## 4. Users and stories
 - **US-1** As the owner testing a company, I want tasks to go through without real channels, so that I can try the whole flow.

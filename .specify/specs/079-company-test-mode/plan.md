@@ -1,4 +1,4 @@
-# 070 — Plan
+# 079 — Plan
 
 - `src/shared/company-test.ts` (pure): `TEST_TAG`, `TEST_FOLDER`, `isTestMode(company)`.
 - `coordinator/prompts/company.ts`: `TEST_MODE_RULES`, `TEST_MODE_REVIEW`; `taskPrompt`, `reviewPrompt` and `meetingPrepPrompt` take `testMode` and append them.

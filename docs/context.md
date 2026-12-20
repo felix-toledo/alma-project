@@ -337,7 +337,7 @@ A USD cap per company and optionally per member, estimated from token usage at l
 _Avoid_: quota, spending limit
 
 **Simulation**:
-A run in a company's «Simulaciones» tab where invented personas discuss an idea over a few rounds, like a social network, and Alma writes a report to `Simulaciones/` in the company vault (spec 067). Its spend has its own cap and is not part of the monthly budget.
+A run in a company's «Simulaciones» tab where invented personas discuss an idea over a few rounds, like a social network, and Alma writes a report to `Simulaciones/` in the company vault (spec 076). Its spend has its own cap and is not part of the monthly budget.
 _Avoid_: prediction, survey, meeting
 
 **Persona**:

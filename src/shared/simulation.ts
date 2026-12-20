@@ -1,4 +1,4 @@
-// Idea simulation in Companies (spec 067): the rules, pure. The coordinator runs the calls; the tab only shows.
+// Idea simulation in Companies (spec 076): the rules, pure. The coordinator runs the calls; the tab only shows.
 import type { EconomyProvider } from './dream/model'
 import type { Language } from './i18n/language'
 import { translate } from './i18n/messages'

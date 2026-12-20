@@ -69,7 +69,7 @@ const sim = (over: Partial<Simulation> = {}): Simulation => ({
   ...over
 })
 
-describe('067 US-6 a simulation goes to a company meeting', () => {
+describe('076 US-6 a simulation goes to a company meeting', () => {
   it('AC-7.2 BR-18 only a finished, stopped or capped run with a report can go to a meeting', () => {
     expect(canTakeToMeeting(sim())).toBe(true)
     expect(canTakeToMeeting(sim({ status: 'capped' }))).toBe(true)

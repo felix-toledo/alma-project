@@ -328,7 +328,7 @@
 .person.speaking {
   border-color: var(--company);
 }
-/* Spec 068: the meeting drawn as a room of little robots. */
+/* Spec 077: the meeting drawn as a room of little robots. */
 .meeting-scene-wrap {
   flex: none;
   display: flex;
@@ -715,7 +715,7 @@
   flex: 1;
 }
 
-/* Idea simulations (spec 067): the meetings layout, a feed of posts with stance chips. */
+/* Idea simulations (spec 076): the meetings layout, a feed of posts with stance chips. */
 .sim-room .min0 {
   min-width: 0;
 }

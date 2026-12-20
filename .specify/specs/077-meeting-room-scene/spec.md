@@ -2,13 +2,13 @@
 status: ready
 ---
 
-# 068 — Animated meeting room
+# 077 — Animated meeting room
 
-<!-- Written on 2026-12-19 from the owner's request by voice (translated): "is there a way to animate the meeting? Like, see some characters sit down and talk and argue and all that", then, to the proposal (a room with a table, each seat a little Almita-like robot on its chair, the speaker lights up with a speech bubble, they turn to face each other when they argue, the head of the table closes each point): "Yes, do it", and "also a button to hide that if you don't want to see it". Facts read from src/renderer/src/companies/CompaniesView.tsx (MeetingRoom), src/shared/types.ts (Meeting), src/renderer/src/robot/RobotFace.tsx, spec 066. -->
+<!-- Written on 2026-12-19 from the owner's request by voice (translated): "is there a way to animate the meeting? Like, see some characters sit down and talk and argue and all that", then, to the proposal (a room with a table, each seat a little Almita-like robot on its chair, the speaker lights up with a speech bubble, they turn to face each other when they argue, the head of the table closes each point): "Yes, do it", and "also a button to hide that if you don't want to see it". Facts read from src/renderer/src/companies/CompaniesView.tsx (MeetingRoom), src/shared/types.ts (Meeting), src/renderer/src/robot/RobotFace.tsx, spec 075. -->
 <!-- 2026-12-19 01:28: after seeing the flat robots the owner rejected them ("they look drawn by a two-year-old; use Almita's model, give them more style"). Q1 changed: the robots are Almita's 3D model. -->
 <!-- 2026-12-19 00:45: the owner accepted every recommended answer of §8 by voice ("sí, seguí haciéndolo"). -->
 
-**Depends on:** 007 (companies, meetings US-7), 060 (robot look), 066 (performance mode).
+**Depends on:** 007 (companies, meetings US-7), 060 (robot look), 075 (performance mode).
 
 ## 1. Summary
 In a company's Reuniones tab, above the transcript, a small animated room shows the meeting as a scene: a table, each participant as a little robot in the style of Almita seated around it, the chair at the head. The one speaking lights up and shows a speech bubble with the start of what they say; the others turn to look at the speaker. Each closing turn of the chair shows as the chair closing a point. A button hides or shows the scene. It costs no API: it is drawn only from what the meeting already has (participants, chair, transcript, who is working now).
@@ -18,7 +18,7 @@ A meeting today is a list of turns: it is hard to feel who is talking to whom, a
 
 ## 3. Scope
 **In:** the scene in the meeting room of the Reuniones tab; its show/hide button and remembering that choice; live view and replay of a finished meeting; behavior with performance mode on; dictionary keys (es/en).
-**Out (and why):** the simulation room of spec 067 (a different screen; Q6); new model calls, voices or sound (the owner asked for something that costs no API); a separate 3D canvas per seat (one canvas draws them all, at the robot's frame cap of 060 BR-6).
+**Out (and why):** the simulation room of spec 076 (a different screen; Q6); new model calls, voices or sound (the owner asked for something that costs no API); a separate 3D canvas per seat (one canvas draws them all, at the robot's frame cap of 060 BR-6).
 
 ## 4. Users and stories
 - **US-1** As the owner, I want to see a meeting as a scene where the members sit, talk and argue, so that I understand it at a glance and can show it.
@@ -33,7 +33,7 @@ A meeting today is a list of turns: it is hard to feel who is talking to whom, a
 - **AC-2.1** (US-2) Given the room open, when the person presses «Ocultar sala», then the scene disappears and the transcript stays; pressing «Mostrar sala» brings it back; the choice is remembered on this PC for every meeting (Q5). [manual] Press it, change meeting, reload Alma.
 - **AC-2.2** (US-2) Given nothing remembered, then the scene is shown.
 - **AC-3.1** (US-3) Given a finished meeting (`done`), when the person presses «Reproducir», then the turns play in order, one every BR-3 seconds, each as in AC-1.3, with Pause (and Continue) and Stop, no speed control (Q4); reaching the end or Stop leaves the scene still. [manual] Replay a finished meeting.
-- **AC-4.1** (US-1) Given performance mode on (066), then the scene is drawn still, one frame per change: no movement, the speaker only highlighted and the bubble shown. [manual] Turn performance mode on and open a meeting.
+- **AC-4.1** (US-1) Given performance mode on (075), then the scene is drawn still, one frame per change: no movement, the speaker only highlighted and the bubble shown. [manual] Turn performance mode on and open a meeting.
 - **AC-4.2** (US-1) Given a meeting with no transcript yet (`scheduled`, `preparing`), then the robots sit still and no bubble shows.
 
 ## 6. Business rules
@@ -56,4 +56,4 @@ All answered on 2026-12-19: the owner accepted each recommended answer, now writ
 - [x] Q3 Where does the scene go? Recommended: at the top of the meeting room, about 220 px high, above the transcript.
 - [x] Q4 Replay speed: recommended, one turn every 6 seconds (BR-3), with Pause and Stop; no speed control in this version.
 - [x] Q5 Is the hide choice remembered (recommended, per PC for every meeting) or does the scene start shown each time?
-- [x] Q6 Should the simulation room (067) get the same scene later? Recommended: not now, a later spec.
+- [x] Q6 Should the simulation room (076) get the same scene later? Recommended: not now, a later spec.

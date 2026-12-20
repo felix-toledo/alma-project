@@ -29,7 +29,7 @@ const saveShown = (shown: boolean): void => {
   }
 }
 
-/** Spec 068: the meeting drawn as a room of Almitas, from what the meeting already has (BR-1). */
+/** Spec 077: the meeting drawn as a room of Almitas, from what the meeting already has (BR-1). */
 export function MeetingScene({ meeting, working, name }: { meeting: Meeting; working: string[]; name(a: CompanyActor): string }): React.JSX.Element {
   const tr = useT()
   const [shown, setShown] = useState(readShown)

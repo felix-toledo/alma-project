@@ -1460,7 +1460,7 @@ function createHome(): HomeService {
   })
 }
 
-/** Spec 067: the idea simulations of Companies; their spend is their own, apart from the company's month (BR-6). */
+/** Spec 076: the idea simulations of Companies; their spend is their own, apart from the company's month (BR-6). */
 function createSimulations(): SimulationRunner {
   const companyVault = (company: Company): KnowledgeBase => {
     const base = vaultFor(company.vault)

@@ -1,4 +1,4 @@
-# 066 — Plan
+# 075 — Plan
 
 ## Layers
 - **shared** `src/shared/performance.ts`: `PERFORMANCE_KEY`, `readPerformance(raw)` (BR-3) and `performanceView(on, own)` (BR-1, AC-1.2, AC-2.1). Pure, tested in `tests/performance-mode.test.ts`.

@@ -129,7 +129,7 @@ export interface AuthorizationRequest {
   rememberAlwaysAllow(toolName: string): void
   /** In a company, the agent's boss sees what goes out first; only if they agree does it reach the user. */
   boss?: { name: string; profile: AgentProfile }
-  /** Spec 070 BR-3: the agent's company is in test mode, so nothing that acts outward runs. */
+  /** Spec 079 BR-3: the agent's company is in test mode, so nothing that acts outward runs. */
   testMode?: boolean
 }
 
@@ -215,7 +215,7 @@ export async function authorize(request: AuthorizationRequest): Promise<Authoriz
   const language = request.language ?? settings.language
   if (request.risk === 'read') return { allowed: true, note: translate(language, 'approval.note.readOnly') }
   if (settings.approvalMode === 'blocked') return deny(language, 'blocked')
-  // Spec 070 BR-3: a rehearsal sends nothing, whatever the mode, the rules or the reviewer say.
+  // Spec 079 BR-3: a rehearsal sends nothing, whatever the mode, the rules or the reviewer say.
   if (request.testMode && request.risk === 'publish') return deny(language, 'testMode')
   // Before every allowance: a call that widens what agents may do is never covered by "Always allow", the mode or the reviewer.
   if (request.alwaysAsk) return askUser(request, false, translate(language, 'settingsTool.sensitiveNote'), false)

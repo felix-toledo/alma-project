@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { performanceView, readPerformance } from '../src/shared/performance'
 
-describe('performance mode (066)', () => {
+describe('performance mode (075)', () => {
   it('AC-1.2 the switch on stills the background and hides the robot', () => {
     expect(performanceView(true, { motion: true, robotVisible: true })).toEqual({ motion: false, robot: false, glass: false, decorations: false })
   })

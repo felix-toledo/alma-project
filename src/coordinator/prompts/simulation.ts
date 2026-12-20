@@ -1,4 +1,4 @@
-// What the idea simulation says to the model (spec 067). English whatever the app language, like the company prompts
+// What the idea simulation says to the model (spec 076). English whatever the app language, like the company prompts
 // (spec 025 BR-17); the answers come back in the app language. The idea, notes and posts go in as the person wrote them.
 import type { Language } from '../../shared/i18n/language'
 import { SIM_POST_WORDS } from '../../shared/simulation'

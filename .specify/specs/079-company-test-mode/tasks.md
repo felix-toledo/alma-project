@@ -1,4 +1,4 @@
-# 070 — Tasks
+# 079 — Tasks
 
 - [x] **T1** (AC-1.2, AC-1.3, AC-2.3, BR-1, BR-2) Shared rules, prompts and engine, failing tests first in `tests/company-test-mode.test.ts`
 - [x] **T2** (AC-2.1, AC-2.2, BR-3) The refusal in `authorize` and `agent.ts`, failing tests first

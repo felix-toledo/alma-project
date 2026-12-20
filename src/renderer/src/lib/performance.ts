@@ -19,7 +19,7 @@ function apply(): void {
 }
 apply()
 
-/** The switch is a look preference of this window, like the robot's look (066 plan). */
+/** The switch is a look preference of this window, like the robot's look (075 plan). */
 export function setPerformance(value: boolean): void {
   on = value
   try {

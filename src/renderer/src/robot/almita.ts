@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-/** Almita's model for a crowd: the same shapes as the dock robot (scene.ts), lighter, many per canvas (spec 068). */
+/** Almita's model for a crowd: the same shapes as the dock robot (scene.ts), lighter, many per canvas (spec 077). */
 export interface AlmitaOptions {
   /** Hue (0-359) of the ears, neck, chest panel and clothes. */
   hue: number

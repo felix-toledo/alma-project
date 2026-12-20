@@ -1,4 +1,4 @@
-# 068 — Tasks
+# 077 — Tasks
 
 - [x] **T1** (AC-1.1, AC-1.3, AC-1.4, AC-2.2, AC-4.2, BR-2, BR-3, BR-5) Pure rules in `src/shared/meeting-scene.ts`, failing tests first in `tests/meeting-scene.test.ts`
 - [x] **T2** (AC-1.1–AC-1.4, AC-2.1, AC-3.1, AC-4.1, AC-4.2, BR-1, BR-4) `MeetingScene.tsx`, the button in `MeetingRoom`, styles, dictionary keys es/en

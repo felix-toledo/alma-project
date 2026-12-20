@@ -2,7 +2,7 @@
 status: implemented
 ---
 
-# 065 — Ask Alma from a side chat in Home, Vault and Companies
+# 074 — Ask Alma from a side chat in Home, Vault and Companies
 
 <!-- Written on 2026-12-15, after the code, at the owner's request: the feature was built without a spec and the pipeline cannot take it without one. It records what was built and the tests that check it; nothing new is decided here. The owner's words (translated): "if the Alma button is in Companies, it should offer company things; in the Vault, Vault things". -->
 

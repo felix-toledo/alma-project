@@ -355,7 +355,7 @@ export function App(): React.JSX.Element {
   )
 
   useEffect(() => {
-    // Only once the asked vault is active: switching resets the tabs, so opening earlier lost the note (067 AC-4.7).
+    // Only once the asked vault is active: switching resets the tabs, so opening earlier lost the note (076 AC-4.7).
     const note = settings ? pendingNoteFor(pendingNote, settings.activeVault) : null
     if (!note) return
     vault.open(note)

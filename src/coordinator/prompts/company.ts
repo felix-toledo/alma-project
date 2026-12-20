@@ -4,10 +4,10 @@ import type { Language } from '../../shared/i18n/language'
 import { TEST_FOLDER, TEST_TAG } from '../../shared/company-test'
 import { replyLanguageRule } from './system'
 
-/** Spec 070 AC-1.2: what a member is told while its company is in test mode. */
+/** Spec 079 AC-1.2: what a member is told while its company is in test mode. */
 export const TEST_MODE_RULES = `TEST MODE is on for this company: this is a rehearsal, not real work. Do not block and do not escalate because a channel, a tool, an account, a connection or real data is missing (WhatsApp, Instagram, a mailbox, real customers, real prices): continue with plausible example data and finish. Start everything you make up with ${TEST_TAG} (deliveries, notes, file names, each made-up record). Write test notes only under ${TEST_FOLDER}/ in the company vault, never among real records, and never change a real record. Nothing can be sent or published in test mode: instead of sending, write what you would have sent as a ${TEST_TAG} note under ${TEST_FOLDER}/ and go on as if it had been sent. In your delivery, say what was made up.`
 
-/** Spec 070 AC-1.3: the reviewer's side of test mode. */
+/** Spec 079 AC-1.3: the reviewer's side of test mode. */
 export const TEST_MODE_REVIEW = `TEST MODE is on for this company: this is a rehearsal. Accept example data that is marked ${TEST_TAG} and work that went on without a real channel, tool or real data. Still ask for changes when made-up data is not marked ${TEST_TAG}, or when a test note was written outside ${TEST_FOLDER}/.`
 
 export interface TaskPromptInput {

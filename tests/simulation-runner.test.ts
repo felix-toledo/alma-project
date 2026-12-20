@@ -46,7 +46,7 @@ function setup(answers: Answer[], over: Partial<SimulationDeps> = {}, usage = { 
 const start = (runner: SimulationRunner, over: Record<string, unknown> = {}) =>
   runner.start(company, { idea: 'Vender llaveros grabados en ferias', notes: [], settings: { people: 3, rounds: 2, capUsd: 0.2 }, ...over })
 
-describe('067 idea simulation runner', () => {
+describe('076 idea simulation runner', () => {
   it('AC-1.1 AC-2.1 AC-2.5 one call makes the personas, then each round every persona posts once in order, then the report', async () => {
     const { runner, calls, emitted } = setup([personas(3), post('a1'), post('b1', 'against', 'p1'), post('c1'), post('a2'), post('b2'), post('c2'), '### Resumen'])
     const sim = start(runner)

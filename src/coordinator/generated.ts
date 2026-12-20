@@ -85,7 +85,7 @@ export interface MinutesInput {
   decisions: string[]
   actions: { title: string; owner: string; due?: string }[]
   transcript: { speaker: string; text: string }[]
-  /** Spec 067 US-6: the idea as the meeting left it. */
+  /** Spec 076 US-6: the idea as the meeting left it. */
   revisedIdea?: string
 }
 

@@ -2,7 +2,7 @@
 status: ready
 ---
 
-# 066 — Performance mode for older PCs
+# 075 — Performance mode for older PCs
 
 <!-- Written on 2026-12-18 from the owner's request (translated): "a button in a performance or graphics setting, for a somewhat old PC, an 'optimize performance' button that turns off the things that use a lot of CPU, GPU and temperature". Context the same day: the robot (060 US-4) and the idle loops (023 US-11) were fixed; with "Fondo en movimiento" on, the owner's PC still went to ~70 °C and ~67 % CPU, and ~50 °C with it off. Facts read from src/renderer/src/styles.css, src/renderer/src/umbra/*, src/renderer/src/robot/*, src/renderer/src/lib/ambience.ts. -->
 

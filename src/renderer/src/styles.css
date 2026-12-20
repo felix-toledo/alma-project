@@ -1365,7 +1365,7 @@ pre.code.diff-add {
   animation-play-state: paused !important;
 }
 
-/* "Optimizar rendimiento" (066): no blur, a still background and no decorative loops. Spinners and status pulses stay (BR-2). */
+/* "Optimizar rendimiento" (075): no blur, a still background and no decorative loops. Spinners and status pulses stay (BR-2). */
 :root[data-perf] *,
 :root[data-perf] *::before,
 :root[data-perf] *::after {

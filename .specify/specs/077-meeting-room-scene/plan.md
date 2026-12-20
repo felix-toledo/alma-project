@@ -1,4 +1,4 @@
-# 068 — Plan
+# 077 — Plan
 
 ## Where things go
 - `src/shared/meeting-scene.ts` (pure, no DOM): `sceneSeats(meeting)` (who sits where, chair at the head, the person only if they spoke), `bubbleText(text, max)` (Markdown removed, cut on a word, BR-2), `closesPoint(text)` (AC-1.4), `memberHue(id)` (BR-5), `lookAt(from, to)` (which way a robot turns), `readSceneShown(raw)` (AC-2.2), constants `BUBBLE_CHARS = 140`, `BUBBLE_MS = 6000`, `SCENE_KEY`.

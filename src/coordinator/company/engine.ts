@@ -111,7 +111,7 @@ export class CompanyEngine {
     this.deps.store.log(company.id, { actor, text: companyLog(this.deps.settings().language, entry), ...refs })
   }
 
-  /** Spec 070: read fresh, a caller may hold the company as it was when its run started. */
+  /** Spec 079: read fresh, a caller may hold the company as it was when its run started. */
   private testing(company: Company): boolean {
     return isTestMode(this.deps.settings().companies.find((c) => c.id === company.id) ?? company)
   }
@@ -235,7 +235,7 @@ export class CompanyEngine {
     this.changed(company.id)
   }
 
-  /** Spec 069: empties one column of the board; deletes as `remove` does and says how many. */
+  /** Spec 078: empties one column of the board; deletes as `remove` does and says how many. */
   clearColumn(company: Company, status: TaskStatus): number {
     const data = this.deps.store.data(company.id)
     const kept = data.tasks.filter((t) => t.status !== status)
@@ -412,7 +412,7 @@ export class CompanyEngine {
     return done
   }
 
-  /** Spec 067 US-5: the head proposes three things to simulate; resolves with its answer, parsed by the caller (AC-6.1, AC-6.3). */
+  /** Spec 076 US-5: the head proposes three things to simulate; resolves with its answer, parsed by the caller (AC-6.1, AC-6.3). */
   async proposeIdeas(company: Company): Promise<string> {
     const headId = this.head(company)
     if (!headId) throw new Error(this.text('error.simulationNoHead'))
@@ -429,7 +429,7 @@ export class CompanyEngine {
     }
   }
 
-  /** Spec 067 US-6: the whole company meets at once about a finished simulation; the minutes add the adjusted idea (AC-7.1, BR-19). */
+  /** Spec 076 US-6: the whole company meets at once about a finished simulation; the minutes add the adjusted idea (AC-7.1, BR-19). */
   simulationMeeting(company: Company, sim: Simulation): Meeting {
     if (!canTakeToMeeting(sim)) throw new Error(this.text('error.simulationMeeting'))
     const chair = this.head(company)

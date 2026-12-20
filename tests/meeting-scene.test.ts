@@ -18,7 +18,7 @@ const meeting = (over: Partial<Meeting> = {}): Meeting => ({
   ...over
 })
 
-describe('who sits where (spec 068)', () => {
+describe('who sits where (spec 077)', () => {
   it('AC-1.1 every participant sits once in an arc, the chair in the middle', () => {
     const seats = sceneSeats(meeting())
     expect(seats.map((s) => s.id).sort()).toEqual(['ana', 'ceo', 'tom', 'val'])
@@ -60,7 +60,7 @@ describe('who sits where (spec 068)', () => {
   })
 })
 
-describe('speech bubbles (spec 068)', () => {
+describe('speech bubbles (spec 077)', () => {
   it('AC-1.3 a bubble drops the Markdown and keeps at most 140 characters, cut on a word', () => {
     expect(BUBBLE_CHARS).toBe(140)
     expect(bubbleText('**Decidido:** se suspende el [precio](https://x.y) en `Pedidos/_plantilla.md`.\n\n- Valentina: costo')).toBe('Decidido: se suspende el precio en Pedidos/_plantilla.md. Valentina: costo')
@@ -84,7 +84,7 @@ describe('speech bubbles (spec 068)', () => {
   })
 })
 
-describe('colors and the show/hide choice (spec 068)', () => {
+describe('colors and the show/hide choice (spec 077)', () => {
   it('BR-5 a member keeps the same color from their id alone', () => {
     expect(memberHue('ana')).toBe(memberHue('ana'))
     expect(memberHue('ana')).not.toBe(memberHue('tom'))

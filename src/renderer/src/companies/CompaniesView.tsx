@@ -30,7 +30,7 @@ interface Props {
   onDeleteThread(threadId: string): void
   onOpenThread(threadId: string): void
   onOpenSettings(): void
-  /** Saves a change to one company (spec 070: the test-mode switch). */
+  /** Saves a change to one company (spec 079: the test-mode switch). */
   onPatchCompany(company: Company): void
   /** Opens the company's vault in Conocimientos (to read minutes and documents). */
   onOpenVault(path: string, note?: string): void
@@ -56,7 +56,7 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
   const company = settings.companies.find((c) => c.id === companyId) ?? null
   const { snapshot } = useSnapshot(company?.id ?? null)
   const [tab, setTab] = useState<Tab>('board')
-  // A simulation's meeting link opens that meeting, not just the tab (spec 067 US-6).
+  // A simulation's meeting link opens that meeting, not just the tab (spec 076 US-6).
   const [focusMeeting, setFocusMeeting] = useState<string | null>(null)
   // Opening any conversation (task, org chart, "Hablar con…") lands in this company's Chats tab.
   const onOpenThread = (threadId: string): void => {

@@ -38,7 +38,7 @@ const isStill = (): boolean => {
   return root.dataset.motion === 'reduced' || 'perf' in root.dataset || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** Spec 068: every seat of a meeting as an Almita, all in one canvas. Null when 3D cannot start. */
+/** Spec 077: every seat of a meeting as an Almita, all in one canvas. Null when 3D cannot start. */
 export function createMeetingStage(canvas: HTMLCanvasElement, seats: Seat[]): MeetingStage | null {
   let renderer: THREE.WebGLRenderer
   try {

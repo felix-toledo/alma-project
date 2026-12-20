@@ -37,7 +37,7 @@ const sim = (over: Partial<Simulation> = {}): Simulation => ({
   ...over
 })
 
-describe('067 idea simulation rules', () => {
+describe('076 idea simulation rules', () => {
   it('BR-3 AC-3.1 defaults are 5 people, 3 rounds and USD 0.20, and values are kept inside their limits', () => {
     expect(clampSettings({})).toEqual({ people: 5, rounds: 3, capUsd: 0.2 })
     expect(clampSettings({ people: 1, rounds: 0, capUsd: 0 })).toEqual({ people: 3, rounds: 1, capUsd: 0.05 })

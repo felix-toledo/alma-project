@@ -1,10 +1,10 @@
 import type { Meeting } from './types'
 
-/** A bubble shows at most this many characters of a turn (spec 068 BR-2). */
+/** A bubble shows at most this many characters of a turn (spec 077 BR-2). */
 export const BUBBLE_CHARS = 140
-/** How long a bubble stays, and the replay step (spec 068 BR-3). */
+/** How long a bubble stays, and the replay step (spec 077 BR-3). */
 export const BUBBLE_MS = 6000
-/** The show/hide choice lives in the window's storage under this key (spec 068 BR-4). */
+/** The show/hide choice lives in the window's storage under this key (spec 077 BR-4). */
 export const SCENE_KEY = 'alma.meetingScene'
 
 export interface Seat {

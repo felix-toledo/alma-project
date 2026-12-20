@@ -1,4 +1,4 @@
-// Opening a note in a vault that is not the active one yet (spec 067 AC-4.7): switching vaults resets the open tabs, so
+// Opening a note in a vault that is not the active one yet (spec 076 AC-4.7): switching vaults resets the open tabs, so
 // the note may only open once the asked vault is the active one. Windows paths: case and slashes ignored.
 export interface PendingNote {
   vault: string

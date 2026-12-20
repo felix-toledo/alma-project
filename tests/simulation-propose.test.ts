@@ -50,7 +50,7 @@ function setup(answer: string, budgetUsd = 0) {
   return { company, engine: new CompanyEngine(deps), runs, store }
 }
 
-describe('067 US-5 the company proposes what to simulate', () => {
+describe('076 US-5 the company proposes what to simulate', () => {
   it('AC-6.1 BR-15 the head runs once, without asking, with the mission and goals, and three proposals come back', async () => {
     const { company, engine, runs } = setup(`Acá van:\n${three}`)
     const proposals = await engine.proposeIdeas(company)

@@ -32,7 +32,7 @@ const task = { company: 'Taller', id: 't1', title: 'Revisar WhatsApp', askedBy: 
 const review = { id: 't1', title: 'Revisar WhatsApp', assignee: 'Lucía', result: '[PRUEBA] dos consultas de ejemplo', comments: [] }
 const prep = { when: 'today', company: 'Taller', topic: 'Piloto', agenda: ['Canal'], participants: ['Sofía'] }
 
-describe('test mode: what members are told (spec 070)', () => {
+describe('test mode: what members are told (spec 079)', () => {
   it('BR-1 is off unless it was turned on', () => {
     expect(isTestMode(company())).toBe(false)
     expect(isTestMode(company(false))).toBe(false)
@@ -67,7 +67,7 @@ describe('test mode: what members are told (spec 070)', () => {
   })
 })
 
-describe('test mode: tasks and what leaves Alma (spec 070)', () => {
+describe('test mode: tasks and what leaves Alma (spec 079)', () => {
   function engineFor(c: Company) {
     const settings: Settings = { ...defaultSettings(), companies: [c] }
     const prompts: string[] = []

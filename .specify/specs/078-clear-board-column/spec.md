@@ -2,7 +2,7 @@
 status: ready
 ---
 
-# 069 — Clear a board column
+# 078 — Clear a board column
 
 <!-- Written on 2026-12-19 from the owner's request by voice (translated): "since we are testing, there has to be a button that says clear board, or clear, to delete, because I have a lot of blocked tasks (WhatsApp Business cannot be tested, I do not have it) and they pile up". Asked what it should delete, the owner chose "one button per column". Facts read from src/renderer/src/companies/CompaniesView.tsx (Board), src/coordinator/company/engine.ts (remove). -->
 

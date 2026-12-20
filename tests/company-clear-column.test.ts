@@ -44,7 +44,7 @@ function setup() {
   return { company, engine, add }
 }
 
-describe('clear a board column (spec 069)', () => {
+describe('clear a board column (spec 078)', () => {
   it('AC-1.3 deletes every task of that column and only those, and says how many', () => {
     const { company, engine, add } = setup()
     add('WhatsApp', 'blocked')

@@ -3,7 +3,7 @@ import { useT } from '../i18n/useT'
 import { setPerformance, usePerformance } from '../lib/performance'
 import { Icon } from '../umbra/Icon'
 
-/** Settings tab "Rendimiento": one switch that makes Alma light on an older PC (066). */
+/** Settings tab "Rendimiento": one switch that makes Alma light on an older PC (075). */
 export function PerformanceSettings(): React.JSX.Element {
   const t = useT()
   const on = usePerformance()

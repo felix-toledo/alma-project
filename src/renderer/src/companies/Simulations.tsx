@@ -1,4 +1,4 @@
-// The «Simulaciones» tab (spec 067): past runs on the left, the live feed of the chosen one on the right.
+// The «Simulaciones» tab (spec 076): past runs on the left, the live feed of the chosen one on the right.
 import { FileText, Lightbulb, Play, Plus, Repeat, Square, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDateTime } from '../../../shared/i18n/format'

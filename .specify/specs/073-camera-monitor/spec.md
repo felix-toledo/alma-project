@@ -2,7 +2,7 @@
 status: implemented
 ---
 
-# 064 — Camera monitor in Home
+# 073 — Camera monitor in Home
 
 <!-- Written on 2026-12-15, after the code, at the owner's request: the feature was built without a spec and the pipeline cannot take it without one. It records what was built and the tests that check it; nothing new is decided here. -->
 

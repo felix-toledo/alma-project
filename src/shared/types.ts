@@ -466,7 +466,7 @@ export interface Company {
   /** Its own WhatsApp number, linked by QR (answered by the top of the org chart). */
   whatsapp: boolean
   createdAt: number
-  /** Spec 070: a rehearsal. Members carry on with marked example data and nothing leaves Alma. */
+  /** Spec 079: a rehearsal. Members carry on with marked example data and nothing leaves Alma. */
   testMode?: boolean
 }
 
@@ -502,7 +502,7 @@ export interface CompanyTask {
   threadId?: string
   /** A meeting that produced it. */
   meetingId?: string
-  /** Spec 070: born while the company was in test mode. */
+  /** Spec 079: born while the company was in test mode. */
   test?: true
 }
 
@@ -532,7 +532,7 @@ export interface Meeting {
   minutesPath?: string
   decisions?: string[]
   createdBy: CompanyActor
-  /** Spec 067 US-6: the simulation this meeting discusses and its idea; the minutes add the adjusted idea. */
+  /** Spec 076 US-6: the simulation this meeting discusses and its idea; the minutes add the adjusted idea. */
   simulationId?: string
   simulationIdea?: string
   revisedIdea?: string
@@ -1050,7 +1050,7 @@ export interface EventScope {
 export type LiveEvent =
   /** Something in a company changed (tasks, meetings, activity, spend): the window reloads its snapshot. */
   | { type: 'company.changed'; companyId: string }
-  /** A simulation changed (spec 067): the tab replaces it whole. */
+  /** A simulation changed (spec 076): the tab replaces it whole. */
   | { type: 'company.simulation'; companyId: string; simulation: Simulation }
   | { type: 'company.whatsapp'; companyId: string; status: WhatsAppStatus }
   | { type: 'run.started'; threadId: string }

@@ -1,4 +1,4 @@
-// Idea simulation in Companies (spec 067): one call invents the personas, then each round every persona posts once,
+// Idea simulation in Companies (spec 076): one call invents the personas, then each round every persona posts once,
 // then one call writes the summary. Its spend is its own and never reaches the company's month (BR-6).
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -94,7 +94,7 @@ export class SimulationRunner {
     renameSync(`${file}.tmp`, file)
   }
 
-  /** One simulation, for a meeting about it (spec 067 US-6). */
+  /** One simulation, for a meeting about it (spec 076 US-6). */
   get(companyId: string, id: string): Simulation {
     return this.find(companyId, id)
   }

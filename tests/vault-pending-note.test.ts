@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pendingNoteFor } from '../src/shared/vault-open'
 
-describe('067 AC-4.7 a note asked for in another vault opens once that vault is active', () => {
+describe('076 AC-4.7 a note asked for in another vault opens once that vault is active', () => {
   it('AC-4.7 waits while the old vault is still the active one', () => {
     expect(pendingNoteFor({ vault: 'C:\\E\\Taller', note: 'Simulaciones/x.md' }, 'C:\\V')).toBeNull()
   })
