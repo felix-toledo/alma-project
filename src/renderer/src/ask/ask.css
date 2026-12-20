@@ -187,3 +187,79 @@ html[data-motion='reduced'] .alma-fab .alma-fab-orb::after,
 html[data-motion='reduced'] .alma-fab:is(:hover, :focus-visible) :is(.alma-fab-orb, .alma-fab-q, .alma-fab-spark) {
   animation: none;
 }
+
+/* ---- Spec 081: a small chat window floating over the section, like a website chatbot ---- */
+
+.ask-float {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  width: 380px;
+  height: 560px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  backdrop-filter: blur(var(--blur-glass));
+  box-shadow: var(--glow-soft);
+  transform-origin: bottom right;
+  animation: ask-float-in var(--dur-base) var(--ease-spring);
+}
+@keyframes ask-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+html[data-motion='reduced'] .ask-float {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-float {
+    animation: none;
+  }
+}
+.ask-float-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--border-glass);
+}
+.ask-float-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  gap: 6px;
+  min-width: 220px;
+  padding: 10px;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--r-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--glow-soft);
+}
+.ask-float-menu > button {
+  justify-content: flex-start;
+}
+.ask-float-menu-info {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-glass);
+}
+.ask-float-menu-info select {
+  max-width: 100%;
+}
+.ask-float > .chat {
+  flex: 1;
+}
+.ask-float .ask-suggestions {
+  padding: 10px 12px 0;
+}

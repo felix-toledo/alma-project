@@ -37,11 +37,13 @@ interface Props {
   onClearAttachments?(): void
   /** Narrow layout for the panel next to the vault. */
   compact?: boolean
+  /** No header: the floating ask-Alma window carries the title and the model in its own bar and menu (081 BR-5). */
+  bare?: boolean
   /** The greeting or the no-key hint of the first chat after the onboarding; display only, not a message (spec 042 AC-4.2). */
   notice?: string
 }
 
-export function ChatView({ thread, settings, drafts, running, approvals, error, attachments = [], compact = false, notice, ...props }: Props): React.JSX.Element {
+export function ChatView({ thread, settings, drafts, running, approvals, error, attachments = [], compact = false, bare = false, notice, ...props }: Props): React.JSX.Element {
   const t = useT()
   const [text, setText] = useState('')
   /** Files stored for the next message (spec 030); they leave with it as ids. */
@@ -158,6 +160,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
         void fileAttachment(path).then(props.onAttach)
       }}
     >
+      {!bare && (
       <header className="chat-header">
         {editingTitle ? (
           <input
@@ -196,6 +199,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
           </button>
         </div>
       </header>
+      )}
 
       <div
         className="messages"

@@ -6,6 +6,7 @@ import type { LinkTarget } from '../../shared/onboarding/screens'
 import type { KnowledgeStatus, McpServerStatus, PendingApproval, PublicSettings, RoutineState, TelegramStatus, WhatsAppStatus, Thread, ThreadSummary, VoiceStatus } from '../../shared/types'
 import { VoiceLayer } from './voice/VoiceLayer'
 import { AskAlmaFab, AskAlmaPanel } from './ask/AskAlma'
+import { ModelPicker } from './components/ModelPicker'
 import { RobotDock } from './robot/RobotDock'
 import { useLanguageSync } from './i18n/I18nProvider'
 import { useT } from './i18n/useT'
@@ -316,27 +317,57 @@ export function App(): React.JSX.Element {
     setAskOpen(side, true)
     if (!chatThread) void newAskThread()
   }
-  const askPanel = (side: AskSide): React.JSX.Element => (
-    <AskAlmaPanel
-      place={side}
-      context={{ company: shownCompany?.name }}
-      threadId={chatThread?.id ?? null}
-      empty={!!chatThread && chatThread.messages.length === 0}
-      onNew={() => void newAskThread()}
-      onClose={() => setAskOpen(side, false)}
-    >
-      {chatThread && renderChat(chatThread, true)}
-    </AskAlmaPanel>
-  )
+  // The same small floating chat in Home, Companies and the Vault (spec 081 BR-6). The Vault keeps its own thread and attachments.
+  const askPanel = (side: AskSide | 'vault'): React.JSX.Element => {
+    const thread = side === 'vault' ? state.thread : chatThread
+    const close = side === 'vault' ? () => setVaultChat(false) : () => setAskOpen(side, false)
+    const agent = thread ? agents.find((a) => a.id === thread.agentId) : undefined
+    return (
+      <AskAlmaPanel
+        place={side}
+        context={side === 'vault' ? { note: vault.active ?? undefined } : { company: shownCompany?.name }}
+        threadId={thread?.id ?? null}
+        empty={!!thread && thread.messages.length === 0}
+        onNew={() => void (side === 'vault' ? newThread() : newAskThread())}
+        onClose={close}
+        onOpenInChat={
+          thread
+            ? () => {
+                close()
+                setMode('chat')
+                void openThread(thread.id)
+              }
+            : undefined
+        }
+        menu={
+          thread && settings ? (
+            <div className="ask-float-menu-info">
+              {agent && <span className="muted small">{t('ask.agent')}: {agent.name}</span>}
+              <ModelPicker
+                settings={settings}
+                agent={agent}
+                value={thread.model}
+                disabled={state.running.includes(thread.id)}
+                onChange={(model) => void request({ method: 'threads.update', threadId: thread.id, model })}
+              />
+            </div>
+          ) : undefined
+        }
+      >
+        {thread && renderChat(thread, true, true)}
+      </AskAlmaPanel>
+    )
+  }
   // A side chat takes the right edge: the floating robot moves out of its way.
   const sideChat = (mode === 'home' && askOpen.home) || (mode === 'companies' && askOpen.companies) || (mode === 'vault' && vaultChat)
   useEffect(() => {
     document.body.classList.toggle('side-chat-open', sideChat)
   }, [sideChat])
-  const renderChat = (thread: Thread, compact?: boolean): React.JSX.Element => (
+  const renderChat = (thread: Thread, compact?: boolean, bare?: boolean): React.JSX.Element => (
     <ChatView
       key={thread.id}
       compact={compact}
+      bare={bare}
       thread={thread}
       settings={settings!}
       drafts={state.drafts}
@@ -540,22 +571,9 @@ export function App(): React.JSX.Element {
               onPanel={setVaultPanel}
               onAsk={attach}
               onToggleChat={() => setVaultChat(!vaultChat)}
-              chat={
-                vaultChat ? (
-                  <AskAlmaPanel
-                    place="vault"
-                    context={{ note: vault.active ?? undefined }}
-                    threadId={state.thread?.id ?? null}
-                    empty={!!state.thread && state.thread.messages.length === 0}
-                    onNew={() => void newThread()}
-                    onClose={() => setVaultChat(false)}
-                  >
-                    {state.thread && renderChat(state.thread, true)}
-                  </AskAlmaPanel>
-                ) : undefined
-              }
+              chatOpen={vaultChat}
             />
-            {!vaultChat && <AskAlmaFab place="vault" onOpen={() => setVaultChat(true)} />}
+            {vaultChat ? askPanel('vault') : <AskAlmaFab place="vault" onOpen={() => setVaultChat(true)} />}
           </div>
         ) : (
           <VaultWelcome onCreate={() => void createDefaultVault()} onOpenFolder={() => void openFolderAsVault()} />

@@ -11,6 +11,8 @@ status: implemented
 ## 1. Summary
 Home, Vault and Companies show a floating button with Alma's face; on hover a question mark and sparks appear. It opens a side chat next to the section, without leaving it. A new conversation in that chat offers ready questions about what is on screen: house questions in Home, the open note (or the vault) in the Vault, the company on screen (or the list of companies) in Companies. A ready question is sent as a normal chat message.
 
+*Amended by [081](../081-compact-ask-alma-chat/spec.md) (2026-12-20): the side chat is now a small window floating over the section at the button's corner (380 × 560 at most), the same in Home, the Vault and Companies, with the agent, the model, «Nueva conversación» and «Abrir en el chat» in a «…» menu; the Vault has no chat column any more. The button, the ready questions, BR-1 and BR-2 are unchanged.*
+
 ## 2. Problem and goal
 To ask Alma about what was on screen, the person had to leave the section and go to the chat. Done means: the chat opens beside each section, and the first questions it offers fit the section.
 

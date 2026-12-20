@@ -34,7 +34,7 @@ Agents can do (with the tools below): search and read your notes, save knowledge
 | Ctrl+W | Close the active tab |
 | F2 / Supr / Enter | Rename / trash / open or toggle the focused tree row |
 
-These listeners are on `window`, so they also fire while the side chat input has focus.
+These listeners are on `window`, so they also fire while the floating chat input has focus (since spec 081 the Vault opens the same small floating chat as Home and Companies, not a column).
 
 **Part B, knowledge and memory**
 

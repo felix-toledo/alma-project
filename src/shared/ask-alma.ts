@@ -42,3 +42,15 @@ export function askSuggestions(place: AskPlace, at: AskContext): AskSuggestion[]
     }
   }
 }
+
+/** The floating chat's largest size, like a website chatbot (081 BR-3). */
+export const FLOAT_MAX = { width: 380, height: 560 } as const
+const FLOAT_MARGIN = 16
+/** Below this the input would not fit: the window keeps it and the section scrolls under it. */
+const FLOAT_MIN = { width: 260, height: 320 } as const
+
+/** The floating chat's size inside a section of this size: compact, inside the section with a margin (081 AC-1.4). */
+export function floatBox(width: number, height: number): { width: number; height: number } {
+  const fit = (room: number, max: number, min: number) => Math.max(min, Math.min(max, room - 2 * FLOAT_MARGIN))
+  return { width: fit(width, FLOAT_MAX.width, FLOAT_MIN.width), height: fit(height, FLOAT_MAX.height, FLOAT_MIN.height) }
+}
