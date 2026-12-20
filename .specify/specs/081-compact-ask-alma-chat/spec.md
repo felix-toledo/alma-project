@@ -38,6 +38,8 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **BR-1** The floating chat is the same chat as 074: same conversation, agent, tools, risks and approval cards (074 BR-1).
 - **BR-2** Whether it is open stays per section in the window's `localStorage`, as 074.
 
+- **BR-3** (Q1) The window has a fixed compact size, about 380 × 560 px (smaller when Alma's window is smaller, AC-1.4), with no control that widens it to a column; the section under it never changes size.
+
 ## 7. Constraints and risks
 - Layers: `renderer` only (`ask/AskAlma.tsx`, `ask/ask.css`, `App.tsx`) and `shared/i18n` for any new label. Load `console-ui` and `umbra-ui` before the plan.
 - The robot (060) moves out of the side chat's way today (`side-chat-open`); with a floating window it must not cover it either.
@@ -45,7 +47,7 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - Security / privacy: none new (BR-1).
 
 ## 8. Open Questions
-- [ ] Q1 How big is it? Options: (a) a fixed compact window, about 380 × 560 px (recommended, like web chat bubbles); (b) compact with an «expand» button that turns it into the current full column; (c) compact and resizable by dragging its corner.
+- [x] Q1 How big is it? **Answered by the owner by voice on 2026-12-20:** a fixed compact window like website chatbots (about 380 × 560 px), with no expand to the full column: "it is a quick chat where you want to keep seeing what you are using; today it expands and shrinks, for example, the cameras". BR-3, AC-1.2.
 - [ ] Q2 Where does it sit? Options: (a) fixed at the button's corner, bottom right (recommended); (b) draggable anywhere, remembering the place.
 - [ ] Q3 What does it show inside? Options: (a) only the messages, the ready questions and the input, with the agent and model in a small «…» menu (recommended, minimal); (b) everything the column shows today, just smaller.
 - [ ] Q4 The Vault has its own side chat today, next to the open note. Options: (a) the same floating window in the Vault too (recommended, one style); (b) keep the Vault's column as it is.
