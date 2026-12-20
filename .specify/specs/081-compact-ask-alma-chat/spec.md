@@ -1,5 +1,5 @@
 ---
-status: draft
+status: ready
 ---
 
 # 081 — A compact, floating «Preguntale a Alma» chat
