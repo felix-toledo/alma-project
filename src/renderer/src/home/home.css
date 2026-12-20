@@ -676,3 +676,24 @@ a.button.primary {
   .cam-rec.on { animation: none; }
 }
 html[data-motion='reduced'] .cam-rec.on { animation: none; }
+
+/* Spec 080: the result of «Buscar cámaras», one line per camera. */
+.find-cameras {
+  list-style: none;
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.find-camera {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--r-sm);
+  background: var(--surface-glass);
+}
+.find-camera.moved {
+  border-color: var(--accent);
+}

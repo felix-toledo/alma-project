@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entryMacs, matchCameras, parseArp, parseMac, subnet24 } from '../src/shared/camera-find'
+import { canFindCameras, entryMacs, matchCameras, needsFindShortcut, parseArp, parseMac, subnet24 } from '../src/shared/camera-find'
 
 const entries = JSON.stringify({
   data: {
@@ -98,5 +98,21 @@ describe('find moved cameras, pure rules (080)', () => {
     expect(found[1].state).toEqual({ kind: 'moved', from: '192.168.100.53', address: '192.168.100.70' })
     const odd = matchCameras([cameras[0]], [{ ip: '11.0.0.5', mac: 'cc:ba:bd:74:49:56' }], '11.0.0')
     expect(odd[0].state).toEqual({ kind: 'refused', address: '11.0.0.5' })
+  })
+})
+
+describe('find moved cameras, where the action shows (080)', () => {
+  const cam = (integration: string, available = true) => ({ integration, available })
+  it('AC-1.1 the button shows only with the managed house and at least one ONVIF device', () => {
+    expect(canFindCameras('managed', [cam('tplink'), cam('onvif')])).toBe(true)
+    expect(canFindCameras('external', [cam('onvif')])).toBe(false)
+    expect(canFindCameras('managed', [cam('tplink')])).toBe(false)
+    expect(canFindCameras(undefined, [cam('onvif')])).toBe(false)
+  })
+
+  it('AC-1.11 the monitor shortcut shows only while a camera has no picture', () => {
+    expect(needsFindShortcut([cam('onvif'), cam('onvif', false)])).toBe(true)
+    expect(needsFindShortcut([cam('onvif'), cam('onvif')])).toBe(false)
+    expect(needsFindShortcut([])).toBe(false)
   })
 })

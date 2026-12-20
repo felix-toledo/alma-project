@@ -94,3 +94,13 @@ export function matchCameras(
     return { ...base, state: checkDeviceAddress(address, host).ok ? { kind: 'moved', from: host, address } : { kind: 'refused', address } }
   })
 }
+
+/** The «Buscar cámaras» action is offered only for the house Alma manages and only when it has an ONVIF device (080 AC-1.1). */
+export function canFindCameras(mode: string | undefined, things: { integration?: string }[]): boolean {
+  return mode === 'managed' && things.some((t) => t.integration === 'onvif')
+}
+
+/** The camera monitor offers the search only while a camera has no picture (080 AC-1.11). */
+export function needsFindShortcut(tiles: { available: boolean }[]): boolean {
+  return tiles.some((t) => !t.available)
+}

@@ -1,17 +1,19 @@
 // Casa: the house as Alma sees it. A floor plan with live devices, the device list, and the rules. Everything here can
 // also be done by asking Alma; both paths end up in the same Home Assistant.
-import { Camera, Home, Loader2, Pencil, Plus, Power, Settings as SettingsIcon, Trash2 } from 'lucide-react'
+import { Camera, Home, Loader2, Pencil, Plus, Power, ScanSearch, Settings as SettingsIcon, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { newId, pointInPolygon, rectPolygon, spotIn, type HomePlan, type HomeThing, type PlanFloor } from '../../../shared/home'
 import type { PublicSettings, VaultEntry } from '../../../shared/types'
 import { useLanguage, useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
 import { Icon } from '../umbra/Icon'
+import { canFindCameras } from '../../../shared/camera-find'
 import { monitorTiles } from '../../../shared/camera-monitor'
 import { compareText } from '../../../shared/i18n/format'
 import { AddDevice } from './AddDevice'
 import { CameraMonitor } from './CameraMonitor'
 import { DevicePanel } from './DevicePanel'
+import { FindCameras } from './FindCameras'
 import { FloorPlan } from './FloorPlan'
 import { control, KIND_ICON, statusText, toggleThing, TOGGLEABLE } from './homeLib'
 import { RulesPanel } from './RulesPanel'
@@ -134,6 +136,7 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
   const [optimistic, setOptimistic] = useState<HomePlan | null>(null)
   const [drawings, setDrawings] = useState<VaultEntry[] | null>(null)
   const [message, setMessage] = useState('')
+  const [finding, setFinding] = useState(false)
 
   useEffect(() => setOptimistic(null), [home.plan])
   useEffect(() => {
@@ -225,6 +228,7 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
 
   const empty = !floor || floor.rooms.length === 0
   const cameras = monitorTiles(home.snapshot.things, home.snapshot.areas, t('home.noRoom'), compareText(language))
+  const findable = canFindCameras(home.engine?.mode, home.snapshot.things)
   const byRoom = new Map<string, HomeThing[]>()
   for (const thing of home.snapshot.things) {
     const name = home.snapshot.areas.find((a) => a.id === thing.areaId)?.name ?? t('home.noRoom')
@@ -258,6 +262,11 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
           {tab === 'plan' && (
             <button className={edit ? 'primary' : 'ghost'} onClick={() => (setEdit(!edit), setSelectedRoom(null))} title={t('home.editTitle')}>
               <Icon icon={Pencil} size={14} /> {edit ? t('teams.done') : t('home.editPlan')}
+            </button>
+          )}
+          {findable && (
+            <button type="button" className="ghost" onClick={() => setFinding(true)}>
+              <Icon icon={ScanSearch} size={14} /> {t('home.find.button')}
             </button>
           )}
           <button className="primary" onClick={() => setAdding(true)}>
@@ -447,7 +456,8 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
           </div>
         )}
 
-        {tab === 'monitor' && <CameraMonitor tiles={cameras} baseUrl={home.engine?.url} />}
+        {tab === 'monitor' && <CameraMonitor tiles={cameras} baseUrl={home.engine?.url} onFind={findable ? () => setFinding(true) : undefined} />}
+        {finding && <FindCameras onClose={() => setFinding(false)} />}
 
         {tab === 'rules' && <RulesPanel rules={home.rules} scenes={home.snapshot.scenes} />}
       </div>

@@ -1,7 +1,8 @@
 // Monitor: every camera of the house on one wall, like a security screen. A click enlarges one; the others stay
 // in a strip beside it. Each camera is opened once at a time, because cheap cameras serve few video connections.
-import { ChevronLeft, ChevronRight, Expand, LayoutGrid, Minimize, RotateCw, VideoOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Expand, LayoutGrid, Minimize, RotateCw, ScanSearch, VideoOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { needsFindShortcut } from '../../../shared/camera-find'
 import { cameraStreamUrl, monitorColumns, type MonitorTile, stepTile } from '../../../shared/camera-monitor'
 import { useT } from '../i18n/useT'
 import { Icon } from '../umbra/Icon'
@@ -51,7 +52,7 @@ function Clock(): React.JSX.Element {
   )
 }
 
-export function CameraMonitor({ tiles, baseUrl }: { tiles: MonitorTile[]; baseUrl?: string }): React.JSX.Element {
+export function CameraMonitor({ tiles, baseUrl, onFind }: { tiles: MonitorTile[]; baseUrl?: string; onFind?: () => void }): React.JSX.Element {
   const t = useT()
   const wall = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState<string | null>(null)
@@ -95,6 +96,11 @@ export function CameraMonitor({ tiles, baseUrl }: { tiles: MonitorTile[]; baseUr
       <div className="cam-bar">
         <span className="muted small">{t('home.monitor.count', { count: tiles.length, online })}</span>
         <div className="row">
+          {onFind && needsFindShortcut(tiles) && (
+            <button type="button" className="ghost small" onClick={onFind}>
+              <Icon icon={ScanSearch} size={14} /> {t('home.find.shortcut')}
+            </button>
+          )}
           <Clock />
           {focused && (
             <>
