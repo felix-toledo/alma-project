@@ -6,7 +6,7 @@ status: draft
 
 <!-- Written on 2026-12-20 from the owner's request by voice (translated): after yesterday's power cut the cameras disconnected again; today he runs a script on the Desktop ("Buscar camaras": a ping sweep of 192.168.100.0/24 and then `arp -a`, matching three hard-coded MACs) to learn each camera's new IP, then types it in «Cambiar dirección» (072). "Could Alma have a button to find the cameras directly instead of going to the folder?" This is the later spec that 072 BR-15 left out. Facts read in the repository on 2026-12-20 (spec 072, 013 §7) and in the owner's script. Facts about Home Assistant (the ONVIF entry's unique id being the camera's MAC) are NOT yet checked against the pinned engine: BR-3 makes that a step before the plan. -->
 
-**Depends on:** [072](../072-change-device-address/spec.md) (changing an ONVIF device's stored address, its validation, audit and the restart of the managed engine), [013](../013-house-engine-and-devices/spec.md) (hub, device panel, WSL2 NAT network), [004](../004-approvals/spec.md).
+**Depends on:** [073](../073-camera-monitor/spec.md) (the camera monitor, for the shortcut), [072](../072-change-device-address/spec.md) (changing an ONVIF device's stored address, its validation, audit and the restart of the managed engine), [013](../013-house-engine-and-devices/spec.md) (hub, device panel, WSL2 NAT network), [004](../004-approvals/spec.md).
 
 ## 1. Summary
 When the router hands the cameras new addresses (a power cut), the person presses «Buscar cámaras» in Casa. Alma looks on the PC's local network for each added ONVIF camera by its hardware (MAC) address, shows which ones are at a new address, and moves them there with the same operation as «Cambiar dirección» (072), so nothing has to be run from a folder or typed by hand.
@@ -48,6 +48,8 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **AC-1.8** (US-1) Given the person asks Alma to look for the cameras, when the agent runs, then it searches with its own tool and answers with the same result as AC-1.2; moving any camera goes through 072's tool and its approval card.
 - **AC-1.9** (US-1) Given the house starts or a camera turns unavailable, when no one asked, then no search runs.
 - **AC-1.10** (US-3) Given the search found cameras at a new address, when it ends, then nothing is written and the house is not restarted until the person presses «Actualizar».
+- **AC-1.11** (US-1) Given the camera monitor is open, when a camera has no picture, then a «Buscar cámaras» shortcut is shown that runs the same search; when every camera has a picture, it is not shown.
+- **AC-1.12** (US-2) Given the approval mode is «Permitir todo», when an agent asks to move cameras, then the approval card is shown and nothing moves until the person approves.
 - **AC-1.7** [manual] On the owner's PC after a router restart: press «Buscar cámaras» and see the three Tapo cameras' live pictures come back.
 
 ## 6. Business rules
@@ -60,6 +62,8 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **BR-8** (Q3) The search pings every address of the network (BR-1) and then reads the PC's ARP table, matching each camera by MAC (BR-2), as the owner's «Buscar camaras» script. No ONVIF WS-Discovery.
 - **BR-9** (Q4) The network searched is the /24 of the PC's active network adapter; no range is typed by the person and no other network is searched.
 - **BR-10** (Q5) When Home Assistant does not give a camera's MAC, Alma learns it once from the PC's ARP table at the camera's current, working address and keeps it with the device's id (where it is stored is decided in the plan). A camera whose MAC is not known yet is listed as «sin huella de red» and is not searched.
+- **BR-11** (Q6) The action lives in Casa's header as a ghost button «Buscar cámaras» / "Find cameras". The camera monitor (073) shows a shortcut to the same search only while at least one camera has no picture; both run the same search and show the same result.
+- **BR-12** (Q7) When an agent moves cameras, its approval card is always shown (`alwaysAsk`), also in «Permitir todo», with the reviewer on, or with the tool stored as always allowed; read-only mode refuses it. Searching alone needs no card (`read`).
 - **BR-5** No address, MAC or credential is written to the audit trail, a log or a model (072 BR-17, Constitution V).
 
 ## 7. Constraints and risks
@@ -71,8 +75,8 @@ Provisional until the open questions are answered; the planner rewrites them fro
 ## 8. Open Questions
 - [x] Q1 When does the search run? **Answered by the owner by voice on 2026-12-20:** only when the person presses the button or asks Alma to search (chat, voice); never by itself. BR-6, AC-1.8, AC-1.9.
 - [x] Q2 After finding them, does Alma move them by itself or ask first? **Answered by the owner by voice on 2026-12-20:** it always asks; nothing moves without the person's yes. The result shows one «Actualizar» button that moves every moved camera in a single house restart. BR-7, AC-1.4, AC-1.10.
-- [ ] Q7 From an agent, the move goes through 072's tool, whose risk is `write`: in «Permitir todo» it runs with no card. Given Q2 (always asks), should moving cameras from an agent always show its card, even in «Permitir todo» (like `alwaysAsk`)? Recommended: yes.
 - [x] Q3 How does it search? **Answered by the owner by voice on 2026-12-20:** as his script: a ping sweep of the network and then the PC's ARP table, matched by MAC. BR-8.
 - [x] Q4 Which network is searched? **Answered by the owner by voice on 2026-12-20:** the PC's own network (the /24 of its active network adapter), because Alma runs on the PC. BR-9.
 - [x] Q5 If Home Assistant does not store a camera's MAC (BR-3)? **Answered by the owner by voice on 2026-12-20:** Alma learns it once, from the PC's ARP table at the camera's current address while it works, and keeps it. BR-10.
-- [ ] Q6 Where is the action? Options: (a) a ghost button «Buscar cámaras» in Casa's header, near the camera list (recommended); (b) inside each camera's panel, next to «Cambiar dirección»; (c) both.
+- [x] Q6 Where is the action? **Answered by the owner by voice on 2026-12-20:** in both places: the main ghost button «Buscar cámaras» in Casa's header, near the camera list, and a shortcut in the camera monitor (073) that appears only while a camera has no picture. BR-11, AC-1.1, AC-1.11.
+- [x] Q7 From an agent, does moving cameras always show its approval card, even in «Permitir todo»? **Answered by the owner by voice on 2026-12-20:** yes, always, also in «Permitir todo». BR-12, AC-1.12.
