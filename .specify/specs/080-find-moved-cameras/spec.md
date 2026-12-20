@@ -1,5 +1,5 @@
 ---
-status: draft
+status: ready
 ---
 
 # 080 — Find cameras that moved to a new address
