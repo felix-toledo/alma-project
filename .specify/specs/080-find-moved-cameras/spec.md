@@ -59,6 +59,7 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **BR-7** (Q2) Finding never changes anything by itself: the result lists what was found and the person presses «Actualizar» to move the cameras at a new address, all of them in one stop and start of the house.
 - **BR-8** (Q3) The search pings every address of the network (BR-1) and then reads the PC's ARP table, matching each camera by MAC (BR-2), as the owner's «Buscar camaras» script. No ONVIF WS-Discovery.
 - **BR-9** (Q4) The network searched is the /24 of the PC's active network adapter; no range is typed by the person and no other network is searched.
+- **BR-10** (Q5) When Home Assistant does not give a camera's MAC, Alma learns it once from the PC's ARP table at the camera's current, working address and keeps it with the device's id (where it is stored is decided in the plan). A camera whose MAC is not known yet is listed as «sin huella de red» and is not searched.
 - **BR-5** No address, MAC or credential is written to the audit trail, a log or a model (072 BR-17, Constitution V).
 
 ## 7. Constraints and risks
@@ -73,5 +74,5 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - [ ] Q7 From an agent, the move goes through 072's tool, whose risk is `write`: in «Permitir todo» it runs with no card. Given Q2 (always asks), should moving cameras from an agent always show its card, even in «Permitir todo» (like `alwaysAsk`)? Recommended: yes.
 - [x] Q3 How does it search? **Answered by the owner by voice on 2026-12-20:** as his script: a ping sweep of the network and then the PC's ARP table, matched by MAC. BR-8.
 - [x] Q4 Which network is searched? **Answered by the owner by voice on 2026-12-20:** the PC's own network (the /24 of its active network adapter), because Alma runs on the PC. BR-9.
-- [ ] Q5 If Home Assistant does not store a camera's MAC (BR-3), what then? Options: (a) Alma learns it once from the ARP table at the camera's current address and keeps it (recommended); (b) the person types it; (c) the camera is left out of the search.
+- [x] Q5 If Home Assistant does not store a camera's MAC (BR-3)? **Answered by the owner by voice on 2026-12-20:** Alma learns it once, from the PC's ARP table at the camera's current address while it works, and keeps it. BR-10.
 - [ ] Q6 Where is the action? Options: (a) a ghost button «Buscar cámaras» in Casa's header, near the camera list (recommended); (b) inside each camera's panel, next to «Cambiar dirección»; (c) both.
