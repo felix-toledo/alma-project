@@ -71,3 +71,47 @@ export async function changeAddress(deps: AddressDeps, id: string, input: string
   if (!deps.hasDevice(deviceId)) throw new HaError('tool.home.address.idChanged', { name })
   return { name, old, address }
 }
+
+/** Moves several ONVIF cameras with one stop and start of the house; the ones that do not answer get their old address back (080 BR-7, AC-1.6). */
+export async function changeAddresses(
+  deps: AddressDeps,
+  list: { deviceId: string; address: string }[]
+): Promise<{ moved: { name: string; old: string | null; address: string }[]; back: { name: string; address: string }[] }> {
+  if (!list.length) throw new HaError('tool.home.find.nothing')
+  const json = await deps.readEntries()
+  const plan: { deviceId: string; name: string; entryId: string; old: string | null; address: string }[] = []
+  for (const item of list) {
+    const { deviceId, name, entryId } = await target(deps, item.deviceId)
+    const old = entryHost(json, entryId)
+    const checked = checkDeviceAddress(item.address, old)
+    if (!checked.ok) throw new HaError(`tool.home.address.refused.${checked.reason}`)
+    plan.push({ deviceId, name, entryId, old, address: checked.address })
+  }
+  await deps.rewriteEntries((text) => plan.reduce((acc, p) => withEntryHost(acc, p.entryId, p.address), text))
+  const loaded = await entriesLoaded(
+    deps,
+    plan.map((p) => p.entryId)
+  )
+  const failed = plan.filter((p) => !loaded.has(p.entryId))
+  const restore = failed.filter((p) => p.old)
+  if (restore.length) await deps.rewriteEntries((text) => restore.reduce((acc, p) => withEntryHost(acc, p.entryId, p.old as string), text))
+  const moved = plan.filter((p) => loaded.has(p.entryId))
+  const lost = moved.find((p) => !deps.hasDevice(p.deviceId))
+  if (lost) throw new HaError('tool.home.address.idChanged', { name: lost.name })
+  return {
+    moved: moved.map(({ name, old, address }) => ({ name, old, address })),
+    back: failed.map(({ name, address }) => ({ name, address }))
+  }
+}
+
+async function entriesLoaded(deps: AddressDeps, entryIds: string[]): Promise<Set<string>> {
+  const started = deps.now()
+  let loaded = new Set<string>()
+  while (deps.now() - started < ADDRESS_TIMEOUT_MS) {
+    const list = await deps.entries().catch(() => [])
+    loaded = new Set(list.filter((e) => entryIds.includes(e.entryId) && e.state === 'loaded').map((e) => e.entryId))
+    if (loaded.size === entryIds.length && deps.ready()) return loaded
+    await deps.wait(POLL_MS)
+  }
+  return deps.ready() ? loaded : new Set()
+}

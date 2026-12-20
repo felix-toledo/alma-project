@@ -2,6 +2,7 @@ import { ambience } from './es/ambience'
 import { calendar } from './es/calendar'
 import { calendarGoogle } from './es/calendar-google'
 import { ask } from './es/ask'
+import { cameraFind } from './es/camera-find'
 import { homeAddress } from './es/home-address'
 import { attach } from './es/attach'
 import { channels } from './es/channels'
@@ -38,4 +39,4 @@ import { remote } from './es/remote'
 import type { Message } from './messages'
 
 // es.ts is the source of the keys: `en` must define exactly the same ones.
-export const es = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...homeAddress, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...simulation, ...tools, ...vault, ...voice, ...remote } satisfies Record<string, Message>
+export const es = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...homeAddress, ...cameraFind, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...simulation, ...tools, ...vault, ...voice, ...remote } satisfies Record<string, Message>

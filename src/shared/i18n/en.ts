@@ -2,6 +2,7 @@ import { ambience } from './en/ambience'
 import { calendar } from './en/calendar'
 import { calendarGoogle } from './en/calendar-google'
 import { ask } from './en/ask'
+import { cameraFind } from './en/camera-find'
 import { homeAddress } from './en/home-address'
 import { attach } from './en/attach'
 import { channels } from './en/channels'
@@ -38,4 +39,4 @@ import { remote } from './en/remote'
 import type { es } from './es'
 import type { Message } from './messages'
 
-export const en = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...homeAddress, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...simulation, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>
+export const en = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...homeAddress, ...cameraFind, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...simulation, ...tools, ...vault, ...voice, ...remote } satisfies Record<keyof typeof es, Message>
