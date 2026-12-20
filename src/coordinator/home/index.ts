@@ -7,7 +7,8 @@ import { parseDrawing } from '../../shared/excalidraw'
 import type { CoordinatorRequest, HomeRulesView, LiveEvent, Settings } from '../../shared/types'
 import type { Host } from '../tools/types'
 import type { Picture } from '../vision'
-import { type AddressDeps, addressInfo, changeAddress } from './address'
+import { type AddressDeps, addressInfo, changeAddress, changeAddresses } from './address'
+import { type FindDeps, findCameras, learnedStore, windowsNetwork } from './find'
 import { HomeEngine } from './engine'
 import { FlowSecrets } from './flow-secrets'
 import { HomeHub, type StateChange } from './hub'
@@ -164,6 +165,21 @@ export class HomeService {
     }
   }
 
+  /** What finding moved cameras needs (spec 080): the PC's network, the stored entries and the ONVIF devices. */
+  findDeps(): FindDeps {
+    return {
+      ...windowsNetwork(),
+      readEntries: () => this.engine.readEntries(),
+      entries: () => this.hub.entries(),
+      cameras: async () =>
+        this.hub.devicesOf(
+          (await this.hub.entries()).filter((e) => e.domain === 'onvif').map((e) => e.entryId)
+        ),
+      learned: learnedStore(join(this.deps.dataDir, 'home', 'camera-macs.json')),
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    }
+  }
+
   /** Asks main for a request id with a sink that hands the typed value back here (spec 059); null when main refused. */
   async beginSecret(): Promise<string | null> {
     const reply = await this.deps.host.request({ action: 'home.secret.begin' })
@@ -205,6 +221,12 @@ export class HomeService {
         return this.deps.settings().home.mode === 'managed' ? addressInfo(this.addressDeps(), request.id) : { available: false, current: null }
       case 'home.thing.address':
         return changeAddress(this.addressDeps(), request.id, request.address)
+      case 'home.cameras.find':
+        if (this.deps.settings().home.mode !== 'managed') throw new ToolError('tool.home.address.managedOnly')
+        return findCameras(this.findDeps())
+      case 'home.cameras.move':
+        if (this.deps.settings().home.mode !== 'managed') throw new ToolError('tool.home.address.managedOnly')
+        return changeAddresses(this.addressDeps(), request.cameras)
       case 'home.integrations':
         return this.hub.integrations()
       case 'home.entries':

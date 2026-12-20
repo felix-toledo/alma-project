@@ -987,6 +987,10 @@ export type CoordinatorRequest =
   | { method: 'home.thing.address.info'; id: string }
   /** Changes only an ONVIF device's address; restarts the managed house for about a minute (spec 072 BR-7). */
   | { method: 'home.thing.address'; id: string; address: string }
+  /** Spec 080: where every ONVIF camera is now; nothing is written. */
+  | { method: 'home.cameras.find' }
+  /** Spec 080: moves the cameras the person chose to update, in one restart of the house. */
+  | { method: 'home.cameras.move'; cameras: { deviceId: string; address: string }[] }
   | { method: 'home.integrations' }
   | { method: 'home.entries' }
   | { method: 'home.flow.start'; domain: string }

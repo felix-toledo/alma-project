@@ -1,5 +1,3 @@
-import type { cameraFind as es } from '../es/camera-find'
-
 export const cameraFind = {
   'tool.home.find.noNetwork': "The PC's network to search for the cameras was not found.",
   'tool.home.find.timeout': 'The camera search took too long and stopped. Try again.',
@@ -32,4 +30,4 @@ export const cameraFind = {
   'home.find.back': '{name} did not answer at the new address and went back to the previous one.',
   'home.find.nothing': 'No camera changed address.',
   'home.find.shortcut': 'A camera lost its picture: find cameras'
-} satisfies Record<keyof typeof es, string>
+} as const

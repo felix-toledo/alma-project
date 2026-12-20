@@ -30,4 +30,4 @@ export const cameraFind = {
   'home.find.back': '{name} no respondió en la dirección nueva y volvió a la anterior.',
   'home.find.nothing': 'Ninguna cámara cambió de dirección.',
   'home.find.shortcut': 'Una cámara se quedó sin imagen: buscar cámaras'
-}
+} as const

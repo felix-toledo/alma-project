@@ -213,6 +213,13 @@ export class HomeHub {
     return { deviceId: device.id, name, entryIds: [...(device.config_entries ?? [])] }
   }
 
+  /** The devices that belong to these config entries, one row per device and entry (080). */
+  devicesOf(entryIds: string[]): { deviceId: string; name: string; entryId: string }[] {
+    return this.devices.flatMap((d) =>
+      (d.config_entries ?? []).filter((e) => entryIds.includes(e)).map((entryId) => ({ deviceId: d.id, name: d.name_by_user || d.name || d.id, entryId }))
+    )
+  }
+
   /** Whether a device id is still in the registry (072 AC-3.5). */
   hasDevice(deviceId: string): boolean {
     return this.devices.some((d) => d.id === deviceId)
