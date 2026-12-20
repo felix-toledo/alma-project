@@ -58,6 +58,7 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **BR-6** (Q1) The search runs only when the person asks for it: the «Buscar cámaras» action, or a request to an agent, which uses its own tool (risk `read` for the search; moving keeps 072's `write` tool and its approval card). Alma never searches by itself (not when the house starts, not when a camera turns unavailable).
 - **BR-7** (Q2) Finding never changes anything by itself: the result lists what was found and the person presses «Actualizar» to move the cameras at a new address, all of them in one stop and start of the house.
 - **BR-8** (Q3) The search pings every address of the network (BR-1) and then reads the PC's ARP table, matching each camera by MAC (BR-2), as the owner's «Buscar camaras» script. No ONVIF WS-Discovery.
+- **BR-9** (Q4) The network searched is the /24 of the PC's active network adapter; no range is typed by the person and no other network is searched.
 - **BR-5** No address, MAC or credential is written to the audit trail, a log or a model (072 BR-17, Constitution V).
 
 ## 7. Constraints and risks
@@ -71,6 +72,6 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - [x] Q2 After finding them, does Alma move them by itself or ask first? **Answered by the owner by voice on 2026-12-20:** it always asks; nothing moves without the person's yes. The result shows one «Actualizar» button that moves every moved camera in a single house restart. BR-7, AC-1.4, AC-1.10.
 - [ ] Q7 From an agent, the move goes through 072's tool, whose risk is `write`: in «Permitir todo» it runs with no card. Given Q2 (always asks), should moving cameras from an agent always show its card, even in «Permitir todo» (like `alwaysAsk`)? Recommended: yes.
 - [x] Q3 How does it search? **Answered by the owner by voice on 2026-12-20:** as his script: a ping sweep of the network and then the PC's ARP table, matched by MAC. BR-8.
-- [ ] Q4 Which network is searched? Options: (a) only the /24 of the PC's active network adapter (recommended); (b) every private network the PC is on; (c) a range the person types in Settings.
+- [x] Q4 Which network is searched? **Answered by the owner by voice on 2026-12-20:** the PC's own network (the /24 of its active network adapter), because Alma runs on the PC. BR-9.
 - [ ] Q5 If Home Assistant does not store a camera's MAC (BR-3), what then? Options: (a) Alma learns it once from the ARP table at the camera's current address and keeps it (recommended); (b) the person types it; (c) the camera is left out of the search.
 - [ ] Q6 Where is the action? Options: (a) a ghost button «Buscar cámaras» in Casa's header, near the camera list (recommended); (b) inside each camera's panel, next to «Cambiar dirección»; (c) both.
