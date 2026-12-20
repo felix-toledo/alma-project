@@ -32,6 +32,7 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **AC-1.3** (US-3) Given the window is open, when it is closed (its X or Esc), then the button shows again and reopening shows the same conversation.
 - **AC-1.4** (US-1) Given a narrow window of Alma, when the floating chat opens, then it never goes outside the window and its input stays visible.
 - **AC-1.5** An approval card, a ready question and an attachment work in the floating chat as in 074 (BR-1).
+- **AC-1.7** (US-1) Given the Vault, when its toolbar «Chat» button, the Alma button or «Preguntarle a Alma» on a note is used, then the same floating window opens (with the note attached in the last case) and the note keeps its full width.
 - **AC-1.6** [manual] On the owner's PC: open it in Casa, the Vault and Companies and see it small, over the section, in the umbra style.
 
 ## 6. Business rules
@@ -41,6 +42,7 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **BR-3** (Q1) The window has a fixed compact size, about 380 × 560 px (smaller when Alma's window is smaller, AC-1.4), with no control that widens it to a column; the section under it never changes size.
 - **BR-4** (Q2) The window sits fixed at the bottom-right corner, where the button is; it cannot be dragged and no position is stored.
 - **BR-5** (Q3) Inside the window: a slim header (Alma's face, the title, a «…» menu holding the agent, the model and «Nueva conversación», and the X), the messages with their approval cards and attachments (BR-1), the ready questions of a new conversation, and the input. Nothing else of the Chat section's chrome.
+- **BR-6** (Q4) Home, the Vault and Companies use the same floating window. In the Vault, its toolbar «Chat» button and «Preguntarle a Alma» on a note (which attaches the note) open that same window; there is no Vault chat column any more.
 
 ## 7. Constraints and risks
 - Layers: `renderer` only (`ask/AskAlma.tsx`, `ask/ask.css`, `App.tsx`) and `shared/i18n` for any new label. Load `console-ui` and `umbra-ui` before the plan.
@@ -52,5 +54,5 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - [x] Q1 How big is it? **Answered by the owner by voice on 2026-12-20:** a fixed compact window like website chatbots (about 380 × 560 px), with no expand to the full column: "it is a quick chat where you want to keep seeing what you are using; today it expands and shrinks, for example, the cameras". BR-3, AC-1.2.
 - [x] Q2 Where does it sit? **Answered by the owner by voice on 2026-12-20:** fixed at the button's corner, bottom right; not draggable. BR-4, AC-1.1.
 - [x] Q3 What does it show inside? **Answered by the owner by voice on 2026-12-20:** only the messages, the ready questions and the input; the agent and the model go in a small «…» menu. BR-5, AC-1.2.
-- [ ] Q4 The Vault has its own side chat today, next to the open note. Options: (a) the same floating window in the Vault too (recommended, one style); (b) keep the Vault's column as it is.
+- [x] Q4 The Vault? **Answered by the owner by voice on 2026-12-20:** the same small floating window in the Vault too, and everywhere: "there are two buttons that do the same, the Vault's chat button and Alma's little button below; it has to be the same small one everywhere". BR-6, AC-1.7.
 - [ ] Q5 Is there a way to go to the full chat from the small one? Options: (a) an «Abrir en el chat» button that opens this conversation in the Chat section (recommended); (b) no.
