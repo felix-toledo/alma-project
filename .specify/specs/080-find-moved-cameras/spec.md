@@ -45,6 +45,8 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **AC-1.4** (US-2) Given more than one camera moved, when they are moved, then the house is stopped and started once for all of them (see Q2).
 - **AC-1.5** (US-1) Given a found address fails 072 BR-10 (not private IPv4), when the search ends, then that camera is reported and not moved.
 - **AC-1.6** (US-2) Given a moved camera does not come back at its new address, when the 072 check runs, then its old address is written back as 072 AC-1.6, and the others keep their new address.
+- **AC-1.8** (US-1) Given the person asks Alma to look for the cameras, when the agent runs, then it searches with its own tool and answers with the same result as AC-1.2; moving any camera goes through 072's tool and its approval card.
+- **AC-1.9** (US-1) Given the house starts or a camera turns unavailable, when no one asked, then no search runs.
 - **AC-1.7** [manual] On the owner's PC after a router restart: press «Buscar cámaras» and see the three Tapo cameras' live pictures come back.
 
 ## 6. Business rules
@@ -52,6 +54,7 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - **BR-2** A camera is matched only by its MAC address, never by name or by the first device that answers on a port.
 - **BR-3** The MAC of each camera comes from what Home Assistant already stores for its ONVIF entry (believed to be the entry's unique id); this is checked on the pinned engine (HA 2026.10.1) before the plan. If it is not there, the work returns to the owner (Q5).
 - **BR-4** Moving a camera is the 072 operation (edit `data.host`, restart, 90 s check, roll back); this spec adds no second way to change an address.
+- **BR-6** (Q1) The search runs only when the person asks for it: the «Buscar cámaras» action, or a request to an agent, which uses its own tool (risk `read` for the search; moving keeps 072's `write` tool and its approval card). Alma never searches by itself (not when the house starts, not when a camera turns unavailable).
 - **BR-5** No address, MAC or credential is written to the audit trail, a log or a model (072 BR-17, Constitution V).
 
 ## 7. Constraints and risks
@@ -61,7 +64,7 @@ Provisional until the open questions are answered; the planner rewrites them fro
 - Depends on 072, which is built only on the local branch and not yet tested by the owner.
 
 ## 8. Open Questions
-- [ ] Q1 When does the search run? Options: (a) only when the person presses the button (recommended for the first version); (b) also by itself when the house starts or a camera turns unavailable; (c) also from an agent tool (risk `read` for the search, the move as 072's `write`).
+- [x] Q1 When does the search run? **Answered by the owner by voice on 2026-12-20:** only when the person presses the button or asks Alma to search (chat, voice); never by itself. BR-6, AC-1.8, AC-1.9.
 - [ ] Q2 After finding them, does Alma move them by itself or ask first? Options: (a) show the result with one «Actualizar» button that moves all the moved cameras in a single house restart (recommended); (b) move them straight away and show what changed; (c) one confirmation per camera.
 - [ ] Q3 How does it search? Options: (a) ping sweep of the PC's subnet and then the ARP table, as the owner's script (recommended: proven with his Tapo cameras); (b) ONVIF WS-Discovery multicast (cleaner, but some cameras or Windows firewalls do not answer); (c) both, WS-Discovery first.
 - [ ] Q4 Which network is searched? Options: (a) only the /24 of the PC's active network adapter (recommended); (b) every private network the PC is on; (c) a range the person types in Settings.
