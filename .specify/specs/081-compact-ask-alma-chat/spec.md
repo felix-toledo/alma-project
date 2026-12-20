@@ -1,0 +1,52 @@
+---
+status: draft
+---
+
+# 081 — A compact, floating «Preguntale a Alma» chat
+
+<!-- Written on 2026-12-20 from the owner's request by voice (translated): "The chat button that shows in Casa, the Vault, Companies and so on should be more like the chatbots that exist, smaller. Now I press it and a whole chat column opens. It would be good if it were smaller, minimalist, that it fits much better, not a giant chat. Visually, we are talking." Facts read in the repository on 2026-12-20: spec 074, `renderer/src/ask/AskAlma.tsx`, `ask.css`, `App.tsx` (the panel is a flex column in `.ask-shell` that pushes the section aside; the Vault keeps its own side chat flag). -->
+
+**Amends:** [074](../074-ask-alma-side-chat/spec.md) (only how the side chat looks and where it sits; the button, the ready questions, BR-1 and BR-2 stay). **Depends on:** [060](../060-animated-robot/spec.md) (the face on the button).
+
+## 1. Summary
+The «Preguntale a Alma» button keeps its place. Pressing it opens a small floating chat window anchored to the button's corner, over the section, in the style of a website chat bubble, instead of a full-height column that pushes the section aside. It is the same conversation, agent, tools and approvals (074 BR-1). This is a visual change only.
+
+## 2. Problem and goal
+What hurts today (2026-12-20): the side chat takes a whole column of the window, so it feels like a second, giant chat and squeezes Casa, the Vault and Companies.
+Done means: the side chat is a compact window that leaves the section as it is, looks minimal, and fits the umbra style.
+
+## 3. Scope
+**In:** the side chat's size, place, look and how it opens and closes, in Home, Vault and Companies; the dictionaries for any new label.
+**Out (and why):** the main Chat section (not asked); the ready questions and the button's face (074, unchanged); any change to agents, tools or approvals (074 BR-1); the phone app.
+
+## 4. Users and stories
+- **US-1** As the owner, I want the chat to open small, over the section, so that I keep seeing what I am working on at full width.
+- **US-2** As the owner, I want it to look minimal, like the chatbots I know, so that it feels like a quick question and not a second app.
+- **US-3** As the owner, I want to close it back to the button without losing the conversation.
+
+## 5. Acceptance criteria
+Provisional until the open questions are answered; the planner rewrites them from the answers.
+
+- **AC-1.1** (US-1) Given Home, the Vault or Companies, when the button is pressed, then a floating window opens at the button's corner and the section keeps its full width (nothing is pushed aside).
+- **AC-1.2** (US-2) Given the window is open, then it is at most the size set by Q1 and shows only what Q4 keeps.
+- **AC-1.3** (US-3) Given the window is open, when it is closed (its X or Esc), then the button shows again and reopening shows the same conversation.
+- **AC-1.4** (US-1) Given a narrow window of Alma, when the floating chat opens, then it never goes outside the window and its input stays visible.
+- **AC-1.5** An approval card, a ready question and an attachment work in the floating chat as in 074 (BR-1).
+- **AC-1.6** [manual] On the owner's PC: open it in Casa, the Vault and Companies and see it small, over the section, in the umbra style.
+
+## 6. Business rules
+- **BR-1** The floating chat is the same chat as 074: same conversation, agent, tools, risks and approval cards (074 BR-1).
+- **BR-2** Whether it is open stays per section in the window's `localStorage`, as 074.
+
+## 7. Constraints and risks
+- Layers: `renderer` only (`ask/AskAlma.tsx`, `ask/ask.css`, `App.tsx`) and `shared/i18n` for any new label. Load `console-ui` and `umbra-ui` before the plan.
+- The robot (060) moves out of the side chat's way today (`side-chat-open`); with a floating window it must not cover it either.
+- Focus and keyboard: the window is a non-modal dialog; Esc closes it and returns focus to the button.
+- Security / privacy: none new (BR-1).
+
+## 8. Open Questions
+- [ ] Q1 How big is it? Options: (a) a fixed compact window, about 380 × 560 px (recommended, like web chat bubbles); (b) compact with an «expand» button that turns it into the current full column; (c) compact and resizable by dragging its corner.
+- [ ] Q2 Where does it sit? Options: (a) fixed at the button's corner, bottom right (recommended); (b) draggable anywhere, remembering the place.
+- [ ] Q3 What does it show inside? Options: (a) only the messages, the ready questions and the input, with the agent and model in a small «…» menu (recommended, minimal); (b) everything the column shows today, just smaller.
+- [ ] Q4 The Vault has its own side chat today, next to the open note. Options: (a) the same floating window in the Vault too (recommended, one style); (b) keep the Vault's column as it is.
+- [ ] Q5 Is there a way to go to the full chat from the small one? Options: (a) an «Abrir en el chat» button that opens this conversation in the Chat section (recommended); (b) no.
