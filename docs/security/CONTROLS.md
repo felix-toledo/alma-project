@@ -124,6 +124,13 @@ Map of Alma's technical controls against **SOC 2** (Trust Services Criteria 2017
 - **Rollback:** the entry must be `loaded` within 90 s of the restart, or the old address is written back (072 AC-1.6).
 - **Agents:** `home_set_device_address` is `write`, previews "<device>: <old> → <new>", and audits `home.address` with the device id and the domain, never an address.
 
+## 4d-bis. Finding cameras that moved (spec [080](../../.specify/specs/080-find-moved-cameras/spec.md))
+
+- **Only when asked:** the «Buscar cámaras» button in Casa, its shortcut in the camera monitor, or `home_find_cameras` (`read`) when the person asks; never on start or when a camera turns unavailable (080 BR-6). Managed house only.
+- **Where it looks:** the /24 of the PC's real adapter (`shared/camera-find.ts` `subnet24`), one UDP datagram per address and one `arp -a` read, matched by MAC only (`matchCameras`); every found address passes 072's private-range rule. Tests: `tests/camera-find.test.ts`, `tests/camera-find-run.test.ts`.
+- **Nothing moves by itself:** the window moves only after «Actualizar»; `home_move_cameras` is `write` with `alwaysAsk`, so its card shows even in «Permitir todo» (BR-12), and it searches again and moves only what that search shows. All the cameras move in one rewrite (`changeAddresses`), and the ones that do not come back get their old address in a second one. Test: `tests/camera-find-tools.test.ts`.
+- **Audit:** `home.find` with counts, `home.address` with counts of moved and rolled back; never an address or a MAC.
+
 ## 4e. Idea simulation in Companies (spec [076](../../.specify/specs/076-idea-simulation/spec.md))
 
 - **Who starts it:** only the person, from the «Simulaciones» tab; no agent tool, routine or channel can start one (BR-1).

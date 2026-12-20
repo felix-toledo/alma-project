@@ -251,6 +251,8 @@ Handler: `src/coordinator/home/index.ts`.
 | `home.thing.update` / `home.thing.remove` | `id`, `name?`, `areaId?` | | Rename or move / remove a device |
 | `home.thing.address.info` | `id` | `{ available, current }` | Whether an ONVIF device of the managed house can change its address, and the address stored now (072) |
 | `home.thing.address` | `id`, `address` | `{ name, old, address }` | Changes only that device's address; restarts the managed house for about a minute (072 BR-7) |
+| `home.cameras.find` | — | `FoundCamera[]` | Where every ONVIF camera of the managed house is now, found by MAC on the PC's network; writes nothing (080) |
+| `home.cameras.move` | `cameras: { deviceId, address }[]` | `{ moved, back }` | Moves those cameras in one restart; the ones that do not answer get their old address back (080 BR-7) |
 | `home.integrations` / `home.entries` | none | lists | Available integrations / configured entries |
 | `home.flow.start` / `step` / `abort` | `domain` / `flowId, data?, menu?` / `flowId` | `FlowStep` / `null` | Add-a-device config flow |
 | `home.entry.remove` | `entryId` | `null` | |

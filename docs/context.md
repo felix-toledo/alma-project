@@ -374,6 +374,10 @@ _Avoid_: wizard, setup form
 The network address (an IPv4 address on the person's own network) at which Home Assistant reaches a device, such as an ONVIF camera. Changing it, for example after the router hands out new addresses, is done through the device's reconfigure flow and keeps the device, its entities, name, room and plan position; it is never done by removing and adding the device again (spec [072](../.specify/specs/072-change-device-address/spec.md)). Not the Home Assistant engine's own URL, and not a network address a paired phone connects to.
 _Avoid_: IP (the person may just call it the address), host (the field name inside Home Assistant)
 
+**Network fingerprint** («huella de red»):
+A camera's MAC address, the hardware id that does not change when the router hands out a new device address. «Buscar cámaras» finds each ONVIF camera by it on the PC's own network (spec [080](../.specify/specs/080-find-moved-cameras/spec.md)); it comes from Home Assistant's entry, or Alma learns it once while the camera works.
+_Avoid_: hardware id, physical address
+
 **Brand**:
 An integration offered when adding a device (Tuya, Sonoff/eWeLink, ONVIF, Hue, Chromecast…). Not to be confused with the person's own brand pieces in `biblioteca/`.
 _Avoid_: vendor, manufacturer
