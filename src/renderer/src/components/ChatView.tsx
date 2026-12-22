@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { slashSkill, skillsVisible, type SkillEntry } from '../../../shared/skills'
-import type { ApprovalMode, PendingApproval, ProviderId, PublicSettings, Thread } from '../../../shared/types'
+import type { ApprovalMode, PendingApproval, CloudProviderId, PublicSettings, Thread } from '../../../shared/types'
 import { PROVIDER_NAMES } from '../../../shared/defaults'
 import { composeMessage } from '../../../shared/attachments'
 import { addToMessage, fileAttachment, intakeMessages, pickSources, sourcesFromFiles, type Attachment } from '../lib/attachments'
@@ -37,11 +37,13 @@ interface Props {
   onClearAttachments?(): void
   /** Narrow layout for the panel next to the vault. */
   compact?: boolean
+  /** No header: the floating ask-Alma window carries the title and the model in its own bar and menu (081 BR-5). */
+  bare?: boolean
   /** The greeting or the no-key hint of the first chat after the onboarding; display only, not a message (spec 042 AC-4.2). */
   notice?: string
 }
 
-export function ChatView({ thread, settings, drafts, running, approvals, error, attachments = [], compact = false, notice, ...props }: Props): React.JSX.Element {
+export function ChatView({ thread, settings, drafts, running, approvals, error, attachments = [], compact = false, bare = false, notice, ...props }: Props): React.JSX.Element {
   const t = useT()
   const [text, setText] = useState('')
   /** Files stored for the next message (spec 030); they leave with it as ids. */
@@ -56,7 +58,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
   /** Why the last files were not attached; replaced by the next intake. */
   const [notes, setNotes] = useState<string[]>([])
   /** A dialog waiting for the person's answer: the secret-name warning (AC-3.2) or the provider notice (AC-3.1). */
-  const [ask, setAsk] = useState<{ kind: 'secret'; name: string; answer(ok: boolean): void } | { kind: 'notice'; providers: ProviderId[]; answer(ok: boolean): void } | null>(null)
+  const [ask, setAsk] = useState<{ kind: 'secret'; name: string; answer(ok: boolean): void } | { kind: 'notice'; providers: CloudProviderId[]; answer(ok: boolean): void } | null>(null)
   const [editingTitle, setEditingTitle] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   /** When the composer last told the coordinator it is being typed in (spec 035 Q10): no text, at most every 15 s. */
@@ -105,7 +107,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
 
   /** True when every provider that will read the files was already told, or the person accepts the notice now (remembered per provider). */
   const acknowledgeProviders = async (): Promise<boolean> => {
-    const readers = await request<ProviderId[]>({ method: 'attachments.readers', threadId: thread.id, images: files.some((f) => f.kind === 'image') })
+    const readers = await request<CloudProviderId[]>({ method: 'attachments.readers', threadId: thread.id, images: files.some((f) => f.kind === 'image') })
     const known = settings.attachments.noticeAcknowledged
     const owed = unacknowledgedReaders(readers, known)
     if (!owed.length) return true
@@ -158,6 +160,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
         void fileAttachment(path).then(props.onAttach)
       }}
     >
+      {!bare && (
       <header className="chat-header">
         {editingTitle ? (
           <input
@@ -196,6 +199,7 @@ export function ChatView({ thread, settings, drafts, running, approvals, error, 
           </button>
         </div>
       </header>
+      )}
 
       <div
         className="messages"

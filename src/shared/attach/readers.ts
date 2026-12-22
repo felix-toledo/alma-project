@@ -1,14 +1,14 @@
 // Which model providers read what is attached (spec 030 AC-3.1, spec 031 AC-1.4, AC-2.8). Pure: `main` names them in the
 // native dialog and the coordinator checks them on a put, and neither may import the other.
-import { effectiveProfile, looksLikeApiKey } from '../defaults'
+import { effectiveProfile, isCloudProvider, looksLikeApiKey } from '../defaults'
 import { hasSeeRule } from '../images/models'
 import { resolveVision } from '../images/vision'
-import type { ProviderId, Settings, Thread } from '../types'
+import type { CloudProviderId, ProviderId, Settings, Thread } from '../types'
 import { sanitizeAttachmentSettings } from './settings'
 
 type Env = Readonly<Record<string, string | undefined>>
 
-export const ENV_KEYS: Record<ProviderId, string> = {
+export const ENV_KEYS: Record<CloudProviderId, string> = {
   anthropic: 'ANTHROPIC_API_KEY',
   xai: 'XAI_API_KEY',
   deepseek: 'DEEPSEEK_API_KEY',
@@ -16,8 +16,9 @@ export const ENV_KEYS: Record<ProviderId, string> = {
   meta: 'META_API_KEY',
 }
 
+// The local server has no key to have (spec 061 BR-5)
 export function hasKey(settings: Settings, provider: ProviderId, env: Env): boolean {
-  return !!settings.providers[provider].apiKey || !!env[ENV_KEYS[provider]]
+  return isCloudProvider(provider) && (!!settings.providers[provider].apiKey || !!env[ENV_KEYS[provider]])
 }
 
 /**
@@ -25,21 +26,23 @@ export function hasKey(settings: Settings, provider: ProviderId, env: Env): bool
  * gate lets it through (spec 038 BR-14), else the model of the agent that runs the house, or the default agent, or any agent whose
  * provider has a key. The model is empty when the person chose a provider only; the coordinator completes it.
  */
-export function pickVisionModel(settings: Settings, env: Env): { provider: ProviderId; model: string } {
+export function pickVisionModel(settings: Settings, env: Env): { provider: CloudProviderId; model: string } {
   const { provider, model } = resolveVision(settings, (p) => hasKey(settings, p, env))
   return { provider, model }
 }
 
 /** The providers that would read this conversation's attachments: its answering provider, plus the vision one for pictures, once each. */
-export function threadReaders(settings: Settings, thread: Pick<Thread, 'agentId' | 'model'>, images: boolean, env: Env): ProviderId[] {
+export function threadReaders(settings: Settings, thread: Pick<Thread, 'agentId' | 'model'>, images: boolean, env: Env): CloudProviderId[] {
   const agent = settings.agents.find((a) => a.id === thread.agentId) ?? settings.agents[0]
-  const readers: ProviderId[] = [effectiveProfile(agent, thread).provider]
+  // An agent on the local server sends the attachment nowhere (spec 061 AC-5.1)
+  const answering = effectiveProfile(agent, thread).provider
+  const readers: CloudProviderId[] = isCloudProvider(answering) ? [answering] : []
   if (images) readers.push(pickVisionModel(settings, env).provider)
   return [...new Set(readers)]
 }
 
 /** The notice list after the person allowed these providers (AC-1.4): the same list as the desktop's, once each, unknown ids dropped. */
-export function acknowledgeNotice(current: Settings['attachments'], providers: readonly ProviderId[]): Settings['attachments'] {
+export function acknowledgeNotice(current: Settings['attachments'], providers: readonly CloudProviderId[]): Settings['attachments'] {
   return sanitizeAttachmentSettings({ noticeAcknowledged: [...current.noticeAcknowledged, ...providers] })
 }
 
@@ -52,7 +55,7 @@ export function acknowledgeNotice(current: Settings['attachments'], providers: r
  */
 export function planSeeProvider(
   settings: Pick<Settings, 'images' | 'attachments'>,
-  provider: ProviderId | '',
+  provider: CloudProviderId | '',
   model = ''
 ): { ask: boolean; needsModel: boolean; dialog: boolean; patch: { images: Settings['images']; attachments?: Settings['attachments'] } } {
   if (!provider) return { ask: false, needsModel: false, dialog: false, patch: { images: { ...settings.images, vision: { provider: '', model: '' } } } }
@@ -77,7 +80,7 @@ export function planSeeProvider(
  */
 export function planSeeModelSave(
   settings: Pick<Settings, 'images' | 'attachments'>,
-  provider: ProviderId,
+  provider: CloudProviderId,
   model: string
 ): { action: 'blocked' | 'confirm' | 'apply'; patch: ReturnType<typeof planSeeProvider>['patch'] } {
   const plan = planSeeProvider(settings, provider, model)

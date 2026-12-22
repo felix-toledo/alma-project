@@ -6,6 +6,7 @@ import * as z from 'zod/v4'
 import type { Language } from '../../shared/i18n/language'
 import { translate } from '../../shared/i18n/messages'
 import type { Block, ChatMessage, ProviderId } from '../../shared/types'
+import { isCloudModel } from '../../shared/ollama/model-name'
 import { ProviderConfigError, type Provider, type ReviewVerdict, type StopReason, type TurnRequest, type TurnResult } from './types'
 
 type ChatParam = OpenAI.Chat.ChatCompletionMessageParam
@@ -135,9 +136,11 @@ export const readableErrorsFetch: typeof fetch = async (input, init) => {
 
 /** What differs between the OpenAI-compatible APIs this provider talks to. */
 interface Flavor {
-  id: Extract<ProviderId, 'xai' | 'deepseek' | 'vercel' | 'meta'>
+  id: Extract<ProviderId, 'xai' | 'deepseek' | 'vercel' | 'meta' | 'ollama'>
   name: string
   envVar: string
+  /** The server takes no key: the client library needs some value, and this fixed placeholder is not a credential (spec 061 BR-5). */
+  keyless?: true
   pickDefaultModel(ids: string[]): string | undefined
 }
 
@@ -167,6 +170,19 @@ export const META: Flavor = {
   pickDefaultModel: (ids) => (ids.includes('muse-spark-1.3') ? 'muse-spark-1.3' : ids.find((id) => id.startsWith('muse-spark')))
 }
 
+/** The server Alma hosts on this PC (spec 061). Same wire format as the others; no key, no reasoning level, OpenAI's older `max_tokens`. */
+export const OLLAMA: Flavor = {
+  id: 'ollama',
+  name: 'Ollama',
+  envVar: '',
+  keyless: true,
+  pickDefaultModel: (ids) => ids[0]
+}
+
+const LOCAL_PLACEHOLDER_KEY = 'ollama'
+
+/** A model the program runs on the publisher's servers would send the prompt out while the card says local (BR-15). */
+
 export class XaiProvider implements Provider {
   readonly id: Flavor['id']
   private client: OpenAI
@@ -176,14 +192,15 @@ export class XaiProvider implements Provider {
     apiKey: string,
     baseUrl: string,
     private readonly flavor: Flavor = XAI,
-    private readonly language: Language = 'es'
+    private readonly language: Language = 'es',
+    fetchImpl: typeof fetch = readableErrorsFetch
   ) {
     this.id = flavor.id
-    const key = apiKey || process.env[flavor.envVar]
+    const key = flavor.keyless ? LOCAL_PLACEHOLDER_KEY : apiKey || process.env[flavor.envVar]
     if (!key) {
       throw new ProviderConfigError(translate(language, 'provider.missingKey', { name: flavor.name, envVar: flavor.envVar }))
     }
-    this.client = new OpenAI({ apiKey: key, baseURL: baseUrl, fetch: readableErrorsFetch })
+    this.client = new OpenAI({ apiKey: key, baseURL: baseUrl, fetch: fetchImpl })
   }
 
   private async resolveModel(model: string): Promise<string> {
@@ -198,6 +215,7 @@ export class XaiProvider implements Provider {
 
   async streamTurn(request: TurnRequest): Promise<TurnResult> {
     const model = await this.resolveModel(request.model)
+    if (this.id === 'ollama' && isCloudModel(model)) throw new ProviderConfigError(translate(this.language, 'settings.ollama.error.cloudModel', { model }))
     const stream = await this.client.chat.completions
       .create(
       {
@@ -207,7 +225,7 @@ export class XaiProvider implements Provider {
         // Meta's Muse Spark always reasons and bills it as output inside the limit: without a level a small limit ends with no answer. Its levels stop at xhigh.
         ...(this.id === 'deepseek' ? { reasoning_effort: request.effort } : this.id === 'meta' ? { reasoning_effort: request.effort === 'max' ? 'xhigh' : request.effort } : {}),
         // DeepSeek documents max_tokens (its reasoning included); the rest take OpenAI's max_completion_tokens.
-        ...(request.maxOutputTokens ? (this.id === 'deepseek' ? { max_tokens: request.maxOutputTokens } : { max_completion_tokens: request.maxOutputTokens }) : {}),
+        ...(request.maxOutputTokens ? (this.id === 'deepseek' || this.id === 'ollama' ? { max_tokens: request.maxOutputTokens } : { max_completion_tokens: request.maxOutputTokens }) : {}),
         ...(request.tools.length
           ? {
               tools: request.tools.map((tool) => ({
@@ -303,7 +321,7 @@ export class XaiProvider implements Provider {
         // DeepSeek only takes plain JSON mode, which needs the shape spelled out in the prompt.
         // The gateway fronts many labs, not all with JSON mode, and Meta's structured output isn't verified here,
         // so both rely on the prompt alone.
-        ...(this.id === 'vercel' || this.id === 'meta'
+        ...(this.id === 'vercel' || this.id === 'meta' || this.id === 'ollama'
           ? {}
           : {
               response_format:

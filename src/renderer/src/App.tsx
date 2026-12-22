@@ -2,13 +2,17 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { InboxView, OwnerRequestView } from '../../shared/contacts/view'
 import { loginNotices } from '../../shared/oauth'
 import { firstChatNotice, reopen } from '../../shared/onboarding/flow'
+import { acceptRecommendationPatch } from '../../shared/recommendation/settings'
 import type { LinkTarget } from '../../shared/onboarding/screens'
 import type { KnowledgeStatus, McpServerStatus, PendingApproval, PublicSettings, RoutineState, TelegramStatus, WhatsAppStatus, Thread, ThreadSummary, VoiceStatus } from '../../shared/types'
 import { VoiceLayer } from './voice/VoiceLayer'
+import { AskAlmaFab, AskAlmaPanel } from './ask/AskAlma'
+import { ModelPicker } from './components/ModelPicker'
 import { RobotDock } from './robot/RobotDock'
 import { useLanguageSync } from './i18n/I18nProvider'
 import { useT } from './i18n/useT'
-import { AlarmClock, MessageSquarePlus, X } from 'lucide-react'
+import { AlarmClock, X } from 'lucide-react'
+import { Splash } from './components/Splash'
 import { Backdrop } from './umbra/Backdrop'
 import { Icon } from './umbra/Icon'
 import { playUISound } from './umbra/useUISound'
@@ -30,6 +34,7 @@ import { fileAttachment, type Attachment } from './lib/attachments'
 import { onConnected, onEvent, request } from './lib/coordinator'
 import { initialState, reducer } from './lib/state'
 import { isCompanyThread, listableThreads } from '../../shared/threads'
+import { type PendingNote, pendingNoteFor } from '../../shared/vault-open'
 import { VaultWelcome } from './vault/panels'
 import { useVault } from './vault/useVault'
 import { onOpenNote } from './vault/vaultLib'
@@ -39,6 +44,9 @@ import { VaultView, type VaultPanel } from './vault/VaultView'
 const MODE_KEY = 'alma.mode'
 const COMPANY_KEY = 'alma.company'
 const VAULT_CHAT_KEY = 'alma.vault.chat'
+/** Which sections keep "Preguntale a Alma" open beside them (the Vault keeps its own key). */
+const ASK_KEY = 'alma.ask.open'
+type AskSide = 'home' | 'companies'
 
 function savedMode(): AppMode {
   try {
@@ -50,6 +58,17 @@ function savedMode(): AppMode {
 }
 
 export function App(): React.JSX.Element {
+  const [ready, setReady] = useState(false)
+  return (
+    <>
+      <Main onReady={() => setReady(true)} />
+      <Splash ready={ready} />
+    </>
+  )
+}
+
+function Main({ onReady }: { onReady: () => void }): React.JSX.Element {
+  const [synced, setSynced] = useState(false)
   const [state, dispatch] = useReducer(reducer, initialState)
   const [settings, setSettings] = useState<PublicSettings | null>(null)
   useLanguageSync(settings?.language)
@@ -82,7 +101,7 @@ export function App(): React.JSX.Element {
     }
   }, [])
   /** A note to open once the vault it lives in becomes the active one (minutes of a company meeting). */
-  const [pendingNote, setPendingNote] = useState<string | null>(null)
+  const [pendingNote, setPendingNote] = useState<PendingNote | null>(null)
   const [routinesOpen, setRoutinesOpen] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [mode, setModeState] = useState<AppMode>(savedMode)
@@ -105,6 +124,25 @@ export function App(): React.JSX.Element {
     } catch {
       // A convenience, like the last view.
     }
+  }, [])
+  const [askOpen, setAskOpenState] = useState<Record<AskSide, boolean>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ASK_KEY) ?? '{}') as Partial<Record<AskSide, boolean>>
+      return { home: saved.home === true, companies: saved.companies === true }
+    } catch {
+      return { home: false, companies: false }
+    }
+  })
+  const setAskOpen = useCallback((side: AskSide, open: boolean) => {
+    setAskOpenState((now) => {
+      const next = { ...now, [side]: open }
+      try {
+        localStorage.setItem(ASK_KEY, JSON.stringify(next))
+      } catch {
+        // A convenience, like the vault chat.
+      }
+      return next
+    })
   }, [])
   /** What "Preguntarle a Alma" collected for the next message. */
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -171,7 +209,7 @@ export function App(): React.JSX.Element {
       }
     })
     const offSettings = window.desktop.settings.onChanged(refreshSettings)
-    const offConnected = onConnected(() => void syncAll())
+    const offConnected = onConnected(() => void syncAll().then(() => setSynced(true)))
     // A conversation main opened at start (the greeting landing) wins over the default first one.
     let opened = false
     const offOpenThread = window.desktop.onOpenThread((threadId) => {
@@ -180,6 +218,7 @@ export function App(): React.JSX.Element {
     })
     refreshSettings()
     void syncAll().then((threads) => {
+      setSynced(true)
       // Not a company chat: those open from Empresas. Settings may not be loaded yet, so ask for them.
       void window.desktop.settings.get().then((s) => {
         const first = listableThreads(threads, s.agents)[0]
@@ -193,6 +232,11 @@ export function App(): React.JSX.Element {
       offOpenThread()
     }
   }, [refreshSettings, syncAll, openThread])
+
+  // The boot screen lifts once the settings and the conversations are really in.
+  useEffect(() => {
+    if (settings && synced) onReady()
+  }, [settings, synced, onReady])
 
   const newThread = useCallback(async () => {
     const current = settings ?? (await window.desktop.settings.get())
@@ -248,6 +292,16 @@ export function App(): React.JSX.Element {
     []
   )
 
+  // With the window hidden or minimized every animation pauses (023 BR-19); the page cannot see it is hidden because throttling is off for the voice.
+  useEffect(
+    () =>
+      window.desktop.onWindowShown((shown) => {
+        if (shown) delete document.documentElement.dataset.windowHidden
+        else document.documentElement.dataset.windowHidden = ''
+      }),
+    []
+  )
+
   // A server that fell back to needing a login is noticed once per session (spec 051 AC-4.6); the set lives only in this window.
   const loginSeen = useRef<{ prev: McpServerStatus[]; noticed: ReadonlySet<string> }>({ prev: [], noticed: new Set() })
   useEffect(() => {
@@ -272,10 +326,67 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     void request({ method: 'recommendation.open', threadId: shownThreadId }).catch(() => {})
   }, [shownThreadId])
-  const renderChat = (thread: Thread, compact?: boolean): React.JSX.Element => (
+  // "Preguntale a Alma" talks to a regular agent: a company's thread is not where these questions go.
+  const newAskThread = async (): Promise<void> => {
+    const current = settings ?? (await window.desktop.settings.get())
+    const thread = await request<Thread>({ method: 'threads.create', agentId: current.defaultAgentId, workspace: current.defaultWorkspace })
+    dispatch({ type: 'open', thread })
+  }
+  const openAsk = (side: AskSide): void => {
+    setAskOpen(side, true)
+    if (!chatThread) void newAskThread()
+  }
+  // The same small floating chat in Home, Companies and the Vault (spec 081 BR-6). The Vault keeps its own thread and attachments.
+  const askPanel = (side: AskSide | 'vault'): React.JSX.Element => {
+    const thread = side === 'vault' ? state.thread : chatThread
+    const close = side === 'vault' ? () => setVaultChat(false) : () => setAskOpen(side, false)
+    const agent = thread ? agents.find((a) => a.id === thread.agentId) : undefined
+    return (
+      <AskAlmaPanel
+        place={side}
+        context={side === 'vault' ? { note: vault.active ?? undefined } : { company: shownCompany?.name }}
+        threadId={thread?.id ?? null}
+        empty={!!thread && thread.messages.length === 0}
+        onNew={() => void (side === 'vault' ? newThread() : newAskThread())}
+        onClose={close}
+        onOpenInChat={
+          thread
+            ? () => {
+                close()
+                setMode('chat')
+                void openThread(thread.id)
+              }
+            : undefined
+        }
+        menu={
+          thread && settings ? (
+            <div className="ask-float-menu-info">
+              {agent && <span className="muted small">{t('ask.agent')}: {agent.name}</span>}
+              <ModelPicker
+                settings={settings}
+                agent={agent}
+                value={thread.model}
+                disabled={state.running.includes(thread.id)}
+                onChange={(model) => void request({ method: 'threads.update', threadId: thread.id, model })}
+              />
+            </div>
+          ) : undefined
+        }
+      >
+        {thread && renderChat(thread, true, true)}
+      </AskAlmaPanel>
+    )
+  }
+  // A side chat takes the right edge: the floating robot moves out of its way.
+  const sideChat = (mode === 'home' && askOpen.home) || (mode === 'companies' && askOpen.companies) || (mode === 'vault' && vaultChat)
+  useEffect(() => {
+    document.body.classList.toggle('side-chat-open', sideChat)
+  }, [sideChat])
+  const renderChat = (thread: Thread, compact?: boolean, bare?: boolean): React.JSX.Element => (
     <ChatView
       key={thread.id}
       compact={compact}
+      bare={bare}
       thread={thread}
       settings={settings!}
       drafts={state.drafts}
@@ -294,8 +405,10 @@ export function App(): React.JSX.Element {
   )
 
   useEffect(() => {
-    if (!pendingNote || !settings) return
-    vault.open(pendingNote)
+    // Only once the asked vault is active: switching resets the tabs, so opening earlier lost the note (076 AC-4.7).
+    const note = settings ? pendingNoteFor(pendingNote, settings.activeVault) : null
+    if (!note) return
+    vault.open(note)
     setPendingNote(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings?.activeVault, pendingNote])
@@ -306,7 +419,7 @@ export function App(): React.JSX.Element {
   }
 
   const defaultProvider = settings?.agents.find((a) => a.id === settings.defaultAgentId)?.provider
-  const providerState = defaultProvider ? settings?.providers[defaultProvider] : undefined
+  const providerState = defaultProvider && defaultProvider !== 'ollama' ? settings?.providers[defaultProvider] : undefined
   const notice = justOnboarded && settings ? firstChatNotice({ name: settings.onboarding.profile.name, defaultAgentProviderHasKey: !!(providerState?.hasKey || providerState?.fromEnv) }) : 'none'
   const noticeText = notice === 'greeting' ? t('onboarding.greeting', { name: settings?.onboarding.profile.name ?? '' }) : notice === 'no-key' ? t('onboarding.noKeyHint') : undefined
 
@@ -422,93 +535,66 @@ export function App(): React.JSX.Element {
       {mode === 'recommendations' ? (
         <RecommendationsView
           view={recommendationPanel}
+          onEnable={() => settings && void updateSettings({ recommendations: acceptRecommendationPatch(settings.recommendations, { enabled: true }) })}
           onOpenChat={(id) => {
             setMode('chat')
             void openThread(id)
           }}
         />
       ) : mode === 'home' && settings ? (
-        <HomeView
-          settings={settings}
-          home={home}
-          onUpdateSettings={updateSettings}
-          onOpenSettings={() => openSettings('home')}
-          onOpenChat={() => setMode('chat')}
-          adding={homeAdding}
-          onAdding={setHomeAdding}
-        />
+        <div className="ask-shell">
+          <HomeView
+            settings={settings}
+            home={home}
+            onUpdateSettings={updateSettings}
+            onOpenSettings={() => openSettings('home')}
+            onOpenChat={() => setMode('chat')}
+            adding={homeAdding}
+            onAdding={setHomeAdding}
+          />
+          {askOpen.home ? askPanel('home') : <AskAlmaFab place="home" onOpen={() => openAsk('home')} />}
+        </div>
       ) : mode === 'companies' && settings ? (
-        <CompaniesView
-          settings={settings}
-          companyId={shownCompany?.id ?? null}
-          threads={companyThreads}
-          activeId={state.activeId}
-          running={state.running}
-          approvals={state.approvals}
-          chat={state.thread && isCompanyThread(state.thread.agentId, agents) ? renderChat(state.thread) : null}
-          onOpenThread={(threadId) => void openThread(threadId)}
-          onDeleteThread={(threadId) => void deleteThread(threadId)}
-          onOpenSettings={() => openSettings('teams')}
-          onOpenVault={(path, note) => {
-            if (settings.activeVault !== path) switchVault(path)
-            setMode('vault')
-            if (note) {
-              if (settings.activeVault === path) vault.open(note)
-              else setPendingNote(note)
-            }
-          }}
-        />
+        <div className="ask-shell">
+          <CompaniesView
+            settings={settings}
+            companyId={shownCompany?.id ?? null}
+            threads={companyThreads}
+            activeId={state.activeId}
+            running={state.running}
+            approvals={state.approvals}
+            chat={state.thread && isCompanyThread(state.thread.agentId, agents) ? renderChat(state.thread) : null}
+            onOpenThread={(threadId) => void openThread(threadId)}
+            onDeleteThread={(threadId) => void deleteThread(threadId)}
+            onOpenSettings={() => openSettings('teams')}
+            onPatchCompany={(next) => void updateSettings({ companies: settings.companies.map((c) => (c.id === next.id ? next : c)) })}
+            onOpenVault={(path, note) => {
+              if (settings.activeVault !== path) switchVault(path)
+              setMode('vault')
+              if (note) {
+                if (settings.activeVault === path) vault.open(note)
+                else setPendingNote({ vault: path, note })
+              }
+            }}
+          />
+          {askOpen.companies ? askPanel('companies') : <AskAlmaFab place="companies" onOpen={() => openAsk('companies')} />}
+        </div>
       ) : mode === 'vault' ? (
         settings && hasVault ? (
-          <VaultView
-            settings={settings}
-            vault={vault}
-            status={state.knowledge}
-            version={state.vaultVersion}
-            panel={vaultPanel}
-            onPanel={setVaultPanel}
-            onAsk={attach}
-            onToggleChat={() => setVaultChat(!vaultChat)}
-            chat={
-              vaultChat ? (
-                <aside className="vault-chat" aria-label={t('app.vaultChat.aria')}>
-                  <div className="vault-chat-bar">
-                    <button className="ghost small" onClick={() => void newThread()} title={t('app.vaultChat.newTitle')}>
-                      <Icon icon={MessageSquarePlus} size={14} /> {t('app.vaultChat.new')}
-                    </button>
-                    <button className="icon-button" onClick={() => setVaultChat(false)} title={t('app.vaultChat.closeTitle')}>
-                      <Icon icon={X} size="sm" />
-                    </button>
-                  </div>
-                  {state.thread ? (
-                    <ChatView
-                      key={state.thread.id}
-                      compact
-                      thread={state.thread}
-                      settings={settings}
-                      drafts={state.drafts}
-                      running={state.running.includes(state.thread.id)}
-                      approvals={state.approvals.filter((a) => a.threadId === state.thread?.id)}
-                      error={state.errors[state.thread.id]}
-                      onDismissError={() => dispatch({ type: 'dismissError', threadId: state.thread!.id })}
-                      onUpdateSettings={updateSettings}
-                      onOpenSettings={() => setSettingsOpen(true)}
-                      attachments={attachments}
-                      onAttach={attach}
-                      onRemoveAttachment={(id) => setAttachments((list) => list.filter((a) => a.id !== id))}
-                      onClearAttachments={() => setAttachments([])}
-                    />
-                  ) : (
-                    <div className="vault-empty muted">
-                      <button className="primary" onClick={() => void newThread()}>
-                        {t('common.newConversation')}
-                      </button>
-                    </div>
-                  )}
-                </aside>
-              ) : undefined
-            }
-          />
+          <div className="ask-shell">
+            <VaultView
+              settings={settings}
+              vault={vault}
+              status={state.knowledge}
+              version={state.vaultVersion}
+              panel={vaultPanel}
+              onPanel={setVaultPanel}
+              onAsk={attach}
+              onToggleChat={() => setVaultChat(!vaultChat)}
+              chatOpen={vaultChat}
+            />
+            {vaultChat ? askPanel('vault') : <AskAlmaFab place="vault" onOpen={() => setVaultChat(true)} />}
+          </div>
         ) : (
           <VaultWelcome onCreate={() => void createDefaultVault()} onOpenFolder={() => void openFolderAsVault()} />
         )
@@ -535,7 +621,7 @@ export function App(): React.JSX.Element {
       )}
       <BrowserDock panel={panel} />
       {settings && <VoiceLayer settings={settings} status={state.voice} />}
-      <RobotDock voice={state.voice.state} running={state.running.length > 0} />
+      <RobotDock voice={state.voice.state} running={state.running.length > 0} section={mode} />
       <InputRequests />
       {reminders.length > 0 && (
         <div className="reminder-stack" role="status" aria-live="assertive">

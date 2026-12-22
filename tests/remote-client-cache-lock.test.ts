@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // The phone keeps the app shell in the service worker's cache under the name SHELL. A change to the phone app that ships
 // under the same name never reaches an installed phone (it cost us a round on 2026-11-28).
 // When this test fails: bump SHELL in src/remote-client/public/sw.js, then copy the new name and hash here.
-const LOCK = { shell: 'alma-shell-v15', hash: '2236bee43ad70721' }
+const LOCK = { shell: 'alma-shell-v16', hash: '81ad136905eafcc9' }
 
 const root = join(process.cwd(), 'src')
 // The phone app and the shared folders its bundle is built from (the ones it imports at run time).

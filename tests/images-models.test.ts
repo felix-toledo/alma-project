@@ -12,9 +12,9 @@ import {
   SEE_RULES,
   seeCandidates
 } from '../src/shared/images/models'
-import type { ProviderId } from '../src/shared/types'
+import type { CloudProviderId } from '../src/shared/types'
 
-const PROVIDERS: ProviderId[] = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta']
+const PROVIDERS: CloudProviderId[] = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta']
 const SAMPLE_IDS = ['claude-sonnet-5', 'grok-4', 'muse-spark-1.3', 'gpt-4o', 'deepseek-chat', 'anthropic/claude-sonnet-5', 'whatever']
 
 describe('capability table (spec 038)', () => {

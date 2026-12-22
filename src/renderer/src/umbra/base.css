@@ -64,6 +64,9 @@ html[data-motion='reduced'] *,
 html[data-motion='reduced'] *::before,
 html[data-motion='reduced'] *::after {
   animation-play-state: paused !important;
+  /* Rewound past any animation's end: loops freeze, entrances show their end state instead of their first frame (an
+     invisible toast that still takes clicks). Must stay longer than the longest animation (tests/reduced-motion). */
+  animation-delay: -3600s !important;
   transition-duration: 0.01ms !important;
 }
 html[data-motion='reduced'] [data-focusable]:is(:hover, :focus) {

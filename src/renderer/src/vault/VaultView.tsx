@@ -28,14 +28,14 @@ interface Props {
   onPanel(panel: VaultPanel): void
   /** Hands a selection or a file to the chat panel (and opens it). */
   onAsk(attachment: Attachment): void
-  /** The chat panel on the right, when open. */
-  chat?: React.ReactNode
+  /** Whether the floating chat is open, for the toolbar button (081 BR-6: no chat column any more). */
+  chatOpen?: boolean
   onToggleChat(): void
 }
 
 const READ_KEY = 'alma.vault.reading'
 
-export function VaultView({ settings, vault, status, version, panel, onPanel, onAsk, chat, onToggleChat }: Props): React.JSX.Element {
+export function VaultView({ settings, vault, status, version, panel, onPanel, onAsk, chatOpen, onToggleChat }: Props): React.JSX.Element {
   const t = useT()
   const { tabs, active, docs, entries } = vault
   const selection = useRef<{ text: string; lines: [number, number] } | null>(null)
@@ -188,7 +188,7 @@ export function VaultView({ settings, vault, status, version, panel, onPanel, on
               </button>
             </>
           )}
-          <button className={`ghost small${chat ? ' active' : ''}`} onClick={onToggleChat} title={chat ? t('app.vaultChat.closeTitle') : t('vault.openChat')} aria-pressed={!!chat}>
+          <button className={`ghost small${chatOpen ? ' active' : ''}`} onClick={onToggleChat} title={chatOpen ? t('app.vaultChat.closeTitle') : t('vault.openChat')} aria-pressed={!!chatOpen}>
             <Icon icon={MessageSquare} size={14} /> {t('sidebar.mode.chat')}
           </button>
         </div>
@@ -200,7 +200,6 @@ export function VaultView({ settings, vault, status, version, panel, onPanel, on
 
       {panel === 'search' && <SearchPanel entries={entries} onOpen={(path, line) => vault.open(path, line)} onClose={() => onPanel('none')} />}
       {panel === 'knowledge' && <KnowledgePanel status={status} version={version} onOpen={(path) => vault.open(path)} onClose={() => onPanel('none')} />}
-      {chat}
       {switcher && <QuickSwitcher entries={entries} onOpen={(path) => vault.open(path)} onClose={() => setSwitcher(false)} />}
     </main>
   )

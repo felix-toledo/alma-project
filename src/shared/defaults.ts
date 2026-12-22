@@ -1,5 +1,7 @@
 import { defaultBrowserSettings } from './browser/settings'
 import { defaultCalendarSettings } from './calendar/settings'
+import { defaultOllamaSettings } from './ollama/settings'
+import { defaultSpotifySettings } from './spotify/settings'
 import { DREAM_CAP } from './dream/settings'
 import { defaultSearchSettings } from './search/settings'
 import { defaultTexts } from './i18n/defaultTexts'
@@ -10,7 +12,7 @@ import { defaultOnboardingSettings } from './onboarding/settings'
 import { defaultRemote } from './remote/settings'
 import { EMPTY_INSTRUCTIONS } from './instructions'
 import type { Language } from './i18n/language'
-import type { AgentProfile, EmailSettings, ProviderId, Settings, Thread } from './types'
+import type { AgentProfile, CloudProviderId, EmailSettings, ProviderId, Settings, Thread } from './types'
 
 /** Word, Excel, PowerPoint and PDF: read, create and edit (src/coordinator/tools/office). */
 export const OFFICE_TOOLS = ['office_read', 'office_create', 'office_edit']
@@ -33,7 +35,10 @@ export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 export const VERCEL_BASE_URL = 'https://ai-gateway.vercel.sh/v1'
 export const META_BASE_URL = 'https://api.meta.ai/v1'
 
-export const PROVIDER_NAMES: Record<ProviderId, string> = { anthropic: 'Claude', xai: 'Grok', deepseek: 'DeepSeek', vercel: 'Vercel AI Gateway', meta: 'Meta (Muse)' }
+/** The providers that are a cloud service with a key; the local one is not (spec 061 D9). */
+export const isCloudProvider = (provider: ProviderId): provider is CloudProviderId => provider !== 'ollama'
+
+export const PROVIDER_NAMES: Record<ProviderId, string> = { anthropic: 'Claude', xai: 'Grok', deepseek: 'DeepSeek', vercel: 'Vercel AI Gateway', meta: 'Meta (Muse)', ollama: 'Ollama' }
 
 /** True for xAI/OpenAI/Anthropic-style API keys, which don't belong in model fields. */
 export function looksLikeApiKey(value: string): boolean {
@@ -141,6 +146,8 @@ export function defaultSettings(language: Language = 'es'): Settings {
     initiatives: defaultInitiativeSettings(),
     recommendations: defaultRecommendationSettings(),
     calendars: defaultCalendarSettings(),
+    spotify: defaultSpotifySettings(),
+    ollama: defaultOllamaSettings(),
     contacts: defaultContactsSettings([]),
     onboarding: defaultOnboardingSettings(),
     vaults: [],

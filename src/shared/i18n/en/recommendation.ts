@@ -22,6 +22,7 @@ export const recommendation = {
   'recommendation.state.interrupted': 'Interrupted by a restart',
   'recommendation.settings.title': 'Recommended tasks',
   'recommendation.settings.switch': 'Let Alma recommend tasks',
+  'recommendation.turnOn': 'Turn on',
   'recommendation.settings.spend': 'Spent today',
   'recommendation.blocked.panelFull': 'The panel is full.',
   'tool.browser.doNeedsPerson': 'The person is not here: this step needs them. Stop and say so; they will open this conversation and press Do again while watching.',

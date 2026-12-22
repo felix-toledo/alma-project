@@ -6,7 +6,7 @@ The contracts between the three processes: renderer (window), main (Electron) an
 renderer ──window.desktop (preload)──┬─ ipcRenderer.invoke ──► main        (settings, dialogs, Instagram, shell)
                                      └─ MessagePort ─────────► coordinator (RequestEnvelope / AudioEnvelope)
 renderer ◄── MessagePort ─────────── coordinator   (ResponseEnvelope, EventEnvelope)
-renderer ◄── ipcRenderer.send ────── main          (settings:changed, app:openThread, app:reminder, coordinator:*)
+renderer ◄── ipcRenderer.send ────── main          (settings:changed, app:openThread, app:reminder, app:shown, coordinator:*)
 main ──── parentPort ──► coordinator   (ParentToCoordinator)
 main ◄─── parentPort ─── coordinator   (CoordinatorToParent, incl. host.request)
 ```
@@ -49,6 +49,7 @@ Defined in `src/shared/desktop-api.ts`, built in `src/preload/index.ts`, exposed
 | `instagram.status()` / `connect()` / `disconnect()` | `Promise<InstagramStatus>` | `invoke('instagram:status' \| 'instagram:connect' \| 'instagram:disconnect')` | No arguments |
 | `onOpenThread(listener)` | `(threadId) => void` | `on('app:openThread')` | n/a |
 | `onReminder(listener)` | `({ title, body }) => void` | `on('app:reminder')` | n/a |
+| `onWindowShown(listener)` | `(shown: boolean) => void` | `on('app:shown')` | n/a |
 | `onInputRequest(listener)` | `(InputRequestView) => void` | `on('input:request')` | n/a |
 | `onInputClosed(listener)` | `(requestId, why) => void` | `on('input:closed')` | n/a |
 | `answerInput(requestId, answer)` | `(string, { value: string } | { cancel: true }) => Promise<void>` | `invoke('input:answer')` | `requestId` must be a string; the value goes to main only (spec 054) |
@@ -106,6 +107,7 @@ All `ipcMain.handle` channels go through `handle()` in `src/main/index.ts`, whic
 | `ui:prefs.apply` | `{ id, patch }` | Main applies an interface-preference change an agent proposed (spec 041); the window answers with `ui:prefs.applied` `{ id, previous }` | `ui.onPrefs` |
 | `app:openThread` | `threadId: string` | A notification was clicked, or the window opened with a pending greeting landing (spec 033) | `onOpenThread` |
 | `app:reminder` | `{ title, body }` | A `notify` with `always` (reminders, home notices): also shown in-app because OS toasts can be dropped | `onReminder` |
+| `app:shown` | `boolean` | The main window was shown or restored (`true`) or hidden or minimized (`false`); the page visibility API cannot tell because the window keeps `backgroundThrottling: false`. The robot stops drawing while hidden (060 BR-6) | `onWindowShown` |
 | `input:request` | `InputRequestView` | The coordinator raised a request for input (spec 054): the window shows the card | `onInputRequest` |
 | `input:closed` | `requestId, why` | The request ended (answered elsewhere, cancelled, expired): the card is removed and a staged sink is dropped | `onInputClosed` |
 
@@ -219,8 +221,17 @@ All take `companyId`; an unknown company throws from `companies.company(...)`.
 | `company.task.review` | `taskId, approve, comment?` | | Approve, or send back with a comment |
 | `company.task.move` | `taskId, status: TaskStatus` | `null` | |
 | `company.task.delete` | `taskId` | `null` | |
+| `company.task.clear` | `status` | `number` (tasks deleted) | Spec 078: empties one board column |
 | `company.meeting.create` | `topic, agenda[], participants[], chair, at, prepHours` | meeting | |
 | `company.meeting.start` / `say` / `end` / `cancel` | `meetingId` (+ `text` for `say`) | `null` | Meeting control |
+| `company.simulation.list` | none | `Simulation[]` | Newest first; a run cut by closing Alma reads as interrupted (spec 076) |
+| `company.simulation.models` | — (no `companyId`) | `{ provider, model }[]` | Economy models with a key, cheapest first |
+| `company.simulation.propose` | none | `IdeaProposal[]` (3) | The head proposes three products to simulate (one run, its spend goes to the company month; spec 076 US-5) |
+| `company.simulation.notes` | none | `string[]` | Markdown paths of the company vault, for the background |
+| `company.simulation.start` | `idea, notes[], settings, model?` | `Simulation` | Checks the idea and the model, then runs in the background |
+| `company.simulation.fact` | `simulationId, text` | `null` | A new fact, from the next round |
+| `company.simulation.stop` / `delete` | `simulationId` | `null` | Stop writes the report; delete keeps the note |
+| `company.simulation.meeting` | `simulationId` | `string` (meeting id) | The whole company meets at once about a finished run; the minutes add the adjusted idea (spec 076 US-6) |
 | `company.whatsapp.status` | none | `WhatsAppStatus` | `{ state: 'off' }` if no session exists |
 | `company.whatsapp.logout` | none | `null` | |
 
@@ -238,6 +249,10 @@ Handler: `src/coordinator/home/index.ts`.
 | `home.snapshot` | none | `HomeSnapshot` | Empty one while the engine is not ready |
 | `home.control` | `entityId, service, data?` | `null` | Calls a Home Assistant service |
 | `home.thing.update` / `home.thing.remove` | `id`, `name?`, `areaId?` | | Rename or move / remove a device |
+| `home.thing.address.info` | `id` | `{ available, current }` | Whether an ONVIF device of the managed house can change its address, and the address stored now (072) |
+| `home.thing.address` | `id`, `address` | `{ name, old, address }` | Changes only that device's address; restarts the managed house for about a minute (072 BR-7) |
+| `home.cameras.find` | — | `FoundCamera[]` | Where every ONVIF camera of the managed house is now, found by MAC on the PC's network; writes nothing (080) |
+| `home.cameras.move` | `cameras: { deviceId, address }[]` | `{ moved, back }` | Moves those cameras in one restart; the ones that do not answer get their old address back (080 BR-7) |
 | `home.integrations` / `home.entries` | none | lists | Available integrations / configured entries |
 | `home.flow.start` / `step` / `abort` | `domain` / `flowId, data?, menu?` / `flowId` | `FlowStep` / `null` | Add-a-device config flow |
 | `home.entry.remove` | `entryId` | `null` | |
@@ -297,6 +312,7 @@ The address goes from the window to the coordinator once, when typed. Host reque
 | `whatsapp.status` | `status: WhatsAppStatus` | `index.ts` | QR data URL while linking |
 | `company.whatsapp` | `companyId, status` | `index.ts` | |
 | `company.changed` | `companyId` | `company/engine.ts` | The window reloads the snapshot |
+| `company.simulation` | `companyId, simulation` | `company/simulation.ts` via `index.ts` | The Simulations tab replaces that run whole (spec 076) |
 | `voice.status` | `status: VoiceStatus` | `voice/assistant.ts` | |
 | `voice.play` | `playback: VoicePlayback, last` | `voice/assistant.ts` | Audio for the window to play (`pcm`, `encoded` or `system`); on `last` the window answers `voice.played` |
 | `voice.stop` | none | `voice/assistant.ts` | Stop playing now (barge-in) |
@@ -366,6 +382,13 @@ The coordinator wraps these in `host.request(...)` (`Host` in `src/coordinator/t
 | `credential.get` / `credential.set` / `credential.delete` | `slot` (and `value`) | OAuth login, token refresh | Reads, seals and writes, or deletes one slot of `oauth-credentials.json`; `get` replies the opened JSON text in `message` | none |
 | `credential.deleteWhere` | `prefix` | `McpManager.sync` | Deletes every slot that starts with the prefix (`mcp:<name>@`) | none |
 | `input.supply` (spec 054) | `requestId, value` | `InputBroker` (a secret typed on Telegram, or the option of a choice) | Gives the value once to the sink the consumer registered (`deliver`); `ok` says whether the sink accepted it | none; the value is never logged, and an error from the sink is not returned |
+| `youtube.open` (spec 046) | `url` | `play_on_youtube` fallback (`tools/youtube.ts`) | Opens the address in the default browser (`openYoutube`); audits `youtube.open` | Only exactly `https://www.youtube.com/results?search_query=<encoded words>` (`isYoutubeSearchUrl`) |
+| `youtube.play` (spec 046) | `query, run: BrowserRun` | `play_on_youtube` (`tools/youtube.ts`) | Runs the fixed flow in Alma's browser (`playOnYoutube`, `src/main/browser/youtube-play.ts`); reply `message` is the JSON `{ ok, playing, title? } \| { ok: false, reason }`; audits `youtube.play` | Zod again on the words and the run; only the search and watch address forms are loaded; never presses «Skip ads» |
+| `youtube.play.cancel` (spec 046) | none | `play_on_youtube` when the run is aborted | Aborts the flow that runs now | none |
+| `spotify.launch` (spec 046) | none | `spotify_play` with no active device (`spotify/port.ts`) | Hands the constant `spotify:` to the system (`launchSpotify`); audits `spotify.launch` | none needed: no payload |
+| `spotify.state` (spec 046) | none | `spotify_play`, `install_spotify` | Read-only check; `message` is the JSON `{ install: 'installed' \| 'not-installed' \| 'unknown', winget }` (`readInstallState`) | none needed: no payload |
+| `spotify.install` (spec 046) | none | `install_spotify` after its card was allowed | Runs `winget` with `SPOTIFY_INSTALL_ARGS` (`installSpotify`, no shell, 5-minute kill, one at a time); `message` is empty on success or a reason code (`offline`, `not-found`, `blocked`, `cancelled`, `timeout`, `other`); audits `spotify.install` | none beyond the coordinator's approval: no payload |
+| `spotify.install.cancel` (spec 046) | none | `install_spotify` when the run is aborted | Aborts the winget process that runs now | none |
 
 Reply: `{ ok: boolean, message: string }`; for `secret.*` the result text is in `message`, so an error text and a secret travel in the same field.
 

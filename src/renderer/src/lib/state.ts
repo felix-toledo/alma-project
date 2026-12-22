@@ -188,8 +188,12 @@ function applyEvent(state: AppState, event: LiveEvent): AppState {
     case 'voice.stop':
     // Company views load their own snapshot when these arrive.
     case 'company.changed':
+    case 'company.simulation':
     case 'company.whatsapp':
     // The Casa view keeps its own state (useHome).
+    // The Providers card keeps its own state (spec 061).
+    case 'ollama.status':
+    case 'ollama.pull':
     case 'home.engine':
     case 'home.snapshot':
     case 'home.plan':

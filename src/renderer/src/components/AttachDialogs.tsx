@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { planSeeProvider } from '../../../shared/attach/readers'
 import { looksLikeApiKey, PROVIDER_NAMES } from '../../../shared/defaults'
 import { hasSeeRule } from '../../../shared/images/models'
-import type { ProviderId, Settings } from '../../../shared/types'
+import type { CloudProviderId, Settings } from '../../../shared/types'
 import { useT } from '../i18n/useT'
 import { FocusScope, useBack } from '../umbra/FocusManager'
 import { Icon } from '../umbra/Icon'
@@ -54,7 +54,7 @@ export function SecretNameDialog({ name, onChoose }: { name: string; onChoose(at
 }
 
 /** Shown at send, once per provider (AC-3.1): the attached content goes to the providers that will read it. */
-export function ProviderNoticeDialog({ providers, onChoose }: { providers: readonly ProviderId[]; onChoose(send: boolean): void }): React.JSX.Element {
+export function ProviderNoticeDialog({ providers, onChoose }: { providers: readonly CloudProviderId[]; onChoose(send: boolean): void }): React.JSX.Element {
   const t = useT()
   return (
     <Frame id="attach-notice" title={t('attach.notice.title')} onClose={() => onChoose(false)}>
@@ -84,7 +84,7 @@ export function SeeProviderDialog({
   onConfirm,
   onCancel
 }: {
-  provider: ProviderId
+  provider: CloudProviderId
   /** A model already typed in the Images tab: Confirm saves it with the acknowledgement. */
   initialModel?: string
   settings: Pick<Settings, 'images' | 'attachments'>

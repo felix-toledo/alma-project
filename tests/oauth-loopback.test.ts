@@ -98,6 +98,29 @@ describe('loopback listener', () => {
     expect(statuses).toEqual([400, 400, 404, 405, 400, 200])
   })
 
+  it('AC-2.3 (046) strictState ends the login on a wrong or missing state; without it the listener keeps waiting (051)', async () => {
+    for (const query of ['code=x&state=WRONG', 'code=x', 'error=access_denied']) {
+      let status = 0
+      const h = setup(async (redirect) => {
+        status = (await fetch(`${redirect}?${query}`)).status
+      })
+      await h.listen('strict')
+      const result = await (loopback as Loopback).authorize({ loginId: 'strict', url: AUTH, state: 'S1', serverUrl: SERVER, strictState: true })
+      expect(result, query).toEqual({ ok: false, reason: 'bad-state' })
+      await vi.waitFor(() => expect(status).toBe(400))
+    }
+    // strict still takes the right callback, and ignores a stray path and another method on the way
+    const statuses: number[] = []
+    const h = setup(async (redirect) => {
+      statuses.push((await fetch(redirect.replace('/oauth/callback', '/other?code=x&state=WRONG'))).status)
+      statuses.push((await fetch(`${redirect}?code=x&state=WRONG`, { method: 'POST' })).status)
+      statuses.push((await fetch(`${redirect}?code=right&state=S1`)).status)
+    })
+    await h.listen('strict-ok')
+    expect(await (loopback as Loopback).authorize({ loginId: 'strict-ok', url: AUTH, state: 'S1', serverUrl: SERVER, strictState: true })).toEqual({ ok: true, code: 'right' })
+    await vi.waitFor(() => expect(statuses).toEqual([404, 405, 200]))
+  })
+
   const portFree = (port: number): Promise<boolean> =>
     new Promise((resolve) => {
       const probe = createServer()

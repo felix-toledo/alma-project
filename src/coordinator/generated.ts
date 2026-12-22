@@ -18,6 +18,7 @@ export type CompanyLog =
   | { kind: 'moved'; title: string; status: TaskStatus }
   | { kind: 'blocked'; title: string; text: string }
   | { kind: 'delivered'; title: string }
+  | { kind: 'cleared'; status: TaskStatus; count: number }
   | { kind: 'approved'; title: string }
   | { kind: 'returnedToBoard'; title: string; revisions: number }
   | { kind: 'changesRequested'; title: string }
@@ -41,6 +42,8 @@ export function companyLog(language: Language, entry: CompanyLog): string {
       return translate(language, 'log.moved', { title: entry.title, status: translate(language, `task.status.${entry.status}`) })
     case 'blocked':
       return translate(language, 'log.blocked', { title: entry.title, text: entry.text })
+    case 'cleared':
+      return translate(language, 'log.cleared', { count: entry.count, status: translate(language, `task.status.${entry.status}`) })
     case 'delivered':
       return translate(language, 'log.delivered', { title: entry.title })
     case 'approved':
@@ -82,6 +85,8 @@ export interface MinutesInput {
   decisions: string[]
   actions: { title: string; owner: string; due?: string }[]
   transcript: { speaker: string; text: string }[]
+  /** Spec 076 US-6: the idea as the meeting left it. */
+  revisedIdea?: string
 }
 
 /** The minutes of a meeting as a markdown note: headings follow the language, what people said stays as said. */
@@ -95,6 +100,7 @@ export function minutesNote(language: Language, minutes: MinutesInput): string {
     minutes.summary,
     `## ${translate(language, 'minutes.decisions')}`,
     ...(minutes.decisions.length ? minutes.decisions.map((d) => `- ${d}`) : [none]),
+    ...(minutes.revisedIdea ? [`## ${translate(language, 'minutes.revisedIdea')}`, minutes.revisedIdea] : []),
     `## ${translate(language, 'minutes.tasks')}`,
     ...(minutes.actions.length ? minutes.actions.map((a) => `- [ ] ${a.title} — ${a.owner}${a.due ? ` ${translate(language, 'minutes.due', { due: a.due })}` : ''}`) : [none]),
     `## ${translate(language, 'minutes.prep')}`,

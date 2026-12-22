@@ -1,14 +1,19 @@
 // Casa: the house as Alma sees it. A floor plan with live devices, the device list, and the rules. Everything here can
 // also be done by asking Alma; both paths end up in the same Home Assistant.
-import { Camera, Home, Loader2, Pencil, Plus, Power, Settings as SettingsIcon, Trash2 } from 'lucide-react'
+import { Camera, Home, Loader2, Pencil, Plus, Power, ScanSearch, Settings as SettingsIcon, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { newId, pointInPolygon, rectPolygon, spotIn, type HomePlan, type HomeThing, type PlanFloor } from '../../../shared/home'
 import type { PublicSettings, VaultEntry } from '../../../shared/types'
-import { useT } from '../i18n/useT'
+import { useLanguage, useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
 import { Icon } from '../umbra/Icon'
+import { canFindCameras } from '../../../shared/camera-find'
+import { monitorTiles } from '../../../shared/camera-monitor'
+import { compareText } from '../../../shared/i18n/format'
 import { AddDevice } from './AddDevice'
+import { CameraMonitor } from './CameraMonitor'
 import { DevicePanel } from './DevicePanel'
+import { FindCameras } from './FindCameras'
 import { FloorPlan } from './FloorPlan'
 import { control, KIND_ICON, statusText, toggleThing, TOGGLEABLE } from './homeLib'
 import { RulesPanel } from './RulesPanel'
@@ -16,7 +21,7 @@ import type { useHome } from './useHome'
 import './home.css'
 
 type HomeData = ReturnType<typeof useHome>
-type Tab = 'plan' | 'devices' | 'rules'
+type Tab = 'plan' | 'devices' | 'monitor' | 'rules'
 
 interface Props {
   settings: PublicSettings
@@ -33,7 +38,7 @@ const TAB_KEY = 'alma.home.tab'
 const savedTab = (): Tab => {
   try {
     const tab = localStorage.getItem(TAB_KEY)
-    return tab === 'devices' || tab === 'rules' ? tab : 'plan'
+    return tab === 'devices' || tab === 'monitor' || tab === 'rules' ? tab : 'plan'
   } catch {
     return 'plan'
   }
@@ -114,6 +119,7 @@ function EngineCard({ settings, home, onUpdateSettings, onOpenSettings }: Pick<P
 
 export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onOpenChat, adding, onAdding: setAdding }: Props): React.JSX.Element {
   const t = useT()
+  const language = useLanguage()
   const [tab, setTabState] = useState<Tab>(savedTab)
   const setTab = (next: Tab): void => {
     setTabState(next)
@@ -130,6 +136,7 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
   const [optimistic, setOptimistic] = useState<HomePlan | null>(null)
   const [drawings, setDrawings] = useState<VaultEntry[] | null>(null)
   const [message, setMessage] = useState('')
+  const [finding, setFinding] = useState(false)
 
   useEffect(() => setOptimistic(null), [home.plan])
   useEffect(() => {
@@ -220,6 +227,8 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
   }
 
   const empty = !floor || floor.rooms.length === 0
+  const cameras = monitorTiles(home.snapshot.things, home.snapshot.areas, t('home.noRoom'), compareText(language))
+  const findable = canFindCameras(home.engine?.mode, home.snapshot.things)
   const byRoom = new Map<string, HomeThing[]>()
   for (const thing of home.snapshot.things) {
     const name = home.snapshot.areas.find((a) => a.id === thing.areaId)?.name ?? t('home.noRoom')
@@ -237,9 +246,15 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
           </span>
         </div>
         <nav className="home-tabs" role="tablist" aria-label={t('sidebar.mode.home')}>
-          {(['plan', 'devices', 'rules'] as Tab[]).map((id) => (
+          {(['plan', 'devices', 'monitor', 'rules'] as Tab[]).map((id) => (
             <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
-              {id === 'plan' ? t('home.tab.plan') : id === 'devices' ? t('home.tab.devices', { count: home.snapshot.things.length }) : t('home.tab.rules', { count: home.rules.automations.length + home.rules.judgment.length })}
+              {id === 'plan'
+                ? t('home.tab.plan')
+                : id === 'devices'
+                  ? t('home.tab.devices', { count: home.snapshot.things.length })
+                  : id === 'monitor'
+                    ? t('home.tab.monitor', { count: cameras.length })
+                    : t('home.tab.rules', { count: home.rules.automations.length + home.rules.judgment.length })}
             </button>
           ))}
         </nav>
@@ -247,6 +262,11 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
           {tab === 'plan' && (
             <button className={edit ? 'primary' : 'ghost'} onClick={() => (setEdit(!edit), setSelectedRoom(null))} title={t('home.editTitle')}>
               <Icon icon={Pencil} size={14} /> {edit ? t('teams.done') : t('home.editPlan')}
+            </button>
+          )}
+          {findable && (
+            <button type="button" className="ghost" onClick={() => setFinding(true)}>
+              <Icon icon={ScanSearch} size={14} /> {t('home.find.button')}
             </button>
           )}
           <button className="primary" onClick={() => setAdding(true)}>
@@ -435,6 +455,9 @@ export function HomeView({ settings, home, onUpdateSettings, onOpenSettings, onO
             {selectedThing && <DevicePanel thing={selectedThing} areas={home.snapshot.areas} baseUrl={home.engine?.url} onClose={() => setSelected(null)} />}
           </div>
         )}
+
+        {tab === 'monitor' && <CameraMonitor tiles={cameras} baseUrl={home.engine?.url} onFind={findable ? () => setFinding(true) : undefined} />}
+        {finding && <FindCameras onClose={() => setFinding(false)} />}
 
         {tab === 'rules' && <RulesPanel rules={home.rules} scenes={home.snapshot.scenes} />}
       </div>

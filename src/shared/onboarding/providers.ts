@@ -1,9 +1,9 @@
 // The providers the onboarding offers and what choosing one changes (spec 042 AC-2.4, AC-2.6, AC-6.3).
 import { CLAUDE_MODELS } from '../defaults'
-import type { ProviderId, Settings } from '../types'
+import type { CloudProviderId, Settings } from '../types'
 
 /** Only the providers that can answer a chat (BR-10); Meta first, as the default agents use it. */
-export const ONBOARDING_PROVIDERS = ['meta', 'anthropic', 'xai', 'deepseek', 'vercel'] as const satisfies readonly ProviderId[]
+export const ONBOARDING_PROVIDERS = ['meta', 'anthropic', 'xai', 'deepseek', 'vercel'] as const satisfies readonly CloudProviderId[]
 export type OnboardingProvider = (typeof ONBOARDING_PROVIDERS)[number]
 
 /**

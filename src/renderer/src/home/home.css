@@ -530,3 +530,170 @@ a.button.primary {
     animation: none;
   }
 }
+
+/* ---- monitor (security wall) ---- */
+
+.cam-wall {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.cam-wall.full {
+  background: var(--bg-base, #05070d);
+  padding: 12px;
+}
+.cam-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cam-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.cam-grid {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+}
+.cam-focus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+.cam-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+}
+@media (max-width: 900px) {
+  .cam-focus { grid-template-columns: minmax(0, 1fr); }
+  .cam-strip { flex-direction: row; overflow-x: auto; }
+  .cam-strip .cam-feed { min-width: 200px; }
+}
+.cam-feed {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid var(--border-glass);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cam-feed.big {
+  aspect-ratio: auto;
+  min-height: 240px;
+  height: 100%;
+}
+.cam-feed img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.cam-feed:has(.cam-hit:hover),
+.cam-feed:has(.cam-hit:focus-visible) {
+  border-color: var(--accent);
+  box-shadow: var(--glow-focus);
+}
+/* The whole tile is the button: none of the glass look of the app's buttons, or it blurs the picture. */
+.cam-feed > .cam-hit,
+.cam-feed > .cam-hit:hover,
+.cam-feed > .cam-hit:focus-visible,
+.cam-feed > .cam-hit:active {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+  opacity: 1;
+  outline: none;
+  cursor: zoom-in;
+  z-index: 1;
+}
+.cam-label,
+.cam-room {
+  position: absolute;
+  top: 6px;
+  font-size: 12px;
+  color: #f2f5fb;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cam-label { left: 8px; }
+.cam-room { right: 8px; color: #c7cfdd; }
+.cam-rec {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #667088;
+}
+.cam-rec.on {
+  background: #ff3b3b;
+  animation: cam-rec 1.6s ease-in-out infinite;
+}
+@keyframes cam-rec { 50% { opacity: 0.3; } }
+.cam-nosignal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  background: repeating-linear-gradient(0deg, #0b0f18 0 2px, #0e1320 2px 4px);
+}
+.cam-nosignal button { position: relative; z-index: 2; }
+.cam-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 32px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cam-rec.on { animation: none; }
+}
+html[data-motion='reduced'] .cam-rec.on { animation: none; }
+
+/* Spec 080: the result of «Buscar cámaras», one line per camera. */
+.find-cameras {
+  list-style: none;
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.find-camera {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--r-sm);
+  background: var(--surface-glass);
+}
+.find-camera.moved {
+  border-color: var(--accent);
+}

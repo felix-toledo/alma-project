@@ -1,3 +1,4 @@
+import type { CloudProviderId } from '../src/shared/types'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -291,7 +292,7 @@ describe('031 verify: putting a file (US-1, US-3)', () => {
 
   it('AC-2.8 (031 verify) a picture also needs the vision provider acknowledged; a text file does not', async () => {
     const t = await ready()
-    const agent = t.settings().agents[0].provider
+    const agent = t.settings().agents[0].provider as CloudProviderId
     const vision = agent === 'anthropic' ? 'xai' : 'anthropic'
     t.setSettings({ images: { ...t.settings().images, vision: { provider: vision, model: 'vision-x' } } })
     t.acknowledge([agent])
@@ -303,7 +304,7 @@ describe('031 verify: putting a file (US-1, US-3)', () => {
 
   it('AC-2.8 (031 verify) a model chosen for the conversation changes the provider that must be acknowledged', async () => {
     const t = await ready()
-    const agent = t.settings().agents[0].provider
+    const agent = t.settings().agents[0].provider as CloudProviderId
     const other = agent === 'anthropic' ? 'xai' : 'anthropic'
     t.acknowledge([agent])
     t.addThread('switched', 'general', { model: { provider: other, model: 'm' } })

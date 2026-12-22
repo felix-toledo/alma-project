@@ -1,0 +1,21 @@
+export const homeAddress = {
+  'tool.home.address.managedOnly': 'Changing the address only works with the house Alma manages, not with an external Home Assistant.',
+  'tool.home.address.cannotRead': "Home Assistant's stored configuration could not be read.",
+  'tool.home.address.onlyOnvif': 'Changing the address is only available for ONVIF cameras.',
+  'tool.home.address.unreachable': 'The camera did not answer at {address}. The previous address is back.',
+  'tool.home.address.idChanged': 'The change left a different device in place of {name}. Nothing else was changed; check it in Home.',
+  'tool.home.address.changed': 'Done: {name} moved from {old} to {address}.',
+  'tool.home.address.changedNoOld': 'Done: {name} now uses {address}.',
+  'tool.home.address.refused.empty': 'Type the new address.',
+  'tool.home.address.refused.format': 'Type only an IPv4 address, for example 192.168.1.50, with no port or name.',
+  'tool.home.address.refused.range': 'It has to be an address of your local network (192.168.x.x, 10.x.x.x or 172.16 to 172.31).',
+  'tool.home.address.refused.same': 'That is already the current address.',
+  'home.address.button': 'Change address',
+  'home.address.title': 'Change the address of {name}',
+  'home.address.field': 'New IP address',
+  'home.address.unknown': 'The current address could not be read.',
+  'home.address.restart': 'Saving restarts the house for about a minute; devices do not answer meanwhile.',
+  'home.address.save': 'Save',
+  'home.address.cancel': 'Cancel',
+  'home.address.saving': 'Restarting the house…'
+} as const

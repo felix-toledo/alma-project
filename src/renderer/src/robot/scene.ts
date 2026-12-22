@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type RobotCostume, type RobotLook, type RobotMood, robotLayout } from '../../../shared/robot'
+import { officeGesture, type RobotCostume, type RobotLook, type RobotMood, robotFrameDue, robotLayout, robotPixelRatio, robotPointer, robotReducedMotion, robotSpeed } from '../../../shared/robot'
 
 export interface RobotScene {
   setState(mood: RobotMood, costume: RobotCostume): void
@@ -17,7 +17,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   } catch {
     return null
   }
-  R.setPixelRatio(Math.min(2, window.devicePixelRatio))
+  R.setPixelRatio(robotPixelRatio(window.devicePixelRatio))
   R.shadowMap.enabled = true
   R.shadowMap.type = THREE.PCFSoftShadowMap
   R.outputEncoding = THREE.sRGBEncoding
@@ -326,14 +326,16 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   }
   body.add(scarf)
   const bowtie = new THREE.Group()
+  // Its own material: the person's cloth colour normally, red over the office outfit so it stands out on the chest.
+  const bowM = clothM.clone()
   for (const s of [-1, 1]) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 20), clothM)
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 20), bowM)
     c.rotation.z = (s * Math.PI) / 2
     c.position.x = 0.09 * s
     c.scale.set(1, 1, 0.6)
     bowtie.add(c)
   }
-  bowtie.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), clothM))
+  bowtie.add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), bowM))
   bowtie.position.set(0, 0.3, 0.44)
   body.add(bowtie)
   const vest = new THREE.Mesh(new THREE.SphereGeometry(0.725, 48, 36, Math.PI * 0.62, Math.PI * 1.76, Math.PI * 0.2, Math.PI * 0.62), clothM)
@@ -504,6 +506,8 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
 
   let mood: RobotMood = 'idle'
   let costume: RobotCostume = 'none'
+  // When the office outfit went on, for the bow-tie gesture (AC-5.3).
+  let officeAt = Number.NEGATIVE_INFINITY
   let userLook = look
   let haloY = 1.68
   let happyT = 0
@@ -539,7 +543,7 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     helmet.visible = house.visible = c === 'home'
     suit.visible = org.visible = c === 'company'
     const briefcase = suit.userData.briefcase as THREE.Group
-    briefcase.visible = c === 'company'
+    briefcase.visible = c === 'company' || c === 'office'
     if (c === 'home') {
       for (const g of Object.values(hats)) g.visible = false
       ant.visible = false
@@ -550,10 +554,37 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       bowtie.visible = false
       scarf.visible = false
     }
+    // Spec 060 US-5: in Companies, the bow tie and the briefcase over the person's own look.
+    if (c === 'office') {
+      bowtie.visible = true
+      scarf.visible = false
+    }
+    // Under the head the tie hides from the camera, so the office one sits lower on the chest and larger.
+    bowtie.position.set(0, c === 'office' ? 0.16 : 0.3, c === 'office' ? 0.55 : 0.44)
+    bowtie.scale.setScalar(c === 'office' ? 1.3 : 1)
+    if (c === 'office') bowM.color.setHex(0xc8363e)
+    else bowM.color.copy(clothM.color)
   }
   setLook(look)
 
-  // Pointer: the head follows it; dragging the canvas spins the robot.
+  // Pointer: the head follows it; dragging the robot's body spins it. The canvas never takes clicks
+  // (pointer-events: none): a ray tells whether the pointer is on the robot, and a control under it always wins.
+  const CONTROL = 'button, a, input, select, textarea, label, summary, [role="switch"], [role="slider"], [role="tab"], [role="option"], [contenteditable="true"]'
+  const ray = new THREE.Raycaster()
+  const ndc = new THREE.Vector2()
+  // The ray also hits hidden parts (a hat that is off), so a hit counts only if the part and its parents are shown.
+  const shown = (o: THREE.Object3D | null): boolean => {
+    for (let n = o; n; n = n.parent) if (!n.visible) return false
+    return true
+  }
+  const overRobot = (e: PointerEvent): boolean => {
+    const r = canvas.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom || !canvas.isConnected) return false
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+    ray.setFromCamera(ndc, cam)
+    return ray.intersectObject(bot, true).some((h) => h.object.type === 'Mesh' && shown(h.object))
+  }
+  const overControl = (e: PointerEvent): boolean => e.target instanceof Element && e.target.closest(CONTROL) !== null
   let tx = 0
   let ty = 0
   let drag: number | null = null
@@ -567,16 +598,19 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       spinV = (e.clientX - drag) * 0.01
       spinY += spinV
       drag = e.clientX
+      return
     }
+    const at = robotPointer({ overRobot: overRobot(e), overControl: overControl(e) })
+    canvas.classList.toggle('is-see-through', at.seeThrough)
   }
   const onDown = (e: PointerEvent): void => {
-    drag = e.clientX
+    if (e.button === 0 && robotPointer({ overRobot: overRobot(e), overControl: overControl(e) }).grab) drag = e.clientX
   }
   const onUp = (): void => {
     drag = null
   }
   window.addEventListener('pointermove', onMove)
-  canvas.addEventListener('pointerdown', onDown)
+  window.addEventListener('pointerdown', onDown)
   window.addEventListener('pointerup', onUp)
 
   const resize = (): void => {
@@ -592,17 +626,17 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
   ro.observe(canvas)
   resize()
 
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced'
+  const reduce = robotReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches, document.documentElement.dataset.motion)
   const lerp = (a: number, b: number, k: number): number => a + (b - a) * k
   let blinkT = 1.5
   let blinkK = 0
   let last = performance.now()
   let t = 0
   let raf = 0
-  const frame = (now: number): void => {
+  const draw = (now: number): void => {
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
-    t += reduce ? dt * 0.15 : dt
+    t += dt * robotSpeed(reduce)
     const talking = mood === 'speaking'
     const thinking = mood === 'thinking'
     const listening = mood === 'listening'
@@ -673,8 +707,18 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       if (listening && s < 0) r = -0.5
       if (happy) r = 2.4 * s
       if (working && busyHead && s > 0) r = 1.3 + Math.sin(t * 3) * 0.15
-      p.rotation.z = lerp(p.rotation.z, r, 0.1)
-      p.rotation.x = lerp(p.rotation.x, writing ? -1.1 + Math.sin(t * 18 + i * 3) * 0.12 : 0, 0.2)
+      let x = writing ? -1.1 + Math.sin(t * 18 + i * 3) * 0.12 : 0
+      // The right hand goes up to the bow tie and gives it a small tug.
+      const tug = s > 0 ? officeGesture(now - officeAt, reduce) : 0
+      // The shoulder and the forward swing lead, so the hand rises in front of the body rather than through it.
+      const lead = Math.min(1, tug * 1.6)
+      p.position.set(0.78 * s - 0.25 * lead, 0.05 + 0.1 * lead, 0.35 * lead)
+      if (tug > 0) {
+        r = lerp(r, -2.11, tug)
+        x = lerp(x, 1.53 + Math.sin(now / 45) * 0.08, lead)
+      }
+      p.rotation.z = lerp(p.rotation.z, r, tug > 0 ? 0.3 : 0.1)
+      p.rotation.x = lerp(p.rotation.x, x, 0.2)
     })
     const flap = thinking ? 9 : talking ? 6 : 3.2
     for (const { p, s } of wings) {
@@ -734,14 +778,40 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
       })
     }
     R.render(scene, cam)
-    raf = requestAnimationFrame(frame)
   }
+  // At most 30 frames per second and nothing while the window is hidden: an endless 60 fps loop kept the CPU at 100 % at rest (060 US-4).
+  const frame = (now: number): void => {
+    if (isHidden()) {
+      raf = 0
+      return
+    }
+    raf = requestAnimationFrame(frame)
+    if (robotFrameDue(last, now, false)) draw(now)
+  }
+  // Hidden when the page says so or when main reports the window hidden or minimized (the page cannot always tell).
+  let windowHidden = false
+  const isHidden = (): boolean => document.hidden || windowHidden
+  const onVisibility = (): void => {
+    if (isHidden()) {
+      cancelAnimationFrame(raf)
+      raf = 0
+    } else if (!raf) {
+      last = performance.now()
+      raf = requestAnimationFrame(frame)
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+  const offShown = window.desktop?.onWindowShown((value) => {
+    windowHidden = !value
+    onVisibility()
+  })
   raf = requestAnimationFrame(frame)
 
   return {
     setState(m, c) {
       mood = m
       if (c !== costume) {
+        if (c === 'office') officeAt = performance.now()
         costume = c
         setLook(userLook)
       }
@@ -749,9 +819,11 @@ export function createRobotScene(canvas: HTMLCanvasElement, look: RobotLook): Ro
     setLook,
     dispose() {
       cancelAnimationFrame(raf)
+      document.removeEventListener('visibilitychange', onVisibility)
+      offShown?.()
       ro.disconnect()
       window.removeEventListener('pointermove', onMove)
-      canvas.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointerup', onUp)
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose()

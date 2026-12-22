@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PhoneFiles } from '../src/coordinator/attachments/phone'
 import { acknowledgeNotice, threadReaders } from '../src/shared/attach/readers'
 import { defaultSettings } from '../src/shared/defaults'
-import type { ProviderId, Settings, Thread, VisionChoice } from '../src/shared/types'
+import type { CloudProviderId, Settings, Thread, VisionChoice } from '../src/shared/types'
 import { makePng } from './support/verify-030'
 
 // Independent verification of spec 038 AC-4.3 (the phone puts a picture): notice-needed before anything is stored. Written from spec.md only.
@@ -10,7 +10,7 @@ import { makePng } from './support/verify-030'
 const thread = { id: 't1', title: 't', agentId: 'general', workspace: '', createdAt: 1, updatedAt: 1 } as unknown as Thread
 const png = Buffer.from(makePng()).toString('base64')
 
-function rig(vision: VisionChoice, acked: ProviderId[], env: Record<string, string> = {}) {
+function rig(vision: VisionChoice, acked: CloudProviderId[], env: Record<string, string> = {}) {
   const store = vi.fn(() => ({ ok: true as const, attachment: { id: 'a', name: 'p.png', kind: 'image', size: 1 } }))
   let settings: Settings = defaultSettings('en')
   settings = { ...settings, images: { ...settings.images, vision }, attachments: { noticeAcknowledged: acked } }

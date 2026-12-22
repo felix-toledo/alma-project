@@ -5,6 +5,7 @@ import type { DreamStatusView } from '../../../shared/dream/settings'
 import { MAIL_ACCOUNT_LIMIT, MAIL_LABEL_MAX, type MailAccountError } from '../../../shared/mail/accounts'
 import { mailAppPasswordLink, mailPresetFor, mailProviderOf } from '../../../shared/mail/presets'
 import { dreamSwitchPatch, initiativesSwitchPatch } from '../../../shared/onboarding/flow'
+import { acceptRecommendationPatch } from '../../../shared/recommendation/settings'
 import { useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
 import { Head, useText } from './parts'
@@ -288,6 +289,11 @@ export function InitiativesScreen({ settings, update }: ScreenProps): React.JSX.
       <Head title="onboarding.initiatives.title" />
       <p>{t('onboarding.initiatives.body', { from: settings.initiatives.quietHours.from, to: settings.initiatives.quietHours.to, limit: settings.initiatives.budgetPerChannel })}</p>
       <Switch on={on} label={t('onboarding.initiatives.switch')} onToggle={() => void update({ initiatives: { ...settings.initiatives, ...initiativesSwitchPatch(!on).initiatives } })} />
+      <Switch
+        on={settings.recommendations.enabled}
+        label={t('recommendation.settings.switch')}
+        onToggle={() => void update({ recommendations: acceptRecommendationPatch(settings.recommendations, { enabled: !settings.recommendations.enabled }) })}
+      />
     </>
   )
 }

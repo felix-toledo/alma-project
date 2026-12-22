@@ -38,7 +38,7 @@ Pieces:
 | Renderer shell | `src/renderer/src/App.tsx`, `components/Sidebar.tsx`, `main.tsx` |
 | Design system | `src/renderer/src/umbra/*` (`Backdrop`, `FocusManager`, `useUISound`, `Icon`, `AmbienceControls`, `tokens.css`, `base.css`), `styles.css` |
 
-Startup order (`app.whenReady` in `main/index.ts`): app id `com.alma.app` (Windows only shows notifications for apps with an identity) → `SettingsStore` → `initAudit` → `lockDownPermissions` → `registerIpc` → `registerVaultProtocol` → `startCoordinator` → `createWindow` → tray and login item → voice hotkey. Before that, at module load: `ALMA_USER_DATA`, the `MultiAgente` migration, then the single-instance lock.
+Startup order (`app.whenReady` in `main/index.ts`): app id `app.alma.desktop` (Windows only shows notifications for apps with an identity) → `SettingsStore` → `initAudit` → `lockDownPermissions` → `registerIpc` → `registerVaultProtocol` → `startCoordinator` → `createWindow` → tray and login item → voice hotkey. Before that, at module load: `ALMA_USER_DATA`, the `MultiAgente` migration, then the single-instance lock.
 
 ```
  renderer ──window.desktop──► preload ──ipcRenderer.invoke──► main  (settings, dialogs, openPath, instagram)
@@ -86,7 +86,7 @@ Without `localStorage` the preferences last for the session only. Details of `se
 
 ## Limits and rules
 
-- Window 1280×820, minimum 860×560. App id `com.alma.app`. Tray tooltip «Alma».
+- Window 1280×820, minimum 860×560. App id `app.alma.desktop`. Tray tooltip «Alma».
 - Music master level 0.32 scaled by volume/0.7; chord length 12 s.
 - Gamepad repeat 380 ms then 120 ms; stick threshold 0.6.
 - Render window waits 300 ms before drawing; the requested PNG size is honored.
@@ -105,6 +105,10 @@ Checked against `src/main/index.ts`:
 - `shell:openPath` needs an absolute existing path. Files with an executable or script extension (`exe, bat, cmd, com, msi, ps1, vbs, js, lnk, jar, reg, dll, sh, app, desktop` and more) answer «Alma no abre programas ni scripts.» ("Alma does not open programs or scripts") and audit `shell.openPath` denied. A missing path answers «La ruta no existe.».
 - `alma-vault://`: served only inside the active vault, after resolving symlinks, with no dot-prefixed segment; otherwise 404. Responses carry `Access-Control-Allow-Origin: *` because the page reads embedded drawings with `fetch()`.
 - `trash` host request: only inside the active vault and never the vault root («Ruta fuera del vault.»); audited as `vault.trash`.
+- `youtube.open` host request (spec 046 BR-12): the coordinator sends an address and `src/main/youtube-open.ts` opens it in the default browser only if it is exactly `https://www.youtube.com/results?search_query=<encoded words>` (no port, credentials, fragment or second parameter); anything else is refused. Audited as `youtube.open` with the outcome only, never the words. It is now the fallback: used when Alma's browser is off or the flow below cannot play (never after `blocked-site`).
+- `youtube.play` host request (spec 046 group 7): `src/main/browser/youtube-play.ts` re-validates the search words and runs a fixed flow on the browser engine (search address, first organic video, watch address, consent «Reject all», unmute for that page, play). Only two address forms are loaded and both are checked first; Alma never presses «Skip ads». `youtube.play.cancel` aborts the flow's next step. Audited as `youtube.play` with the host and the outcome only.
+- Browser sound (spec 046 AC-7.3, AC-7.13): pages start muted; only the page the YouTube flow started is unmuted, only while it is on youtube.com, and the idle timer restarts on every 15-second poll that finds it audible.
+- `spotify.launch`, `spotify.state`, `spotify.install` and `spotify.install.cancel` host requests (spec 046 groups 5 and 6): none carries a payload. `launch` hands the constant `spotify:` to the operating system's protocol handler; `state` is a read-only installed and winget check (`reg.exe query`, file checks including winget's execution alias, no shell); `install` runs that alias by its absolute path (never the PATH) with the fixed argument array from `SPOTIFY_INSTALL_ARGS`, one at a time, killed after 5 minutes; `install.cancel` aborts it. Audited as `spotify.launch` and `spotify.install` (outcome, and a reason code on a failure), never winget's output.
 - The renderer cannot import `electron`, `node:*` or `shared/audit` (enforced by `tests/architecture.test.ts`).
 - Nothing leaves the machine from the shell itself. It stores no personal data besides UI preferences.
 

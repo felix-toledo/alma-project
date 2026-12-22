@@ -55,7 +55,7 @@
     "ogg-opus-decoder": "1.7.5",
     "onnxruntime-node": "1.30.0",
     "openai": "^7.34.0",
-    "papaparse": "5.7.0",
+    "papaparse": "5.7.1",
     "pptxgenjs": "4.0.1",
     "qrcode": "1.5.4",
     "react": "^19.3.1",
@@ -89,7 +89,7 @@
     "electron": "^44.10.2",
     "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vitest": "^5.0.5"
   }
 }

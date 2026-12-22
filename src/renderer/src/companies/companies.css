@@ -125,7 +125,26 @@
   font-weight: 600;
   letter-spacing: 0.02em;
 }
+.test-mode.on {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.test-badge {
+  align-self: flex-start;
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.column-clear {
+  padding: 1px 6px;
+  font-size: 11px;
+  opacity: 0.7;
+}
+.column-clear:is(:hover, :focus-visible) {
+  opacity: 1;
+}
 .task-card {
+  /* Never squeezed by a full column: the column scrolls instead of the cards overlapping. */
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -308,6 +327,62 @@
 }
 .person.speaking {
   border-color: var(--company);
+}
+/* Spec 077: the meeting drawn as a room of little robots. */
+.meeting-scene-wrap {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meeting-scene {
+  position: relative;
+  height: 270px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse at 50% 85%, var(--bg-elev-2), transparent 70%);
+  overflow: hidden;
+}
+.meeting-scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.scene-name {
+  position: absolute;
+  bottom: 6px;
+  max-width: 120px;
+  padding: 1px 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.scene-name.speaking {
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.scene-bubble {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  max-width: 300px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  top: 8px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  transform: translateX(-50%);
+  animation: scene-bubble 0.25s var(--ease);
+}
+@keyframes scene-bubble {
+  from { opacity: 0; transform: translate(-50%, -8px); }
 }
 .agenda {
   margin: 0;
@@ -638,4 +713,99 @@
 }
 .company-chat > .chat {
   flex: 1;
+}
+
+/* Idea simulations (spec 076): the meetings layout, a feed of posts with stance chips. */
+.sim-room .min0 {
+  min-width: 0;
+}
+.sim-stances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.stance-for {
+  color: var(--ok);
+}
+.stance-against {
+  color: var(--danger);
+}
+.stance-undecided {
+  color: var(--text-muted);
+}
+.person.stance-for {
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+}
+.person.stance-against {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.sim-round {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sim-round-title {
+  margin: 6px 0 0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.sim-post.reply {
+  margin-left: 28px;
+}
+.sim-post p {
+  margin: 4px 0 0;
+}
+.sim-chip {
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+.sim-fact {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--accent-warm);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent-warm) 10%, transparent);
+}
+.sim-meeting {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--r-sm);
+  background: var(--surface-glass);
+}
+.sim-meeting-text {
+  margin: 0;
+}
+.sim-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.sim-proposals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sim-proposal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.sim-proposal.active {
+  border-color: var(--company);
 }

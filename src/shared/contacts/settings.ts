@@ -1,5 +1,5 @@
 // What the owner lists per number (spec 043 §3.1). Pure: validation for the settings window and for the file on disk.
-import type { ProviderId } from '../types'
+import type { CloudProviderId } from '../types'
 import type { Contact, SpaceKey } from './space'
 
 export const CONTACT_BOUNDS = { dailyCapUsd: { min: 0.01, max: 5, default: 0.5 }, contactsPerSpace: 50, nameMax: 60 } as const
@@ -11,7 +11,7 @@ export interface SpaceSettings {
   /** Vault-relative; '' means none. */
   faqFolder: string
   /** null: the cheapest configured model. */
-  model: { provider: ProviderId; model: string } | null
+  model: { provider: CloudProviderId; model: string } | null
   dailyCapUsd: number
   quietWindow: { from: string; to: string } | null
 }
@@ -33,6 +33,7 @@ export const defaultContactsSettings = (companyIds: readonly string[]): Contacts
   ownerName: ''
 })
 
+// Cloud providers only: a contact's reply never runs on the local server (spec 061 AC-4.9)
 const PROVIDERS: readonly string[] = ['anthropic', 'xai', 'deepseek', 'vercel', 'meta']
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -92,7 +93,7 @@ function readSpace(previous: SpaceSettings, input: unknown, channel: 'whatsapp' 
   if (typeof input.faqFolder === 'string' && input.faqFolder.length <= 200 && !input.faqFolder.includes('..') && !/^([a-zA-Z]:|[\\/])/.test(input.faqFolder)) next.faqFolder = input.faqFolder
   if (input.model === null) next.model = null
   else if (isObject(input.model) && typeof input.model.provider === 'string' && PROVIDERS.includes(input.model.provider) && typeof input.model.model === 'string' && input.model.model.length > 0 && input.model.model.length <= 120)
-    next.model = { provider: input.model.provider as ProviderId, model: input.model.model }
+    next.model = { provider: input.model.provider as CloudProviderId, model: input.model.model }
   const cap = input.dailyCapUsd
   if (typeof cap === 'number' && Number.isFinite(cap) && cap >= CONTACT_BOUNDS.dailyCapUsd.min && cap <= CONTACT_BOUNDS.dailyCapUsd.max) next.dailyCapUsd = cap
   if (input.quietWindow === null) next.quietWindow = null

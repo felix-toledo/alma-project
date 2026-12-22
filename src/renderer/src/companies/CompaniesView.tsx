@@ -1,18 +1,21 @@
-import { CalendarClock, MessageSquare, Network, Play, Plus, Send, Square, Trash2, Users, X } from 'lucide-react'
+import { CalendarClock, FlaskConical, MessageSquare, Network, Play, Plus, Send, Sparkles, Square, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Company, CompanyActor, CompanySnapshot, CompanyTask, Meeting, PendingApproval, PublicSettings, TaskStatus, Thread, ThreadSummary } from '../../../shared/types'
+import { isTestMode } from '../../../shared/company-test'
 import { Markdown } from '../components/Markdown'
 import { onEvent, request } from '../lib/coordinator'
 import { formatDateTime } from '../../../shared/i18n/format'
 import { useLanguage, useT } from '../i18n/useT'
 import { relativeTime } from '../lib/format'
 import { Icon } from '../umbra/Icon'
+import { MeetingScene } from './MeetingScene'
 import { initials, OrgChart } from './OrgChart'
+import { Simulations } from './Simulations'
 import './companies.css'
 
 const COLUMNS: TaskStatus[] = ['todo', 'in_progress', 'review', 'blocked', 'done']
 
-type Tab = 'board' | 'chats' | 'meetings' | 'org' | 'activity'
+type Tab = 'board' | 'chats' | 'meetings' | 'simulations' | 'org' | 'activity'
 
 interface Props {
   settings: PublicSettings
@@ -27,6 +30,8 @@ interface Props {
   onDeleteThread(threadId: string): void
   onOpenThread(threadId: string): void
   onOpenSettings(): void
+  /** Saves a change to one company (spec 079: the test-mode switch). */
+  onPatchCompany(company: Company): void
   /** Opens the company's vault in Conocimientos (to read minutes and documents). */
   onOpenVault(path: string, note?: string): void
 }
@@ -46,11 +51,13 @@ function useSnapshot(companyId: string | null): { snapshot: CompanySnapshot | nu
   return { snapshot, reload }
 }
 
-export function CompaniesView({ settings, companyId, threads, activeId, running, approvals, chat, onDeleteThread, onOpenThread: openThread, onOpenSettings, onOpenVault }: Props): React.JSX.Element {
+export function CompaniesView({ settings, companyId, threads, activeId, running, approvals, chat, onDeleteThread, onOpenThread: openThread, onOpenSettings, onPatchCompany, onOpenVault }: Props): React.JSX.Element {
   const tr = useT()
   const company = settings.companies.find((c) => c.id === companyId) ?? null
   const { snapshot } = useSnapshot(company?.id ?? null)
   const [tab, setTab] = useState<Tab>('board')
+  // A simulation's meeting link opens that meeting, not just the tab (spec 076 US-6).
+  const [focusMeeting, setFocusMeeting] = useState<string | null>(null)
   // Opening any conversation (task, org chart, "Hablar con…") lands in this company's Chats tab.
   const onOpenThread = (threadId: string): void => {
     openThread(threadId)
@@ -90,6 +97,16 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
           </div>
         </div>
         <div className="row">
+          <button
+            type="button"
+            className={`ghost small test-mode${isTestMode(company) ? ' on' : ''}`}
+            role="switch"
+            aria-checked={isTestMode(company)}
+            title={tr('companies.testMode.title')}
+            onClick={() => onPatchCompany({ ...company, testMode: !isTestMode(company) })}
+          >
+            <Icon icon={FlaskConical} size={14} /> {tr(isTestMode(company) ? 'companies.testMode.on' : 'companies.testMode.off')}
+          </button>
           {spend && (
             <span className={`badge${company.budgetUsd && spend.totalUsd >= company.budgetUsd * 0.8 ? ' warn' : ''}`} title={tr('companies.spendTitle')}>
               {tr('companies.spend', { total: spend.totalUsd.toFixed(2), budget: company.budgetUsd ? ` / ${company.budgetUsd}` : '' })}
@@ -111,6 +128,7 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
             ['board', Square],
             ['chats', MessageSquare],
             ['meetings', Users],
+            ['simulations', Sparkles],
             ['org', Network],
             ['activity', CalendarClock]
           ] as const
@@ -137,7 +155,12 @@ export function CompaniesView({ settings, companyId, threads, activeId, running,
             onDelete={onDeleteThread}
           />
         ) : tab === 'meetings' ? (
-          <Meetings company={company} snapshot={snapshot} settings={settings} name={name} onOpenMinutes={(path) => onOpenVault(company.vault, path)} />
+          <Meetings company={company} snapshot={snapshot} settings={settings} name={name} initial={focusMeeting} onOpenMinutes={(path) => onOpenVault(company.vault, path)} />
+        ) : tab === 'simulations' ? (
+          <Simulations company={company} meetings={snapshot.meetings} onOpenReport={(path) => onOpenVault(company.vault, path)} onOpenMeetings={(id) => {
+              setFocusMeeting(id)
+              setTab('meetings')
+            }} />
         ) : tab === 'org' ? (
           <div className="company-org">
             <OrgChart company={company} agents={settings.agents} working={snapshot.working} spend={spend?.byMember} onSelect={(id) => id && void talkTo(id)} />
@@ -245,8 +268,23 @@ function Board({ company, snapshot, settings, name, onOpenThread }: SectionProps
                 if (id) void request({ method: 'company.task.move', companyId: company.id, taskId: id, status: column })
               }}
             >
-              <h3>
-                {tr(`companies.col.${column}`)} <span className="muted">{tasks.length}</span>
+              <h3 className="row space">
+                <span>
+                  {tr(`companies.col.${column}`)} <span className="muted">{tasks.length}</span>
+                </span>
+                {tasks.length > 0 && (
+                  <button
+                    type="button"
+                    className="ghost small danger-text column-clear"
+                    title={tr('companies.board.clearTitle')}
+                    onClick={() =>
+                      confirm(tr('companies.board.clearConfirm', { count: tasks.length, column: tr(`companies.col.${column}`) })) &&
+                      void request({ method: 'company.task.clear', companyId: company.id, status: column }).then(() => setOpen(null))
+                    }
+                  >
+                    <Icon icon={Trash2} size={12} /> {tr('companies.board.clear')}
+                  </button>
+                )}
               </h3>
               {tasks.map((t) => (
                 <button
@@ -265,6 +303,7 @@ function Board({ company, snapshot, settings, name, onOpenThread }: SectionProps
                     {t.due && <span title={tr('companies.due')}>⏱ {t.due}</span>}
                   </span>
                   {t.status === 'review' && t.createdBy === 'user' && <span className="badge warn small">{tr('companies.reviewMine')}</span>}
+                  {t.test && <span className="badge small test-badge">{tr('companies.testMode.badge')}</span>}
                 </button>
               ))}
             </div>
@@ -409,10 +448,10 @@ function TaskDrawer({ task, company, name, onClose, onOpenThread }: { task: Comp
 
 // ---------------------------------------------------------------------------
 
-function Meetings({ company, snapshot, settings, name, onOpenMinutes }: SectionProps & { onOpenMinutes(path: string): void }): React.JSX.Element {
+function Meetings({ company, snapshot, settings, name, initial, onOpenMinutes }: SectionProps & { initial?: string | null; onOpenMinutes(path: string): void }): React.JSX.Element {
   const tr = useT()
   const language = useLanguage()
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(initial ?? null)
   const [creating, setCreating] = useState(false)
   const meetings = useMemo(() => [...snapshot.meetings].sort((a, b) => b.at - a.at), [snapshot.meetings])
   const meeting = meetings.find((m) => m.id === open) ?? meetings.find((m) => m.status === 'live')
@@ -490,6 +529,7 @@ function MeetingRoom({ meeting, company, name, working, onOpenMinutes }: { meeti
           )}
         </div>
       </div>
+      <MeetingScene key={meeting.id} meeting={meeting} working={working} name={name} />
       <div className="meeting-people">
         {meeting.participants.map((id) => (
           <span key={id} className={`person${working.includes(id) ? ' speaking' : ''}`} title={meeting.prep[id] ? tr('companies.meeting.prepared') : tr('companies.meeting.notPrepared')}>

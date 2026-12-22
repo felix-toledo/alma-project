@@ -17,6 +17,8 @@ import type { InputOrigin, InputOutcome, InputRequestSpec } from '../../shared/i
 import type { ListResult } from '../../shared/calendar/format'
 import type { CatalogEntry } from '../../shared/mcp-catalog'
 import type { CalendarWritePort } from '../calendar/google/write-port'
+import type { MediaSessionPort } from '../media/session'
+import type { SpotifyToolPort } from '../spotify/port'
 
 /**
  * read: never needs approval. write/exec: go through the approval policy.
@@ -120,6 +122,10 @@ export interface ToolContext {
   attachments?: AttachmentReader
   /** Present only in a run the owner talks to (spec 050 BR-12). */
   calendars?: CalendarToolPort
+  /** Present only where the Spotify tools are offered (spec 046): the person's own login, never a token. */
+  spotify?: SpotifyToolPort
+  /** Present where the music tools are offered (spec 046 Step 1): the Windows media session, no account involved. */
+  media?: MediaSessionPort
   /** Present only where the calendar write tools are offered (spec 053 AC-5.9): events only, never a token. */
   calendarsWrite?: CalendarWritePort
   /** Present only in a run that may create or edit companies (spec 029). */
@@ -138,6 +144,8 @@ export interface ToolContext {
   inputOrigin?: InputOrigin
   /** Spec 036: how the run began (attended or not, asked for or not, the channel). Absent means an attended desktop run. */
   runKind?: RunKind
+  /** 0 for the person's own agent, more for a helper agent (spec 046 AC-6.5: a helper never installs). Absent means 0. */
+  depth?: number
   /** A Do run (spec 057 AC-6.27): true when nobody is watching, so the hand-over is not possible; the card says so and the run ends. */
   doNeedsPerson?(): boolean
   /** Spec 036 AC-4.9: what the person themself wrote in this conversation; never a tool result, a page or an automatic notice. */
@@ -172,6 +180,8 @@ export interface ToolDefinition<I = unknown> {
   previewRequired?: boolean
   /** The call must ask whatever the mode and the stored allowances say (spec 041 BR-8); decided from the input and the live settings, never from the model's words. */
   alwaysAsk?(input: I, ctx: ToolContext): boolean
+  /** The note of the card of an `alwaysAsk` call, when the settings note does not fit (spec 046 AC-6.2). */
+  alwaysAskNote?: MessageKey
   /** A `publish` call that needs no card because the person chose «Always allow» for this site and kind (spec 037 BR-15); decided from the input, the card's facts and the live settings, never from the model's words. A throw means ask. */
   standingAllow?(input: I, ctx: ToolContext, preview?: PendingApproval['preview']): boolean
   /** Every outcome (including a call refused by `validate` or a missing required preview, before any card) is audited under this action, with the detail the tool reports, instead of the generic `tool.authorize` / `tool.run`. */
@@ -224,6 +234,7 @@ export function defineTool<S extends z.ZodType>(tool: {
   validate?(input: z.infer<S>, ctx: ToolContext): Promise<void>
   previewRequired?: boolean
   alwaysAsk?(input: z.infer<S>, ctx: ToolContext): boolean
+  alwaysAskNote?: MessageKey
   standingAllow?(input: z.infer<S>, ctx: ToolContext, preview?: PendingApproval['preview']): boolean
   auditAction?: string
   doAuditAction?: string

@@ -169,7 +169,9 @@ describe('AC-4.4 contract', () => {
   })
 
   it('AC-4.4 contract: a ToolError takes a dictionary key only, so a plain message does not type-check', () => {
-    expectTypeOf<ConstructorParameters<typeof ToolError>[0]>().toEqualTypeOf<MessageKey>()
+    // Not toEqualTypeOf: comparing the whole key union is too complex for tsc (TS2859).
+    expectTypeOf<MessageKey>().toExtend<ConstructorParameters<typeof ToolError>[0]>()
+    expectTypeOf<string>().not.toExtend<ConstructorParameters<typeof ToolError>[0]>()
     expect(new ToolError('tool.error', { data: 'Algo pasó' }).text.key).toBe('tool.error')
   })
 

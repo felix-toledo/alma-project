@@ -10,10 +10,11 @@ const REFUSED = { 'wrong-state': 'recommendation.refused.wrongState', 'too-many'
 interface Props {
   view: PanelView | null
   onOpenChat(threadId: string): void
+  onEnable(): void
 }
 
 /** The recommended-tasks panel (spec 057 group 4). Every button sends the person's press; the rules are in the coordinator and `panelView`. */
-export function RecommendationsView({ view, onOpenChat }: Props): React.JSX.Element {
+export function RecommendationsView({ view, onOpenChat, onEnable }: Props): React.JSX.Element {
   const t = useT()
   const [refused, setRefused] = useState<{ id: string; why: keyof typeof REFUSED } | null>(null)
   // Do opens that task's conversation at once (spec 057 BR-7): the card gets its conversation a moment after the press.
@@ -65,7 +66,14 @@ export function RecommendationsView({ view, onOpenChat }: Props): React.JSX.Elem
   return (
     <main className="rec-view">
       <h1>{t('recommendation.panel.title')}</h1>
-      {view?.off && <p className="muted">{t('recommendation.off')}</p>}
+      {view?.off && (
+        <>
+          <p className="muted">{t('recommendation.off')}</p>
+          <button className="primary" data-focusable onClick={onEnable}>
+            {t('recommendation.turnOn')}
+          </button>
+        </>
+      )}
       {view && (
         <p className="muted small">
           {t('recommendation.settings.spend')}: ${(view.header.generationUsd + view.header.doUsd).toFixed(2)}

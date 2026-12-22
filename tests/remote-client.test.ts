@@ -829,7 +829,7 @@ describe('T41 PWA logic (AC-4.12, 5.3, 6.8, 8.1, 8.5)', () => {
 describe('PWA shell cache name (028 BR-26, T67)', () => {
   it('AC-4.1 (028) the shell cache is v11, so installed phones drop the code without the greeting push (v10 dropped the code that had no relay client)', () => {
     const source = readFileSync(join(__dirname, '..', 'src', 'remote-client', 'public', 'sw.js'), 'utf8')
-    expect(source).toMatch(/const SHELL = 'alma-shell-v15'/)
+    expect(source).toMatch(/const SHELL = 'alma-shell-v16'/)
   })
 
   it('AC-2.3 (045) the shell cache name is not the one before this spec', () => {

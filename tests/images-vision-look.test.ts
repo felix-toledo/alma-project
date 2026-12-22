@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultSettings } from '../src/shared/defaults'
 import { translateText } from '../src/shared/i18n/messages'
-import type { ProviderId, Settings } from '../src/shared/types'
+import type { CloudProviderId, Settings } from '../src/shared/types'
 import { threadReaders } from '../src/shared/attach/readers'
 import type { TurnRequest } from '../src/coordinator/providers/types'
 
@@ -17,13 +17,13 @@ const { look, MAX_PICKS, LIST_TIMEOUT_MS } = await import('../src/coordinator/vi
 const { ToolError } = await import('../src/coordinator/tools/types')
 
 const picture = { mediaType: 'image/png', data: 'AAAA' }
-const asked = (id: ProviderId): TurnRequest[] => mock.providers[id].streamTurn.mock.calls.map((c) => c[0] as TurnRequest)
+const asked = (id: CloudProviderId): TurnRequest[] => mock.providers[id].streamTurn.mock.calls.map((c) => c[0] as TurnRequest)
 const listed = (): number => Object.values(mock.providers).reduce((n, p) => n + p.listModels.mock.calls.length, 0)
 const sent = (): number => Object.values(mock.providers).reduce((n, p) => n + p.streamTurn.mock.calls.length, 0)
 
 // The cache is process-wide and keyed by the key: each test gets its own, so nothing leaks between them.
 let counter = 0
-function settingsWith(vision: Settings['images']['vision'], acknowledged: ProviderId[] = []): Settings {
+function settingsWith(vision: Settings['images']['vision'], acknowledged: CloudProviderId[] = []): Settings {
   const settings = defaultSettings('en')
   counter++
   for (const id of ['anthropic', 'xai', 'deepseek', 'vercel', 'meta'] as const) settings.providers[id].apiKey = `key-${id}-${counter}`
@@ -178,9 +178,9 @@ describe('038 failures of the listing', () => {
   })
 
   it('AC-4.4 (038) notice and look name the same provider for every outcome', async () => {
-    const agent = (provider: ProviderId, settings: Settings): Settings => ({ ...settings, agents: settings.agents.map((a) => ({ ...a, provider, model: 'agent-model' })) })
+    const agent = (provider: CloudProviderId, settings: Settings): Settings => ({ ...settings, agents: settings.agents.map((a) => ({ ...a, provider, model: 'agent-model' })) })
     // [name, settings, arrange, provider the notice names for the pictures, provider that receives them (null = the look fails and sends nothing)]
-    const outcomes: [string, Settings, (settings: Settings) => void, ProviderId, ProviderId | null][] = [
+    const outcomes: [string, Settings, (settings: Settings) => void, CloudProviderId, CloudProviderId | null][] = [
       ['typed', agent('xai', settingsWith({ provider: 'deepseek', model: 'deepseek-chat' })), () => {}, 'deepseek', 'deepseek'],
       ['acknowledged provider only', agent('xai', settingsWith({ provider: 'anthropic', model: '' }, ['anthropic'])), () => {
         mock.providers.anthropic.listModels = vi.fn(async () => ['claude-z-1'])

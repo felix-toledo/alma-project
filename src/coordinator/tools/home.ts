@@ -3,6 +3,10 @@
 import * as z from 'zod/v4'
 import { formatDateTime } from '../../shared/i18n/format'
 import { cleanFlowData } from '../home/flow-secrets'
+import { addressInfo, changeAddress, changeAddresses } from '../home/address'
+import { findCameras } from '../home/find'
+import type { FoundCamera } from '../../shared/camera-find'
+import { checkDeviceAddress } from '../../shared/home-address'
 import { translate } from '../../shared/i18n/messages'
 import { extractJson, isSensitive, planFromVision, type HomeThing } from '../../shared/home'
 import { attachmentIdInPath } from '../attachments/store'
@@ -353,6 +357,128 @@ export const homeEditDeviceTool = defineTool({
   }
 })
 
+const AddressInput = z.object({
+  target: z.string().describe('The camera: its name or id'),
+  address: z.string().describe('The new IPv4 address on the local network, e.g. 192.168.1.50 (no port, no name)')
+})
+
+/** The one ONVIF device a target names: the parts of a camera (picture, infrared switch) count as that one device (072). */
+async function addressTarget(ctx: ToolContext, target: string) {
+  const service = live(ctx)
+  if (service.engine.status().mode !== 'managed') throw new ToolError('tool.home.address.managedOnly')
+  const deps = service.addressDeps()
+  const matches = resolve(ctx, target)
+  const devices = new Map<string, { id: string; name: string }>()
+  for (const thing of matches) {
+    const device = deps.deviceOf(thing.id)
+    if (device && !devices.has(device.deviceId)) devices.set(device.deviceId, { id: thing.id, name: device.name })
+  }
+  const [one] = devices.size ? [...devices.values()] : exactlyOne(matches, target).map((t) => ({ id: t.id, name: t.name }))
+  if (devices.size > 1) exactlyOne(matches, target)
+  const info = await addressInfo(deps, one.id)
+  if (!info.available) throw new ToolError('tool.home.address.onlyOnvif')
+  return { deps, id: one.id, name: one.name, current: info.current, deviceId: deps.deviceOf(one.id)?.deviceId ?? one.id }
+}
+
+export const homeSetDeviceAddressTool = defineTool({
+  name: 'home_set_device_address',
+  description:
+    'Changes only the network address (IP) of an ONVIF camera whose IP changed, for example after a power cut; its name, room, account and password stay the same. Only for the house Alma manages. It restarts the house for about a minute. Never ask for or pass a password.',
+  risk: 'write',
+  standalone: true,
+  auditAction: 'home.address',
+  schema: AddressInput,
+  async validate({ target, address }, ctx) {
+    const { current } = await addressTarget(ctx, target)
+    const checked = checkDeviceAddress(address, current)
+    if (!checked.ok) throw new ToolError(`tool.home.address.refused.${checked.reason}`)
+  },
+  async preview({ target, address }, ctx) {
+    const { name, current } = await addressTarget(ctx, target)
+    return { note: current ? `${name}: ${current} → ${address.trim()}` : `${name}: → ${address.trim()}` }
+  },
+  async run({ target, address }, ctx) {
+    const { deps, id, deviceId } = await addressTarget(ctx, target)
+    ctx.reportAudit?.({ deviceId, domain: 'onvif' })
+    const done = await changeAddress(deps, id, address)
+    return done.old ? toolText(ctx, 'tool.home.address.changed', { name: done.name, old: done.old, address: done.address }) : toolText(ctx, 'tool.home.address.changedNoOld', { name: done.name, address: done.address })
+  }
+})
+
+/** Spec 080: the search runs only when asked, on the house Alma manages (BR-6). */
+async function searchCameras(ctx: ToolContext): Promise<FoundCamera[]> {
+  const service = live(ctx)
+  if (service.engine.status().mode !== 'managed') throw new ToolError('tool.home.address.managedOnly')
+  const found = await findCameras(service.findDeps())
+  ctx.reportAudit?.({ cameras: found.length, moved: found.filter((f) => f.state.kind === 'moved').length })
+  return found
+}
+
+function describeFound(ctx: ToolContext, found: FoundCamera[]): string {
+  if (!found.length) return toolText(ctx, 'tool.home.find.noCameras')
+  const lines = found.map(({ name, state }) => {
+    switch (state.kind) {
+      case 'same':
+        return toolText(ctx, 'tool.home.find.same', { name, address: state.address })
+      case 'moved':
+        return toolText(ctx, 'tool.home.find.moved', { name, from: state.from ?? '?', address: state.address })
+      case 'refused':
+        return toolText(ctx, 'tool.home.find.refused', { name, address: state.address })
+      case 'noMac':
+        return toolText(ctx, 'tool.home.find.noMac', { name })
+      default:
+        return toolText(ctx, 'tool.home.find.notFound', { name })
+    }
+  })
+  if (found.some((f) => f.state.kind === 'moved')) lines.push(toolText(ctx, 'tool.home.find.toMove'))
+  return lines.join('\n')
+}
+
+const moves = (found: FoundCamera[]) => found.flatMap((f) => (f.state.kind === 'moved' ? [{ deviceId: f.deviceId, name: f.name, from: f.state.from, address: f.state.address }] : []))
+
+export const homeFindCamerasTool = defineTool({
+  name: 'home_find_cameras',
+  description:
+    'Looks for the ONVIF cameras of the house on the PC network by their hardware address and tells which ones are at a new IP (for example after a power cut). It changes nothing. Only for the house Alma manages. Run it only when the user asks to look for the cameras.',
+  risk: 'read',
+  standalone: true,
+  auditAction: 'home.find',
+  schema: z.object({}),
+  async run(_input, ctx) {
+    return describeFound(ctx, await searchCameras(ctx))
+  }
+})
+
+export const homeMoveCamerasTool = defineTool({
+  name: 'home_move_cameras',
+  description:
+    'Searches the cameras again and moves every ONVIF camera found at a new IP to that address, all in one restart of the house (about a minute). The user always approves it on a card. Use it only when the user asks to update the cameras.',
+  risk: 'write',
+  standalone: true,
+  auditAction: 'home.address',
+  // The owner wants this always confirmed, also in «Permitir todo» (080 BR-12).
+  alwaysAsk: () => true,
+  schema: z.object({}),
+  async preview(_input, ctx) {
+    const list = moves(await searchCameras(ctx))
+    if (!list.length) throw new ToolError('tool.home.find.noneMoved')
+    return { note: list.map((m) => `${m.name}: ${m.from ?? '?'} → ${m.address}`).join('\n') }
+  },
+  async run(_input, ctx) {
+    const list = moves(await searchCameras(ctx))
+    if (!list.length) throw new ToolError('tool.home.find.noneMoved')
+    const done = await changeAddresses(
+      live(ctx).addressDeps(),
+      list.map(({ deviceId, address }) => ({ deviceId, address }))
+    )
+    ctx.reportAudit?.({ done: done.moved.length, back: done.back.length })
+    return [
+      ...done.moved.map((m) => toolText(ctx, 'tool.home.find.movedOne', { name: m.name, old: m.old ?? '?', address: m.address })),
+      ...done.back.map((b) => toolText(ctx, 'tool.home.find.backOne', { name: b.name, address: b.address }))
+    ].join('\n')
+  }
+})
+
 export const homeRemoveDeviceTool = defineTool({
   name: 'home_remove_device',
   description: 'Removes a device from the house (if its integration does not allow it, it hides it). To remove a whole account (all the devices of a brand) the user does it from Home.',
@@ -700,6 +826,9 @@ export const homeTools = [
   homeCallServiceTool,
   homeAddDeviceTool,
   homeEditDeviceTool,
+  homeSetDeviceAddressTool,
+  homeFindCamerasTool,
+  homeMoveCamerasTool,
   homeRemoveDeviceTool,
   homePlanTool,
   homePlanEditTool,

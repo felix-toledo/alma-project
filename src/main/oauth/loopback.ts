@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { type AuthorizeResult, type ListenResult, isAllowedOAuthUrl, loopbackRedirectUrl, validateCallback } from '../../shared/oauth'
+import { type AuthorizeResult, type ListenResult, isAllowedOAuthUrl, isWrongState, loopbackRedirectUrl, validateCallback } from '../../shared/oauth'
 
 // The listener that receives the browser's redirect after the person accepts (ADR 0024). Bound to 127.0.0.1 only, one
 // accepted callback per login. Knows nothing about what the login is for (AC-9.6).
@@ -9,7 +9,8 @@ export type { AuthorizeResult }
 
 export interface Loopback {
   listen(loginId: string, port: 'any' | number): Promise<ListenResult>
-  authorize(input: { loginId: string; url: string; state: string; serverUrl: string }): Promise<AuthorizeResult>
+  /** `strictState` (spec 046 AC-2.3): a callback with a wrong or missing state ends the login; without it the listener keeps waiting. */
+  authorize(input: { loginId: string; url: string; state: string; serverUrl: string; strictState?: boolean }): Promise<AuthorizeResult>
   cancel(loginId: string): void
 }
 
@@ -25,6 +26,7 @@ export interface LoopbackDeps {
 interface Listener {
   server: Server
   state?: string
+  strict?: boolean
   finish?: (result: AuthorizeResult) => void
 }
 
@@ -46,9 +48,13 @@ export function createLoopback(deps: LoopbackDeps): Loopback {
     async listen(loginId, port) {
       close(loginId)
       const server = createServer((req, res) => {
-        const verdict = validateCallback({ method: req.method ?? '', url: req.url ?? '', expectedState: listeners.get(loginId)?.state ?? '' })
+        const current = listeners.get(loginId)
+        const request = { method: req.method ?? '', url: req.url ?? '', expectedState: current?.state ?? '' }
+        const verdict = validateCallback(request)
         const headers = { 'content-type': 'text/html; charset=utf-8', connection: 'close' }
-        if (verdict.kind === 'code') {
+        if (current?.strict && isWrongState(request)) {
+          res.writeHead(400, headers).end(page(deps.pageText('error')), () => listeners.get(loginId)?.finish?.({ ok: false, reason: 'bad-state' }))
+        } else if (verdict.kind === 'code') {
           // Close only after the page is flushed, or the tab shows a broken connection.
           res.writeHead(200, headers).end(page(deps.pageText('done')), () => listeners.get(loginId)?.finish?.({ ok: true, code: verdict.code }))
         } else if (verdict.kind === 'denied') {
@@ -67,7 +73,7 @@ export function createLoopback(deps: LoopbackDeps): Loopback {
       return { ok: true, redirectUrl: loopbackRedirectUrl(bound) }
     },
 
-    authorize({ loginId, url, state, serverUrl }) {
+    authorize({ loginId, url, state, serverUrl, strictState }) {
       const listener = listeners.get(loginId)
       if (!listener) return Promise.resolve({ ok: false, reason: 'cancelled' })
       if (!isAllowedOAuthUrl(url, serverUrl)) {
@@ -75,6 +81,7 @@ export function createLoopback(deps: LoopbackDeps): Loopback {
         return Promise.resolve({ ok: false, reason: 'bad-url' })
       }
       listener.state = state
+      listener.strict = strictState === true
       return new Promise<AuthorizeResult>((resolve) => {
         const timer = deps.setTimer(() => listener.finish?.({ ok: false, reason: 'timed-out' }), deps.timeoutMs)
         listener.finish = (result) => {

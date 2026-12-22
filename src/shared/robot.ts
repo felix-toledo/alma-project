@@ -1,7 +1,7 @@
 import type { LiveEvent, VoiceState } from './types'
 
 export type RobotMood = 'idle' | 'listening' | 'thinking' | 'writing' | 'working' | 'speaking' | 'happy'
-export type RobotCostume = 'none' | 'home' | 'company'
+export type RobotCostume = 'none' | 'home' | 'company' | 'office'
 export type RobotHat = 'none' | 'cap' | 'tophat' | 'crown' | 'bow'
 export type RobotNeck = 'none' | 'scarf' | 'bowtie'
 export type RobotCorner = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
@@ -141,8 +141,10 @@ export function trackActivity(a: RobotActivity, event: LiveEvent, now: number): 
 }
 
 /** The robot's action and outfit: a voice turn decides the action; a chat run shows thinking, writing or working. */
-export function robotState(voice: VoiceState, running: boolean, a: RobotActivity, now: number): { mood: RobotMood; costume: RobotCostume } {
-  const costume = a.costume !== 'none' && (running || now - a.costumeAt < ROBOT_TIMING.costume) ? a.costume : 'none'
+export function robotState(voice: VoiceState, running: boolean, a: RobotActivity, now: number, section?: string): { mood: RobotMood; costume: RobotCostume } {
+  const byTool = a.costume !== 'none' && (running || now - a.costumeAt < ROBOT_TIMING.costume) ? a.costume : 'none'
+  // Spec 060 BR-8: Companies dresses the robot for the office; a tool's outfit in progress still wins.
+  const costume: RobotCostume = byTool === 'none' && section === 'companies' ? 'office' : byTool
   const byVoice = robotMood(voice, false)
   if (byVoice !== 'idle') return { mood: byVoice, costume }
   if (running) {
@@ -154,10 +156,53 @@ export function robotState(voice: VoiceState, running: boolean, a: RobotActivity
   return { mood: 'idle', costume }
 }
 
+/** How long the robot takes to straighten its bow tie on entering Companies (spec 060 AC-5.3). */
+export const OFFICE_GESTURE_MS = 1200
+
+/** How far the hand is raised to the bow tie, 0 to 1, a given time after the office outfit went on; none under reduced motion. */
+export function officeGesture(elapsed: number, reduced: boolean): number {
+  if (reduced || elapsed <= 0 || elapsed >= OFFICE_GESTURE_MS) return 0
+  return Math.sin((Math.PI * elapsed) / OFFICE_GESTURE_MS)
+}
+
 /** A hat sits where the antenna is, so the antenna hides; the halo rises above a tall hat. */
 export function robotLayout(look: RobotLook): { antenna: boolean; haloY: number } {
   return {
     antenna: look.antenna && look.hat === 'none',
     haloY: look.hat === 'tophat' ? 2.05 : look.hat === 'crown' ? 1.85 : 1.68
   }
+}
+
+/**
+ * Who gets a click on the robot's corner. The robot floats over the app, so a control under it
+ * (a switch in Settings, a button) always wins and the robot fades so the control can be seen;
+ * the robot spins only when the pointer is on its body over empty space.
+ */
+export function robotPointer(at: { overRobot: boolean; overControl: boolean }): { grab: boolean; seeThrough: boolean } {
+  return { grab: at.overRobot && !at.overControl, seeThrough: at.overRobot && at.overControl }
+}
+
+/** The scene draws at most this many frames per second (060 BR-6). */
+export const ROBOT_FPS = 30
+/** The canvas never draws at a higher pixel ratio than this (060 BR-6). */
+export const ROBOT_MAX_PIXEL_RATIO = 1.5
+
+/** Only the system's reduced-motion preference slows the robot; the app's "moving background" switch is about the background alone (060 BR-4). */
+export function robotReducedMotion(systemReduced: boolean, _backgroundSwitch?: string): boolean {
+  return systemReduced
+}
+
+/** Under reduced motion the robot moves slower but stays smooth at the same frame rate (060 AC-4.3). */
+export function robotSpeed(reduced: boolean): number {
+  return reduced ? 0.15 : 1
+}
+
+/** Whether a frame is due at `now`, given the last drawn frame; nothing is drawn while the window is hidden. */
+export function robotFrameDue(last: number, now: number, hidden: boolean): boolean {
+  // One millisecond of slack: a 60 Hz display ticks every ~16.6 ms, so two ticks can land just under 1000/30.
+  return !hidden && now - last >= 1000 / ROBOT_FPS - 1
+}
+
+export function robotPixelRatio(devicePixelRatio: number): number {
+  return Math.min(ROBOT_MAX_PIXEL_RATIO, Math.max(1, devicePixelRatio || 1))
 }

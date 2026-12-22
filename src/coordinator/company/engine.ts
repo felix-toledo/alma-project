@@ -14,10 +14,13 @@ import type {
   TaskStatus,
   Usage
 } from '../../shared/types'
+import { isTestMode } from '../../shared/company-test'
 import { formatDateTime } from '../../shared/i18n/format'
 import type { Language } from '../../shared/i18n/language'
 import { type MessageKey, type ParamsArg, translate } from '../../shared/i18n/messages'
 import { namesOf, resolveName } from '../../shared/i18n/names'
+import { proposePrompt } from '../prompts/simulation'
+import { canTakeToMeeting, cutWords, type Simulation } from '../../shared/simulation'
 import { askPrompt, MEETING_BOARD_SPOKE, MEETING_OPEN, MINUTES_SYSTEM, meetingClosePoint, meetingMemberPoint, meetingNextPoint, meetingPrepPrompt, meetingSystem, meetingTurnPrompt, minutesPrompt, reviewPrompt, taskPrompt } from '../prompts/company'
 import type { ToolText } from '../../shared/types'
 import { ToolError } from '../tools/types'
@@ -108,6 +111,11 @@ export class CompanyEngine {
     this.deps.store.log(company.id, { actor, text: companyLog(this.deps.settings().language, entry), ...refs })
   }
 
+  /** Spec 079: read fresh, a caller may hold the company as it was when its run started. */
+  private testing(company: Company): boolean {
+    return isTestMode(this.deps.settings().companies.find((c) => c.id === company.id) ?? company)
+  }
+
   snapshot(companyId: string): CompanySnapshot {
     const data = this.deps.store.data(companyId)
     return {
@@ -142,8 +150,8 @@ export class CompanyEngine {
     return null
   }
 
-  recordUsage(company: Company, memberId: string, provider: ProviderId, usage: Usage): void {
-    this.recordSpendUsd(company, memberId, costOf(provider, usage))
+  recordUsage(company: Company, memberId: string, provider: ProviderId, model: string | undefined, usage: Usage): void {
+    this.recordSpendUsd(company, memberId, costOf(provider, usage, model))
   }
 
   /** A flat amount against the budget with the same warnings as tokens: what paid web search costs (spec 044 Q9). */
@@ -185,7 +193,8 @@ export class CompanyEngine {
       due: input.due,
       comments: [],
       revisions: 0,
-      meetingId: input.meetingId
+      meetingId: input.meetingId,
+      ...(this.testing(company) ? { test: true as const } : {})
     }
     this.deps.store.data(company.id).tasks.push(task)
     this.log(company, input.createdBy, { kind: 'assigned', title: task.title, assignee: this.name(company, task.assignee) }, { taskId: task.id })
@@ -224,6 +233,18 @@ export class CompanyEngine {
     const data = this.deps.store.data(company.id)
     data.tasks = data.tasks.filter((t) => t.id !== taskId)
     this.changed(company.id)
+  }
+
+  /** Spec 078: empties one column of the board; deletes as `remove` does and says how many. */
+  clearColumn(company: Company, status: TaskStatus): number {
+    const data = this.deps.store.data(company.id)
+    const kept = data.tasks.filter((t) => t.status !== status)
+    const count = data.tasks.length - kept.length
+    if (count === 0) return 0
+    data.tasks = kept
+    this.log(company, 'user', { kind: 'cleared', status, count })
+    this.changed(company.id)
+    return count
   }
 
   /** The assignee reports: delivered (review), finished (done when nobody else has to check), or blocked. */
@@ -309,7 +330,8 @@ export class CompanyEngine {
         description: task.description,
         assignee: this.name(company, task.assignee),
         result: task.result,
-        comments: task.comments.map((c) => ({ author: this.name(company, c.author), text: c.text }))
+        comments: task.comments.map((c) => ({ author: this.name(company, c.author), text: c.text })),
+        testMode: this.testing(company)
       })
       const { done } = this.deps.runMember(company, reviewer, this.text('company.title.review', { title: task.title }), prompt)
       void done
@@ -355,7 +377,8 @@ export class CompanyEngine {
       due: task.due,
       askedBy: this.name(company, task.createdBy),
       previousResult: task.result,
-      comments: task.comments.map((c) => ({ author: this.name(company, c.author), text: c.text }))
+      comments: task.comments.map((c) => ({ author: this.name(company, c.author), text: c.text })),
+      testMode: this.testing(company)
     })
     const { threadId, done } = this.deps.runMember(company, task.assignee, this.text('company.title.task', { title: task.title }), prompt)
     task.threadId = threadId
@@ -387,6 +410,44 @@ export class CompanyEngine {
     this.log(company, from, { kind: 'consulted', to: this.name(company, to) })
     this.changed(company.id)
     return done
+  }
+
+  /** Spec 076 US-5: the head proposes three things to simulate; resolves with its answer, parsed by the caller (AC-6.1, AC-6.3). */
+  async proposeIdeas(company: Company): Promise<string> {
+    const headId = this.head(company)
+    if (!headId) throw new Error(this.text('error.simulationNoHead'))
+    const why = this.overBudget(company, headId)
+    if (why) throw new Error(why)
+    this.setWorking(company.id, headId, true)
+    this.changed(company.id)
+    try {
+      const { done } = this.deps.runMember(company, headId, this.text('simulation.company.title'), proposePrompt(company), { noAsk: true })
+      return await done
+    } finally {
+      this.setWorking(company.id, headId, false)
+      this.changed(company.id)
+    }
+  }
+
+  /** Spec 076 US-6: the whole company meets at once about a finished simulation; the minutes add the adjusted idea (AC-7.1, BR-19). */
+  simulationMeeting(company: Company, sim: Simulation): Meeting {
+    if (!canTakeToMeeting(sim)) throw new Error(this.text('error.simulationMeeting'))
+    const chair = this.head(company)
+    if (!chair) throw new Error(this.text('error.simulationNoHead'))
+    const report = sim.reportPath ?? ''
+    const meeting = this.createMeeting(company, {
+      topic: this.text('simulation.meeting.topic', { idea: cutWords(sim.idea.split('\n')[0], 60) }),
+      agenda: [this.text('simulation.meeting.point1', { report }), this.text('simulation.meeting.point2'), this.text('simulation.meeting.point3')],
+      participants: company.members.map((m) => m.id),
+      chair,
+      at: Date.now(),
+      prepHours: 0,
+      createdBy: 'user',
+      simulationId: sim.id,
+      simulationIdea: sim.idea
+    })
+    this.startNow(company, meeting.id)
+    return meeting
   }
 
   // ---------------------------------------------------------------------------
@@ -469,7 +530,8 @@ export class CompanyEngine {
         company: company.name,
         topic: meeting.topic,
         agenda: meeting.agenda,
-        participants: meeting.participants.map((id) => this.name(company, id))
+        participants: meeting.participants.map((id) => this.name(company, id)),
+        testMode: this.testing(company)
       })
       try {
         const { done } = this.deps.runMember(company, memberId, this.text('company.title.prep', { title: meeting.topic }), prompt, { noAsk: true })
@@ -510,7 +572,7 @@ export class CompanyEngine {
       this.changed(company.id)
       try {
         const { text, usage } = await this.deps.complete(profile, system, prompt)
-        if (usage) this.recordUsage(company, memberId, profile.provider, usage)
+        if (usage) this.recordUsage(company, memberId, profile.provider, profile.model, usage)
         if (text.trim()) meeting.transcript.push({ speaker: memberId, text: text.trim(), at: Date.now() })
       } catch (error) {
         meeting.transcript.push({ speaker: 'system', text: this.text('company.speakFailed', { name: this.name(company, memberId), error: (error as Error).message }), at: Date.now() })
@@ -557,21 +619,22 @@ export class CompanyEngine {
     const chair = this.deps.settings().agents.find((a) => a.id === meeting.chair)
     const roster = meeting.participants.map((id) => `${id} = ${this.name(company, id)}`).join('\n')
     const transcript = meeting.transcript.map((t) => `${this.name(company, t.speaker)}: ${t.text}`).join('\n\n')
-    let parsed: { summary?: string; decisions?: string[]; actions?: { owner: string; title: string; description?: string; due?: string }[] } = {}
+    let parsed: { summary?: string; decisions?: string[]; revisedIdea?: string; actions?: { owner: string; title: string; description?: string; due?: string }[] } = {}
     if (chair) {
       try {
         const { text, usage } = await this.deps.complete(
           chair,
           MINUTES_SYSTEM,
-          minutesPrompt({ topic: meeting.topic, company: company.name, roster, transcript })
+          minutesPrompt({ topic: meeting.topic, company: company.name, roster, transcript, idea: meeting.simulationIdea })
         )
-        if (usage) this.recordUsage(company, chair.id, chair.provider, usage)
+        if (usage) this.recordUsage(company, chair.id, chair.provider, chair.model, usage)
         parsed = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
       } catch (error) {
         parsed = { summary: summaryFailed(this.deps.settings().language, (error as Error).message) }
       }
     }
     meeting.decisions = parsed.decisions ?? []
+    if (meeting.simulationId && typeof parsed.revisedIdea === 'string' && parsed.revisedIdea.trim()) meeting.revisedIdea = parsed.revisedIdea.trim()
     const actions = (parsed.actions ?? []).filter((a) => meeting.participants.includes(a.owner) && a.title)
     const date = new Date(meeting.at)
     const path = minutesPath(this.deps.settings().language, date, meeting.topic, (name) => this.deps.noteExists?.(company, name) ?? false)
@@ -583,7 +646,8 @@ export class CompanyEngine {
       summary: parsed.summary ?? '',
       decisions: meeting.decisions,
       actions: actions.map((a) => ({ title: a.title, owner: this.name(company, a.owner), due: a.due })),
-      transcript: meeting.transcript.map((t) => ({ speaker: this.name(company, t.speaker), text: t.text }))
+      transcript: meeting.transcript.map((t) => ({ speaker: this.name(company, t.speaker), text: t.text })),
+      revisedIdea: meeting.revisedIdea
     })
     try {
       await this.deps.writeNote(company, path, note)

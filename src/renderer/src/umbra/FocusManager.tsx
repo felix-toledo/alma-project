@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
 import { playUISound } from './useUISound'
+import { gamepadPollNeeded } from '../../../shared/gamepad'
 
 /**
  * Foco espacial tipo consola.
@@ -81,7 +82,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       else if (now >= held[name]) (held[name] = now + 120), fire()
     }
     const poll = (now: number) => {
-      const gp = [...(navigator.getGamepads?.() ?? [])].find(Boolean)
+      const gp = pads().find(Boolean)
       if (gp) {
         const b = (i: number) => !!gp.buttons[i]?.pressed
         const [ax, ay] = [gp.axes[0] ?? 0, gp.axes[1] ?? 0]
@@ -92,11 +93,18 @@ export function FocusProvider({ children }: { children: ReactNode }) {
         press('ok', b(0), () => (document.activeElement as HTMLElement | null)?.click(), now)
         press('back', b(1), () => window.dispatchEvent(new CustomEvent('umbra:back')), now)
       }
-      raf = requestAnimationFrame(poll)
+      // Poll only while a pad is connected: an endless loop kept the CPU busy at rest (023 BR-19).
+      raf = gamepadPollNeeded(pads()) ? requestAnimationFrame(poll) : 0
     }
-    raf = requestAnimationFrame(poll)
+    const pads = () => [...(navigator.getGamepads?.() ?? [])]
+    const start = () => {
+      if (!raf && gamepadPollNeeded(pads())) raf = requestAnimationFrame(poll)
+    }
+    window.addEventListener('gamepadconnected', start)
+    start()
     return () => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('gamepadconnected', start)
       cancelAnimationFrame(raf)
     }
   }, [])

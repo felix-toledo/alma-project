@@ -14,10 +14,39 @@
   display: block;
   width: 100%;
   height: 100%;
-  pointer-events: auto;
-  cursor: grab;
+  /* Clicks always reach the app under the robot; scene.ts decides when a drag spins it. */
+  pointer-events: none;
+  transition: opacity var(--dur-base, 200ms) var(--ease-out, ease-out);
+}
+/* A control under the robot: fade it so the control can be seen and clicked. */
+.alma-robot-canvas.is-see-through {
+  opacity: 0.25;
 }
 .robot-presets { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
 .robot-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; padding: 10px 0; }
 .robot-colors label { display: grid; gap: 6px; }
 .robot-colors input[type='color'] { width: 100%; min-height: 44px; border: var(--bw, 1px) solid var(--border-glass); border-radius: var(--radius-sm, 12px); background: transparent; padding: 4px; cursor: pointer; }
+
+/* An open side chat takes the right edge of the window. */
+.side-chat-open .robot-dock.bottom-right,
+.side-chat-open .robot-dock.top-right {
+  right: calc(clamp(300px, 30vw, 420px) + 16px);
+}
+
+.robot-face {
+  display: block;
+  flex: none;
+}
+.robot-face-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: robot-face-blink 5s infinite;
+}
+@keyframes robot-face-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .robot-face-eyes { animation: none; }
+}
+html[data-motion='reduced'] .robot-face-eyes { animation: none; }

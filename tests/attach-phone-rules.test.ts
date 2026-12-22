@@ -3,7 +3,7 @@ import { canHoldAnother, claimUploads, PHONE_ATTACH, type PendingUpload, pending
 import { acknowledgeNotice, pickVisionModel, threadReaders } from '../src/shared/attach/readers'
 import { ALLOWED_EXTENSIONS } from '../src/shared/attach/rules'
 import { defaultSettings } from '../src/shared/defaults'
-import type { AgentProfile, ProviderId, Settings } from '../src/shared/types'
+import type { AgentProfile, CloudProviderId, Settings } from '../src/shared/types'
 import { REMOTE_LIMITS } from '../src/shared/remote/limits'
 
 describe('phone limits', () => {
@@ -224,7 +224,7 @@ describe('the phone projection', () => {
 })
 
 describe('who reads the attachments', () => {
-  const profile = (id: string, provider: ProviderId, model: string): AgentProfile => ({ ...defaultSettings().agents[0], id, provider, model })
+  const profile = (id: string, provider: CloudProviderId, model: string): AgentProfile => ({ ...defaultSettings().agents[0], id, provider, model })
   // no key anywhere unless a test gives one
   const base = (): Settings => {
     const settings = defaultSettings()
@@ -296,8 +296,8 @@ describe('acknowledging the notice', () => {
     expect(acknowledgeNotice({ noticeAcknowledged: [] }, ['xai', 'meta'])).toEqual({ noticeAcknowledged: ['xai', 'meta'] })
     expect(acknowledgeNotice({ noticeAcknowledged: ['xai'] }, ['meta', 'xai', 'meta'])).toEqual({ noticeAcknowledged: ['xai', 'meta'] })
     expect(acknowledgeNotice({ noticeAcknowledged: ['xai'] }, [])).toEqual({ noticeAcknowledged: ['xai'] })
-    expect(acknowledgeNotice({ noticeAcknowledged: ['xai'] }, ['nope' as ProviderId])).toEqual({ noticeAcknowledged: ['xai'] })
-    expect(acknowledgeNotice({ noticeAcknowledged: ['gone' as ProviderId, 'xai'] }, ['meta'])).toEqual({ noticeAcknowledged: ['xai', 'meta'] })
+    expect(acknowledgeNotice({ noticeAcknowledged: ['xai'] }, ['nope' as CloudProviderId])).toEqual({ noticeAcknowledged: ['xai'] })
+    expect(acknowledgeNotice({ noticeAcknowledged: ['gone' as CloudProviderId, 'xai'] }, ['meta'])).toEqual({ noticeAcknowledged: ['xai', 'meta'] })
   })
 
   it('AC-1.4 (031) acknowledgeNotice does not change what it was given', () => {

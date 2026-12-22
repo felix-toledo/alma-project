@@ -259,6 +259,19 @@ It is not counted in the totals of section 4 (like `create_company`).
 
 Not counted in the totals of section 4. There is no tool that creates, changes or deletes an event in this stage.
 
+### Music (app tools, standalone, spec [046](../../.specify/specs/046-media-control-and-spotify/spec.md))
+
+| name | module | risk | approval | purpose | source file |
+|---|---|---|---|---|---|
+| `media_now_playing` | Music | `read` | never asks | What the Windows media session is playing, from a fixed PowerShell script; titles come back as external data | `tools/media-session.ts` |
+| `media_control` | Music | `home` | refused in read-only mode, otherwise runs | Pause, play, next, previous on a media-session app (also the way to pause the YouTube music) | `tools/media-session.ts` |
+| `spotify_search`, `spotify_devices` | Music | `read` | never asks; offered only while Spotify is connected | Search Spotify; list the devices | `tools/spotify.ts` |
+| `spotify_play`, `spotify_control`, `spotify_volume`, `spotify_transfer` | Music | `home` | refused in read-only mode, otherwise runs; only while Spotify is connected | Start and control playback. With no active device `spotify_play` (and only it) opens the Spotify app through the host request `spotify.launch` and waits up to 15 s for the PC's device; when the app is not installed it says so | `tools/spotify.ts` |
+| `install_spotify` | Music | `exec` | **always asks** (`alwaysAsk`, no «Siempre permitir», own card note), denied in read-only mode. No input. No card at all (a plain error) when the run is not a top-level attended desktop-chat run, winget is missing, or Spotify is installed or the check was unreadable. Offered only while Spotify is connected | Installs `Spotify.Spotify` with winget for the current user (fixed argument array, no shell, one attempt, killed after 5 minutes). It only installs: the agent calls `spotify_play` again | `tools/spotify.ts` |
+| `play_on_youtube` | Music | `home` | refused in read-only mode, otherwise runs; no switch | Searches YouTube in Alma's own browser, opens the first result and plays it (host request `youtube.play`); never presses «Skip ads». Falls back to opening the search in the system browser (`youtube.open`) when Alma's browser is off or cannot play. Offered where Alma's browser is, never to unattended or Do runs | `tools/youtube.ts` |
+
+Music tools go to every agent outside companies and never to the contact agent (`musicToolsAllowed`); `play_on_youtube` also needs `youtubeToolAllowed` (`src/shared/music/audience.ts`). They are not counted in the totals of section 4.
+
 ### Settings (app tools, standalone, spec 041)
 
 | name | module | risk | approval | purpose | source file |

@@ -36,6 +36,8 @@ The document has two halves inside the standard sections: **Part A, engine and d
 
 **Operate a device.** On Dispositivos, tap the switch of a light, plug, fan or cover. On the plan, tap the icon. Right-click or select it to open the device panel: editable name, brightness slider, warm/neutral/cool buttons (2700/4000/6000 K), 8 color swatches, volume, cover position, fan speed, climate setpoint, room selector, sensors, "Quitar dispositivo" (remove). Locks and alarm panels have buttons in the panel only, each behind a native `confirm` («¿Abrir x?»). Unavailable devices show no controls.
 
+**After a power cut (cameras at a new address).** Casa → «Buscar cámaras» (or the shortcut the camera monitor shows while a camera has no picture). Alma looks for each ONVIF camera on the PC's network by its MAC and lists it as still there, at a new address, or not found. Nothing changes until you press «Actualizar», which moves all the moved cameras with one restart of the house (about a minute); a camera that does not answer at the new address goes back to the old one. Managed house only (spec 080).
+
 **From the phone.** A paired phone with the house scope drives the same devices and rules; locks, alarms and gates ask for the phone's passkey instead of the PC dialog ([remote-access](remote-access.md)).
 
 **Ask Alma.** Example phrases:
@@ -161,6 +163,8 @@ Offered only when the feature is on and the agent is not working in a company; `
 | `home_add_device` | write | per approval mode | Start/continue a config flow. |
 | `home_edit_device` | write | per approval mode | Rename or change room. |
 | `home_remove_device` | write | per approval mode | Remove or hide a device. |
+| `home_find_cameras` | read | no | Find the ONVIF cameras on the PC's network by MAC and say which ones moved; changes nothing (spec 080). |
+| `home_move_cameras` | write | every call, also in «Permitir todo» | Search again and move the moved cameras to their new address in one restart (spec 080). |
 | `home_plan` | read | no | Describe the plan. |
 | `home_plan_edit` | home | no | Edit floors, rooms, doors, device placement. |
 | `home_plan_from_drawing` | home | no | Build a floor from a vault `.excalidraw`. |

@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process'
 import {
   app,
+  nativeImage,
   BrowserWindow,
   dialog,
   globalShortcut,
@@ -20,7 +22,7 @@ import {
 } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { realpath } from 'node:fs/promises'
+import { access, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type {
@@ -47,6 +49,7 @@ import { electronEngine } from './browser/engine'
 import { registerPanelChannels } from './browser/panel-ipc'
 import { fileAttachments } from './browser/attachments'
 import { BrowserManager } from './browser/manager'
+import { playYoutubeHost } from './browser/youtube-play'
 import type { AnyBrowserRequest } from '../shared/browser/host'
 import { newCommands } from './guard'
 import { confirmationsOwed, decideAgentChange, decideSettingsChange, settingsReply } from '../shared/settings-policy'
@@ -56,6 +59,14 @@ import { mailChannels } from './mail-channels'
 import { createCredentialStore } from './oauth/credentials'
 import { createOAuthHostHandler, isOAuthRequest } from './oauth/host'
 import { createLoopback } from './oauth/loopback'
+import { openYoutube } from './youtube-open'
+import { realProcessRun } from './process-run'
+import { RunAborts } from './run-aborts'
+import { installSpotify } from './spotify-install'
+import { launchSpotify, readInstallState, realInstallProbes } from './spotify-host'
+import { confirmOllama } from './ollama-confirm'
+import { reapOllama } from './ollama-reap'
+import { realReapDeps } from './ollama-reap-real'
 import { acknowledgedProviders, attachPickTitle, hostConfirmation, mainError, mcpRemoteLines, REMOTE_OPEN_URLS, remoteDialog, securityDialog, settingsOwedLines, trayMenu, trayState } from './messages'
 import { deliver, discard, registerSink } from './input-sinks'
 import { movedExclusions } from './remote-exclusions'
@@ -67,6 +78,8 @@ import { createCatalog } from './catalog'
 import { createSkillsStore, type SkillsStore } from './skills-store'
 
 // Separate profile (settings + conversations) for testing or portable use.
+// Dev runs inside electron.exe: without this the process and its notifications are called "Electron".
+app.setName('Alma')
 if (process.env.ALMA_USER_DATA) app.setPath('userData', process.env.ALMA_USER_DATA)
 
 // Alma used to be called MultiAgente: carry its conversations, settings (with the key that decrypts the API keys)
@@ -531,6 +544,9 @@ function browserManager(): BrowserManager {
 
 const isBrowserRequest = (request: HostRequest): request is AnyBrowserRequest => request.action.startsWith('browser.')
 
+/** The aborts of what runs now, so a cancelled run ends its winget process (spec 046 AC-6.13) or stops its YouTube step (AC-7.6). */
+const runAborts = new RunAborts()
+
 async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; message: string }> {
   if (isBrowserRequest(request)) return browserManager().handle(request)
   if (isOAuthRequest(request)) return oauthHandler()(request)
@@ -609,6 +625,34 @@ async function handleHostRequest(request: HostRequest): Promise<{ ok: boolean; m
       }
       await shell.openExternal(url)
       return { ok: true, message: '' }
+    }
+    case 'ollama.confirm':
+      return confirmOllama(request, {
+        showMessageBox: (options) => dialog.showMessageBoxSync(mainWindow!, options),
+        language: () => settings.get().language,
+        audit
+      })
+    case 'youtube.play': {
+      const call = runAborts.begin(`youtube:${request.run.threadId}`)
+      return playYoutubeHost(request, { flow: (run) => browserManager().flowPort(run, call.signal), audit, signal: call.signal }).finally(call.end)
+    }
+    case 'youtube.play.cancel':
+      runAborts.cancel(`youtube:${request.threadId}`)
+      return { ok: true, message: '' }
+    case 'youtube.open':
+      return openYoutube(request.url, { openExternal: (url) => shell.openExternal(url), audit })
+    case 'spotify.launch':
+      return launchSpotify({ openExternal: (address) => shell.openExternal(address), audit })
+    case 'spotify.install': {
+      const call = runAborts.begin('spotify-install')
+      return installSpotify({ run: realProcessRun, signal: call.signal, audit }).finally(call.end)
+    }
+    case 'spotify.install.cancel':
+      runAborts.cancel('spotify-install')
+      return { ok: true, message: '' }
+    case 'spotify.state': {
+      const probes = realInstallProbes(realProcessRun, (path) => access(path).then(() => true, () => false), process.env)
+      return { ok: true, message: JSON.stringify(await readInstallState(probes)) }
     }
     case 'net.online':
       return { ok: net.isOnline(), message: '' }
@@ -742,7 +786,7 @@ function createWindow(): void {
     show: false,
     backgroundColor: '#05070d',
     title: 'Alma',
-    icon: join(RESOURCES, 'icon.png'),
+    icon: nativeImage.createFromPath(join(RESOURCES, 'icon.png')),
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -759,6 +803,12 @@ function createWindow(): void {
   // ponytail: a landing the coordinator reports after the first show at start waits for the next opening; a startup flag if that race shows up.
   mainWindow.on('show', land)
   mainWindow.on('restore', land)
+  // The page cannot see that it is hidden (backgroundThrottling is off for the voice), so the robot is told and stops drawing (060 BR-6).
+  const shown = (value: boolean) => (): void => mainWindow?.webContents.send('app:shown', value)
+  mainWindow.on('show', shown(true))
+  mainWindow.on('restore', shown(true))
+  mainWindow.on('hide', shown(false))
+  mainWindow.on('minimize', shown(false))
   // With the tray enabled, closing the window keeps the app (and its routines) running.
   mainWindow.on('close', (event) => {
     if (!quitting && settings.get().background.runInTray) {
@@ -1047,9 +1097,18 @@ app.on('second-instance', showWindow)
 
 app.whenReady().then(() => {
   // Windows shows notifications only for apps with an identity.
-  app.setAppUserModelId('com.alma.app')
+  app.setAppUserModelId('app.alma.desktop')
+  // Without an installed shortcut the taskbar takes this identity's name and icon from the registry, else electron.exe's.
+  if (process.platform === 'win32') {
+    const key = 'HKCU\\Software\\Classes\\AppUserModelId\\app.alma.desktop'
+    for (const [name, value] of [['DisplayName', 'Alma'], ['IconUri', join(RESOURCES, 'icon.ico')]]) {
+      execFile('reg.exe', ['add', key, '/v', name, '/d', value, '/f'], () => undefined)
+    }
+  }
   settings = new SettingsStore(app.getPreferredSystemLanguages(), undefined, () => BUILD_FACTS)
   initAudit(app.getPath('userData'), 'main')
+  // A server a previous run left behind is ended before the coordinator can start another (spec 061 AC-2.4)
+  void reapOllama(app.getPath('userData'), realReapDeps)
   audit({ action: 'app.start', actor: 'system', outcome: 'ok', detail: { version: app.getVersion(), packaged: app.isPackaged } })
   lockDownPermissions()
   registerIpc()
@@ -1072,6 +1131,7 @@ app.on('before-quit', () => {
   quitting = true
   browser?.closeAll()
   coordinator?.kill()
+  void reapOllama(app.getPath('userData'), realReapDeps)
 })
 
 app.on('window-all-closed', () => {

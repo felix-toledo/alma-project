@@ -1,4 +1,4 @@
-import type { ProviderId, RemoteScope, RemoteSettings } from '../types'
+import type { CloudProviderId, RemoteScope, RemoteSettings } from '../types'
 import { canonicalVaultPath } from '../vault/paths'
 import { defaultRemote } from './settings'
 
@@ -10,7 +10,7 @@ export type RemoteConfirmation =
   | { kind: 'sensitive' }
   | { kind: 'continue' }
   // The providers that would read a file sent from the phone, named in the dialog (spec 031 AC-1.4).
-  | { kind: 'attachments'; providers: ProviderId[] }
+  | { kind: 'attachments'; providers: CloudProviderId[] }
   | { kind: 'unexclude'; folder: string }
   | { kind: 'camera'; cameraId: string }
   | { kind: 'pair'; name: string; code: string }
@@ -31,7 +31,7 @@ export function planRemoteChange(
   after: RemoteSettings,
   dormantNames: string[],
   // `attachReaders` is optional so a caller that only cares about the older confirmations needs no change; `main` always passes it.
-  context: { activeVault: string; attachReaders?: ProviderId[] }
+  context: { activeVault: string; attachReaders?: CloudProviderId[] }
 ): { confirmations: RemoteConfirmation[]; next: RemoteSettings } {
   const confirmations: RemoteConfirmation[] = []
   let next = after

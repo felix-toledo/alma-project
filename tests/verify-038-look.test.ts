@@ -6,28 +6,28 @@ import { pickVisionModel, threadReaders } from '../src/shared/attach/readers'
 import { defaultSettings, PROVIDER_NAMES, XAI_BASE_URL } from '../src/shared/defaults'
 import type { Language } from '../src/shared/i18n/language'
 import { pickSeeModel } from '../src/shared/images/models'
-import type { ProviderId, Settings, VisionChoice } from '../src/shared/types'
+import type { CloudProviderId, ProviderId, Settings, VisionChoice } from '../src/shared/types'
 import type { TurnRequest } from '../src/coordinator/providers/types'
 
 // Independent verification of spec 038 at the coordinator (the look path, with a fake provider). Written from spec.md only.
 
 type Lister = string[] | Error | (() => Promise<string[]>)
-const rig = vi.hoisted(() => ({ fake: undefined as undefined | ((id: ProviderId, settings: Settings) => unknown) }))
+const rig = vi.hoisted(() => ({ fake: undefined as undefined | ((id: CloudProviderId, settings: Settings) => unknown) }))
 vi.mock('../src/coordinator/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/coordinator/providers')>()
-  return { ...actual, getProvider: (id: ProviderId, settings: Settings) => (rig.fake ? rig.fake(id, settings) : actual.getProvider(id, settings)) }
+  return { ...actual, getProvider: (id: CloudProviderId, settings: Settings) => (rig.fake ? rig.fake(id, settings) : actual.getProvider(id, settings)) }
 })
 
-const PROVIDERS = Object.keys(PROVIDER_NAMES) as ProviderId[]
+const PROVIDERS = (Object.keys(PROVIDER_NAMES) as ProviderId[]).filter((p): p is CloudProviderId => p !== 'ollama')
 const ENV = ['META_API_KEY', 'XAI_API_KEY', 'ANTHROPIC_API_KEY', 'DEEPSEEK_API_KEY', 'AI_GATEWAY_API_KEY']
 const pic: Picture = { mediaType: 'image/png', data: 'AAAA' }
 
 interface Turn {
-  provider: ProviderId
+  provider: CloudProviderId
   request: TurnRequest
 }
-let lists: Partial<Record<ProviderId, Lister>>
-let listed: ProviderId[]
+let lists: Partial<Record<CloudProviderId, Lister>>
+let listed: CloudProviderId[]
 let turns: Turn[]
 let turnError: Error | undefined
 let envBefore: Record<string, string | undefined>
@@ -65,7 +65,7 @@ afterEach(() => {
 })
 
 /** Settings with a fresh, unique key for each listed provider so the process-wide pick cache never leaks between tests. */
-function mk(vision: VisionChoice, over: { acked?: ProviderId[]; keys?: ProviderId[]; language?: Language; house?: string } = {}): Settings {
+function mk(vision: VisionChoice, over: { acked?: CloudProviderId[]; keys?: CloudProviderId[]; language?: Language; house?: string } = {}): Settings {
   const s = defaultSettings(over.language ?? 'en')
   counter++
   for (const p of over.keys ?? PROVIDERS) s.providers[p].apiKey = `key-${counter}-${p}-0123456789abcdef`
@@ -378,10 +378,10 @@ describe('AC-4.6 / AC-4.7 (038 verify) the gate at the look', () => {
     lists.xai = ['grok-4']
     const closed = mk({ provider: 'xai', model: '' }, { acked: [], keys: ['xai', 'meta'] })
     const opened: Settings = { ...closed, attachments: { noticeAcknowledged: ['xai'] } }
-    const seen: ProviderId[] = []
+    const seen: CloudProviderId[] = []
     for (const s of [closed, closed, opened, opened, closed]) {
       await look(s, [pic], 'watch')
-      seen.push(turns.at(-1)?.provider as ProviderId)
+      seen.push(turns.at(-1)?.provider as CloudProviderId)
     }
     const held = pickVisionModel(closed, {}).provider
     expect(seen).toEqual([held, held, 'xai', 'xai', held])
@@ -415,9 +415,9 @@ describe('AC-4.4 (038 verify) the notice and the look name the same provider, in
       ['empty', []],
       ['offline', new Error('offline')]
     ]
-    const KEYS: ProviderId[][] = [[], ['meta'], ['xai'], ['deepseek'], PROVIDERS]
+    const KEYS: CloudProviderId[][] = [[], ['meta'], ['xai'], ['deepseek'], PROVIDERS]
     let cases = 0
-    for (const provider of ['', ...PROVIDERS] as (ProviderId | '')[]) {
+    for (const provider of ['', ...PROVIDERS] as (CloudProviderId | '')[]) {
       for (const model of ['', 'typed']) {
         for (const acked of [false, true]) {
           for (const keys of KEYS) {
@@ -440,7 +440,7 @@ describe('AC-4.4 (038 verify) the notice and the look name the same provider, in
                   expect(error, label).toBeInstanceOf(ToolError)
                   // a failed look: no picture left for any provider; only the noticed one may have been asked for a list
                   expect(turns, label).toEqual([])
-                  expect(new Set(listed), label).toSatisfy((set: Set<ProviderId>) => [...set].every((p) => p === noticed.provider))
+                  expect(new Set(listed), label).toSatisfy((set: Set<CloudProviderId>) => [...set].every((p) => p === noticed.provider))
                   expect((error as ToolError).message, label).toContain(PROVIDER_NAMES[noticed.provider])
                 }
                 cases++

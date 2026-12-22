@@ -326,6 +326,32 @@ function syncMusic(): void {
   }
 }
 
+/** The boot chime: a low swell and a rising run of glass bells. Plays even with the sounds muted: it is the app saying hello. */
+export function playStartup(): void {
+  ctx ??= new AudioContext()
+  const ac = ctx
+  void ac.resume().then(() => {
+    if (ac.state !== 'running') return
+    const bus = musicBus(ac)
+    bus.out.gain.value = 0.9
+    const at = ac.currentTime + 0.05
+    const swell = ac.createGain()
+    swell.gain.setValueAtTime(0, at)
+    swell.gain.linearRampToValueAtTime(0.11, at + 1.4)
+    swell.gain.linearRampToValueAtTime(0, at + 3.4)
+    swell.connect(bus.dry)
+    swell.connect(bus.reverb)
+    for (const n of [38, 50, 57]) {
+      const osc = ac.createOscillator()
+      osc.frequency.value = midi(n)
+      osc.connect(swell)
+      osc.start(at)
+      osc.stop(at + 3.5)
+    }
+    ;[62, 69, 73, 76, 81, 85, 88].forEach((n, i) => bell(bus, n, at + 0.35 + i * 0.2, 0.05))
+  })
+}
+
 // ---------- arranque ----------
 const unlock = (): void => {
   ctx ??= new AudioContext()

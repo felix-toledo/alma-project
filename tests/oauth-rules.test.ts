@@ -276,3 +276,24 @@ describe('reconnection schedule', () => {
     expect(shouldAutoRetry({ ...http, enabled: false }, 'network-or-server')).toBe(false)
   })
 })
+
+describe('a forged callback (spec 046)', () => {
+  const base = `${OAUTH_CALLBACK_PATH}`
+  it('AC-2.3 (046) isWrongState is true only for a GET on the callback path with a missing or different state', async () => {
+    const { isWrongState } = await import('../src/shared/oauth')
+    const wrong = (method: string, url: string) => isWrongState({ method, url, expectedState: 'S1' })
+    expect(wrong('GET', `${base}?code=x&state=OTHER`)).toBe(true)
+    expect(wrong('GET', `${base}?code=x`)).toBe(true)
+    expect(wrong('GET', `${base}?error=access_denied`)).toBe(true)
+    expect(wrong('GET', `${base}?code=x&state=S1&state=S2`)).toBe(true)
+    // the right state, a stray path, another method or an oversized or broken URL do not end the login
+    expect(wrong('GET', `${base}?code=x&state=S1`)).toBe(false)
+    expect(wrong('GET', `${base}?error=access_denied&state=S1`)).toBe(false)
+    expect(wrong('GET', '/favicon.ico')).toBe(false)
+    expect(wrong('GET', '/other?code=x&state=OTHER')).toBe(false)
+    expect(wrong('POST', `${base}?code=x&state=OTHER`)).toBe(false)
+    expect(wrong('GET', `${base}?code=${'a'.repeat(10_000)}&state=OTHER`)).toBe(false)
+    expect(wrong('GET', 'http://[')).toBe(false)
+    expectTypeOf<OAuthHostReply>().toMatchTypeOf<{ ok: boolean }>()
+  })
+})

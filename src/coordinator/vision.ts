@@ -7,7 +7,7 @@ import { ENV_KEYS, hasKey } from '../shared/attach/readers'
 import { DEEPSEEK_BASE_URL, META_BASE_URL, PROVIDER_NAMES, VERCEL_BASE_URL } from '../shared/defaults'
 import { hasSeeRule, pickSeeModel } from '../shared/images/models'
 import { resolveVision } from '../shared/images/vision'
-import type { ProviderId, Settings, Usage } from '../shared/types'
+import type { CloudProviderId, Settings, Usage } from '../shared/types'
 import { VISION_SYSTEM } from './prompts/vision'
 import { getProvider } from './providers'
 import { ToolError } from './tools/types'
@@ -53,14 +53,14 @@ const MAX_BYTES = 8 * 1024 * 1024
  * The model that looks. Who it is comes from `resolveVision` (the gate of spec 038 BR-14, read at every look, so camera watches
  * obey it too); a chosen provider with no model is completed here. Keys are read from the process environment.
  */
-export async function visionModel(settings: Settings): Promise<{ provider: ProviderId; model: string }> {
+export async function visionModel(settings: Settings): Promise<{ provider: CloudProviderId; model: string }> {
   const { provider, model, via } = resolveVision(settings, (p) => hasKey(settings, p, process.env))
   if (model || via === 'fallback') return { provider, model }
   if (!hasSeeRule(provider)) throw new ToolError('tool.vision.noModel', { provider: PROVIDER_NAMES[provider] })
   return { provider, model: await pickedSeeModel(settings, provider) }
 }
 
-const BASE_URLS: Record<ProviderId, (settings: Settings) => string> = {
+const BASE_URLS: Record<CloudProviderId, (settings: Settings) => string> = {
   anthropic: () => '',
   xai: (settings) => settings.providers.xai.baseUrl,
   deepseek: () => DEEPSEEK_BASE_URL,
@@ -85,7 +85,7 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer))
 }
 
-function pickedSeeModel(settings: Settings, provider: ProviderId): Promise<string> {
+function pickedSeeModel(settings: Settings, provider: CloudProviderId): Promise<string> {
   const key = settings.providers[provider].apiKey || process.env[ENV_KEYS[provider]] || ''
   const cacheKey = `${provider}|${BASE_URLS[provider](settings)}|${createHash('sha256').update(key).digest('hex').slice(0, 16)}`
   let pick = picks.get(cacheKey)

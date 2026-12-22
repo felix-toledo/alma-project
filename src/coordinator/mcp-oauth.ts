@@ -97,7 +97,7 @@ export function guardedFetch(serverUrl: string, base: typeof fetch, onRefreshTro
 /** What `main` does for the coordinator during a login; implemented over `host.request`, faked in tests. */
 export interface OAuthHostPort {
   listen(loginId: string, port: 'any' | number): Promise<ListenResult>
-  authorize(input: { loginId: string; url: string; state: string; serverUrl: string }): Promise<AuthorizeResult>
+  authorize(input: { loginId: string; url: string; state: string; serverUrl: string; strictState?: boolean }): Promise<AuthorizeResult>
   cancel(loginId: string): void
   credentials: {
     get(slot: string): Promise<string | null>
@@ -235,7 +235,7 @@ export function mcpConnectPort(manager: Pick<McpManager, 'waitFor' | 'startLogin
   return { waitFor: (name, signal, ms) => manager.waitFor(name, signal, ms), startLogin: (name) => manager.startLogin(name) }
 }
 
-const REASONS = { denied: 'denied', 'timed-out': 'timed-out', cancelled: 'cancelled', 'browser-failed': 'browser-failed', 'bad-url': 'browser-failed' } as const
+const REASONS = { denied: 'denied', 'timed-out': 'timed-out', cancelled: 'cancelled', 'browser-failed': 'browser-failed', 'bad-url': 'browser-failed', 'bad-state': 'cancelled' } as const
 
 export type LoginOutcome = { ok: true } | { ok: false; reason?: McpLoginReason; error?: unknown }
 
