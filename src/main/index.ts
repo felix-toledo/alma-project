@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process'
 import {
   app,
+  nativeImage,
   BrowserWindow,
   dialog,
   globalShortcut,
@@ -76,6 +78,8 @@ import { createCatalog } from './catalog'
 import { createSkillsStore, type SkillsStore } from './skills-store'
 
 // Separate profile (settings + conversations) for testing or portable use.
+// Dev runs inside electron.exe: without this the process and its notifications are called "Electron".
+app.setName('Alma')
 if (process.env.ALMA_USER_DATA) app.setPath('userData', process.env.ALMA_USER_DATA)
 
 // Alma used to be called MultiAgente: carry its conversations, settings (with the key that decrypts the API keys)
@@ -782,7 +786,7 @@ function createWindow(): void {
     show: false,
     backgroundColor: '#05070d',
     title: 'Alma',
-    icon: join(RESOURCES, 'icon.png'),
+    icon: nativeImage.createFromPath(join(RESOURCES, 'icon.png')),
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -1093,7 +1097,14 @@ app.on('second-instance', showWindow)
 
 app.whenReady().then(() => {
   // Windows shows notifications only for apps with an identity.
-  app.setAppUserModelId('com.alma.app')
+  app.setAppUserModelId('app.alma.desktop')
+  // Without an installed shortcut the taskbar takes this identity's name and icon from the registry, else electron.exe's.
+  if (process.platform === 'win32') {
+    const key = 'HKCU\\Software\\Classes\\AppUserModelId\\app.alma.desktop'
+    for (const [name, value] of [['DisplayName', 'Alma'], ['IconUri', join(RESOURCES, 'icon.ico')]]) {
+      execFile('reg.exe', ['add', key, '/v', name, '/d', value, '/f'], () => undefined)
+    }
+  }
   settings = new SettingsStore(app.getPreferredSystemLanguages(), undefined, () => BUILD_FACTS)
   initAudit(app.getPath('userData'), 'main')
   // A server a previous run left behind is ended before the coordinator can start another (spec 061 AC-2.4)

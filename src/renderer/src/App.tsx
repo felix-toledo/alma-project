@@ -12,6 +12,7 @@ import { RobotDock } from './robot/RobotDock'
 import { useLanguageSync } from './i18n/I18nProvider'
 import { useT } from './i18n/useT'
 import { AlarmClock, X } from 'lucide-react'
+import { Splash } from './components/Splash'
 import { Backdrop } from './umbra/Backdrop'
 import { Icon } from './umbra/Icon'
 import { playUISound } from './umbra/useUISound'
@@ -57,6 +58,17 @@ function savedMode(): AppMode {
 }
 
 export function App(): React.JSX.Element {
+  const [ready, setReady] = useState(false)
+  return (
+    <>
+      <Main onReady={() => setReady(true)} />
+      <Splash ready={ready} />
+    </>
+  )
+}
+
+function Main({ onReady }: { onReady: () => void }): React.JSX.Element {
+  const [synced, setSynced] = useState(false)
   const [state, dispatch] = useReducer(reducer, initialState)
   const [settings, setSettings] = useState<PublicSettings | null>(null)
   useLanguageSync(settings?.language)
@@ -197,7 +209,7 @@ export function App(): React.JSX.Element {
       }
     })
     const offSettings = window.desktop.settings.onChanged(refreshSettings)
-    const offConnected = onConnected(() => void syncAll())
+    const offConnected = onConnected(() => void syncAll().then(() => setSynced(true)))
     // A conversation main opened at start (the greeting landing) wins over the default first one.
     let opened = false
     const offOpenThread = window.desktop.onOpenThread((threadId) => {
@@ -206,6 +218,7 @@ export function App(): React.JSX.Element {
     })
     refreshSettings()
     void syncAll().then((threads) => {
+      setSynced(true)
       // Not a company chat: those open from Empresas. Settings may not be loaded yet, so ask for them.
       void window.desktop.settings.get().then((s) => {
         const first = listableThreads(threads, s.agents)[0]
@@ -219,6 +232,11 @@ export function App(): React.JSX.Element {
       offOpenThread()
     }
   }, [refreshSettings, syncAll, openThread])
+
+  // The boot screen lifts once the settings and the conversations are really in.
+  useEffect(() => {
+    if (settings && synced) onReady()
+  }, [settings, synced, onReady])
 
   const newThread = useCallback(async () => {
     const current = settings ?? (await window.desktop.settings.get())

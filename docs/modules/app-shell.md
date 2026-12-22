@@ -38,7 +38,7 @@ Pieces:
 | Renderer shell | `src/renderer/src/App.tsx`, `components/Sidebar.tsx`, `main.tsx` |
 | Design system | `src/renderer/src/umbra/*` (`Backdrop`, `FocusManager`, `useUISound`, `Icon`, `AmbienceControls`, `tokens.css`, `base.css`), `styles.css` |
 
-Startup order (`app.whenReady` in `main/index.ts`): app id `com.alma.app` (Windows only shows notifications for apps with an identity) → `SettingsStore` → `initAudit` → `lockDownPermissions` → `registerIpc` → `registerVaultProtocol` → `startCoordinator` → `createWindow` → tray and login item → voice hotkey. Before that, at module load: `ALMA_USER_DATA`, the `MultiAgente` migration, then the single-instance lock.
+Startup order (`app.whenReady` in `main/index.ts`): app id `app.alma.desktop` (Windows only shows notifications for apps with an identity) → `SettingsStore` → `initAudit` → `lockDownPermissions` → `registerIpc` → `registerVaultProtocol` → `startCoordinator` → `createWindow` → tray and login item → voice hotkey. Before that, at module load: `ALMA_USER_DATA`, the `MultiAgente` migration, then the single-instance lock.
 
 ```
  renderer ──window.desktop──► preload ──ipcRenderer.invoke──► main  (settings, dialogs, openPath, instagram)
@@ -86,7 +86,7 @@ Without `localStorage` the preferences last for the session only. Details of `se
 
 ## Limits and rules
 
-- Window 1280×820, minimum 860×560. App id `com.alma.app`. Tray tooltip «Alma».
+- Window 1280×820, minimum 860×560. App id `app.alma.desktop`. Tray tooltip «Alma».
 - Music master level 0.32 scaled by volume/0.7; chord length 12 s.
 - Gamepad repeat 380 ms then 120 ms; stick threshold 0.6.
 - Render window waits 300 ms before drawing; the requested PNG size is honored.
