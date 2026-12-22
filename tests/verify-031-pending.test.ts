@@ -1,3 +1,4 @@
+import type { CloudProviderId } from '../src/shared/types'
 import { describe, expect, it } from 'vitest'
 import { PHONE_ATTACH } from '../src/shared/attach/phone'
 import { DEVICE_IDLE_MS } from '../src/coordinator/channels/remote/store'
@@ -433,7 +434,7 @@ describe('031 verify: sending with attachments (US-1, US-4)', () => {
 
   it('AC-4.3 (031 verify) the notice is checked again at send: a conversation whose model changed is notice-needed and the uploads stay pending', async () => {
     const t = await ready()
-    const agent = t.settings().agents[0].provider
+    const agent = t.settings().agents[0].provider as CloudProviderId
     const other = agent === 'anthropic' ? 'xai' : 'anthropic'
     t.acknowledge([agent])
     const thread = t.h.chat.threads.find((x) => x.id === T1)

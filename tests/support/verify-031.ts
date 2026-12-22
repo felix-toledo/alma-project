@@ -9,7 +9,7 @@ import { defaultSettings } from '../../src/shared/defaults'
 import type { AuditEvent } from '../../src/shared/audit'
 import type { RemoteResponse } from '../../src/shared/remote/api'
 import { defaultRemote } from '../../src/shared/remote/settings'
-import type { ProviderId, RemoteSettings, Settings, Thread } from '../../src/shared/types'
+import type { CloudProviderId, RemoteSettings, Settings, Thread } from '../../src/shared/types'
 import { COMPANY_AGENT, HOST, makeThread, openSession, pairDevice, testChannel, type Harness } from './remote-harness'
 
 // Shared by the spec 031 verification tests: a remote channel whose attachment store is the real one (spec 030) in a temp
@@ -39,7 +39,7 @@ export interface Rig {
   phone: PhoneFiles
   settings(): Settings
   /** Ids of the providers left unacknowledged: set before a put to make it `notice-needed`. */
-  acknowledge(providers: ProviderId[] | 'all'): void
+  acknowledge(providers: CloudProviderId[] | 'all'): void
   setSettings(patch: Partial<Settings>): void
   /** The folders of the attachment store on disk (one per stored file), and its record files. */
   onDisk(): { folders: string[]; records: string[] }

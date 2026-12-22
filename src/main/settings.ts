@@ -23,6 +23,8 @@ import { mapMcpSecrets, maskMcp, unmaskMcp } from '../shared/mcp-secrets'
 import { migrateDefaults } from '../shared/migrate'
 import { acceptOnboardingPatch, sanitizeOnboardingSettings } from '../shared/onboarding/settings'
 import { sanitizeRemote } from '../shared/remote/settings'
+import { sanitizeOllamaSettings } from '../shared/ollama/settings'
+import { sanitizeSpotifySettings } from '../shared/spotify/settings'
 import { acceptInstructionsPatch, readInstructions } from '../shared/instructions'
 import { mainError } from './messages'
 import type { PublicSettings, SecretProviderId, Settings } from '../shared/types'
@@ -172,6 +174,8 @@ export class SettingsStore {
         initiatives: sanitizeInitiativeSettings(stored.initiatives),
         recommendations: sanitizeRecommendationSettings(stored.recommendations),
         calendars: sanitizeCalendarSettings(stored.calendars),
+        spotify: sanitizeSpotifySettings(stored.spotify),
+        ollama: sanitizeOllamaSettings(stored.ollama),
         contacts: sanitizeContactsSettings(stored.contacts, (stored.companies ?? []).map((c) => c.id)),
         // A file with no section is from before the onboarding: those people are not interrupted (spec 042 AC-1.2).
         onboarding: sanitizeOnboardingSettings(stored.onboarding, false),
@@ -319,7 +323,7 @@ export class SettingsStore {
   /** Applies a partial update from the renderer. Provider secrets are changed only through setApiKey. */
   update(patch: Partial<PublicSettings>, from: 'window' | 'coordinator' = 'window'): Settings {
     // The account list and its passwords change only through the mail channels (spec 049 AC-7.2).
-    const { providers, companyPasswords: _derived, mailAccounts: _accounts, mailDefaultId: _default, mailMigrated: _migrated, language, chat, dream, browser, search, initiatives, recommendations, contacts, onboarding, images, home, mcpServers, instructions, skills: _skills, catalog: _catalog, calendars, ...rest } = patch
+    const { providers, companyPasswords: _derived, mailAccounts: _accounts, mailDefaultId: _default, mailMigrated: _migrated, language, chat, dream, browser, search, initiatives, recommendations, contacts, onboarding, images, home, mcpServers, instructions, skills: _skills, catalog: _catalog, calendars, spotify, ollama, ...rest } = patch
     // Validated before anything changes, so a bad value leaves the settings untouched.
     const parsed = language === undefined ? undefined : languageSchema.safeParse(language)
     if (parsed && !parsed.success) throw new Error(mainError(this.settings.language, 'invalid-language'))
@@ -346,6 +350,10 @@ export class SettingsStore {
     if (search !== undefined) this.settings.search = acceptSearchPatch(this.settings.search, search)
     // The registry changes only through the coordinator's calendar requests, never from the window (spec 050 AC-2.4).
     if (calendars !== undefined && from === 'coordinator') this.settings.calendars = sanitizeCalendarSettings(calendars)
+    // The Spotify client id changes only through the coordinator's own request (spec 046).
+    if (spotify !== undefined && from === 'coordinator') this.settings.spotify = sanitizeSpotifySettings(spotify)
+    // Spec 061 AC-5.6: the window and the settings tool never reach it; only the coordinator writes it
+    if (ollama !== undefined && from === 'coordinator') this.settings.ollama = sanitizeOllamaSettings(ollama)
     // Same for the initiatives (spec 035 AC-1.3).
     if (initiatives !== undefined) this.settings.initiatives = acceptInitiativePatch(this.settings.initiatives, initiatives)
     // Same for the recommended tasks (spec 057 AC-1.4).

@@ -1,10 +1,10 @@
 // Which model dreams and what a call costs (spec 033 BR-2, BR-9). Pure; the caller says which providers have a key.
 import { costAt, MODEL_PRICES } from '../company'
-import type { ProviderId } from '../types'
+import type { CloudProviderId } from '../types'
 
 /** The gateway is left out while its price is a guess (BR-2). */
-const GATEWAY = 'vercel' satisfies ProviderId
-export type EconomyProvider = Exclude<ProviderId, typeof GATEWAY>
+const GATEWAY = 'vercel' satisfies CloudProviderId
+export type EconomyProvider = Exclude<CloudProviderId, typeof GATEWAY>
 
 /** List prices in USD per million tokens; `checked` is the date they were copied from the provider's price page. */
 export interface EconomyRow {
@@ -25,10 +25,10 @@ export const ECONOMY_MODELS: readonly EconomyRow[] = [
 ]
 
 /** The keyed row with the lowest input price, ties to the table's order; null when no row has a key (AC-4.1, AC-4.2). */
-export function pickDreamModel(hasKey: (provider: ProviderId) => boolean, table: readonly EconomyRow[] = ECONOMY_MODELS): EconomyRow | null {
+export function pickDreamModel(hasKey: (provider: CloudProviderId) => boolean, table: readonly EconomyRow[] = ECONOMY_MODELS): EconomyRow | null {
   let best: EconomyRow | null = null
   // Checked here too: the type alone does not keep a gateway row out of a table built at run time.
-  for (const row of table) if ((row.provider as ProviderId) !== GATEWAY && hasKey(row.provider) && (best === null || row.input < best.input)) best = row
+  for (const row of table) if ((row.provider as CloudProviderId) !== GATEWAY && hasKey(row.provider) && (best === null || row.input < best.input)) best = row
   return best
 }
 

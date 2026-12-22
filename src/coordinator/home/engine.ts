@@ -4,10 +4,13 @@
 // External mode skips all that and just remembers the URL and token of a Home Assistant the user already runs.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs'
-import { createConnection } from 'node:net'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { HomeEngineStatus, HomeSettings } from '../../shared/home'
+import { freeBytes } from '../managed/disk'
+import { portBusy } from '../managed/port'
+import { run } from '../managed/run'
+import type { RunResult } from '../managed/run'
 import { HaClient, HaError, onboard, waitForHa } from './ha'
 import { type MessageKey, type ParamsArg, translate } from '../../shared/i18n/messages'
 import type { Language } from '../../shared/i18n/language'
@@ -45,12 +48,6 @@ export interface EngineDeps {
   onStatus(status: HomeEngineStatus): void
 }
 
-interface RunResult {
-  code: number | null
-  stdout: Buffer
-  stderr: Buffer
-}
-
 /** Where Home Assistant keeps its integrations' config entries inside the distro (072 BR-7). */
 const ENTRIES_FILE = '/config/.storage/core.config_entries'
 
@@ -58,24 +55,6 @@ const ENTRIES_FILE = '/config/.storage/core.config_entries'
 export function decodeWsl(buffer: Buffer): string {
   if (buffer.includes(0)) return buffer.toString('utf16le').replace(/^﻿/, '')
   return buffer.toString('utf8')
-}
-
-function run(command: string, args: string[], options: { input?: string | Buffer; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<RunResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { windowsHide: true, signal: options.signal })
-    const out: Buffer[] = []
-    const err: Buffer[] = []
-    child.stdout.on('data', (chunk: Buffer) => out.push(chunk))
-    child.stderr.on('data', (chunk: Buffer) => err.push(chunk))
-    const timer = options.timeoutMs ? setTimeout(() => child.kill(), options.timeoutMs) : undefined
-    child.on('error', reject)
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(err) })
-    })
-    child.stdin.on('error', () => {})
-    child.stdin.end(options.input)
-  })
 }
 
 const wsl = (args: string[], options?: Parameters<typeof run>[2]): Promise<RunResult> => run('wsl.exe', args, options)
@@ -110,15 +89,6 @@ export async function distroExists(): Promise<boolean> {
     .split(/\r?\n/)
     .map((line) => line.replace(/\0/g, '').trim())
     .includes(distroName())
-}
-
-function portBusy(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = createConnection({ port, host: '127.0.0.1' })
-    socket.once('connect', () => (socket.destroy(), resolve(true)))
-    socket.once('error', () => resolve(false))
-    socket.setTimeout(1500, () => (socket.destroy(), resolve(false)))
-  })
 }
 
 /** The managed configuration.yaml: rewritten at every start, so the port and time zone always match. */
@@ -346,14 +316,7 @@ export class HomeEngine {
   }
 
   private async installDistro(signal: AbortSignal): Promise<void> {
-    const free = (() => {
-      try {
-        const stats = statfsSync(this.dir)
-        return Number(stats.bavail) * Number(stats.bsize)
-      } catch {
-        return Infinity
-      }
-    })()
+    const free = freeBytes(this.dir)
     if (free < NEEDED_BYTES) throw new HaError('home.engine.noSpace', { need: Math.ceil(NEEDED_BYTES / 1e9), free: (free / 1e9).toFixed(1) })
 
     const crane = join(this.dir, 'crane.exe')

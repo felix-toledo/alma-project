@@ -1,5 +1,5 @@
-import { looksLikeApiKey } from '../defaults'
-import type { AgentProfile, ProviderId, Settings, VisionChoice } from '../types'
+import { isCloudProvider, looksLikeApiKey } from '../defaults'
+import type { AgentProfile, CloudProviderId, Settings, VisionChoice } from '../types'
 import { CREATE_PROVIDERS, SEE_PROVIDERS } from './models'
 
 type Images = Settings['images']
@@ -8,7 +8,7 @@ const EMPTY: VisionChoice = { provider: '', model: '' }
 
 const field = (value: unknown, key: string): unknown => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>)[key] : undefined)
 
-const isSeeProvider = (value: unknown): value is ProviderId => SEE_PROVIDERS.some((p) => p === value)
+const isSeeProvider = (value: unknown): value is CloudProviderId => SEE_PROVIDERS.some((p) => p === value)
 const isCreateProvider = (value: unknown): value is Images['provider'] => CREATE_PROVIDERS.some((p) => p === value)
 
 /** A well-formed see choice, or undefined: an unknown provider, a non-string model or a model with no provider is not one. */
@@ -58,16 +58,16 @@ export interface VisionInput {
   defaultAgentId: string
   home: { agentId: string }
   images: { vision: VisionChoice }
-  attachments: { noticeAcknowledged: ProviderId[] }
+  attachments: { noticeAcknowledged: CloudProviderId[] }
 }
 
 export interface VisionTarget {
-  provider: ProviderId
+  provider: CloudProviderId
   /** '' only when `via` is 'chosen' and the person typed no model: the coordinator completes it. */
   model: string
   via: 'chosen' | 'fallback'
   /** A chosen provider-only value the gate is holding back (AC-4.6, AC-4.9). */
-  held?: ProviderId
+  held?: CloudProviderId
 }
 
 /**
@@ -76,12 +76,14 @@ export interface VisionTarget {
  * that provider; otherwise the agent chain runs: the house agent, the default agent, any agent whose provider has a key, the first.
  * Pure: no listing, no capability check on the chain.
  */
-export function resolveVision(settings: VisionInput, hasKey: (provider: ProviderId) => boolean): VisionTarget {
+export function resolveVision(settings: VisionInput, hasKey: (provider: CloudProviderId) => boolean): VisionTarget {
   const { provider, model } = settings.images.vision
   if (provider && model) return { provider, model, via: 'chosen' }
   if (provider && settings.attachments.noticeAcknowledged.includes(provider)) return { provider, model: '', via: 'chosen' }
   const preferred = [settings.agents.find((a) => a.id === settings.home.agentId), settings.agents.find((a) => a.id === settings.defaultAgentId), ...settings.agents]
-  const agent = preferred.find((a) => a && hasKey(a.provider)) ?? settings.agents[0]
+  // An agent on the local server never looks at a picture: the reviewer, vision and the rest stay on cloud providers (spec 061 AC-4.9)
+  const cloud = settings.agents.flatMap((a) => (isCloudProvider(a.provider) ? [{ provider: a.provider, model: a.model }] : []))
+  const agent = preferred.flatMap((a) => (a && isCloudProvider(a.provider) && hasKey(a.provider) ? [{ provider: a.provider, model: a.model }] : []))[0] ?? cloud[0] ?? { provider: 'meta' as const, model: '' }
   return { provider: agent.provider, model: agent.model, via: 'fallback', ...(provider ? { held: provider } : {}) }
 }
 

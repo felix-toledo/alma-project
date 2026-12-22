@@ -16,7 +16,7 @@ import { frameAutomatic } from '../shared/initiative/frame'
 import { FOLLOWUP_RULE } from './prompts/initiative'
 import { instructionsBlock, readInstructions } from '../shared/instructions'
 import { assemblePrompt, offersGlobalInstructions, type PromptInputs } from './prompts/layers'
-import { CHANNEL_GUIDES,companyBlock, DELEGATE_BLOCK, environmentBlock, fragmentsBlock, HOME_GUIDE, KNOWLEDGE_GUIDE, memoriesBlock, replyLanguageRule, ROUTINES_RULE, SUBAGENT_BLOCK } from './prompts/system'
+import { CHANNEL_GUIDES,companyBlock, DELEGATE_BLOCK, environmentBlock, fragmentsBlock, HOME_GUIDE, KNOWLEDGE_GUIDE, memoriesBlock, musicGuide, replyLanguageRule, ROUTINES_RULE, SUBAGENT_BLOCK } from './prompts/system'
 import type { KnowledgeBase } from './knowledge/base'
 import { knowledgeTools } from './knowledge/tools'
 import type { McpToolPort } from './mcp-oauth'
@@ -27,6 +27,12 @@ import type { CatalogEntry } from '../shared/mcp-catalog'
 import { builtinToolsByName } from './tools'
 import { companyTools } from './tools/company'
 import { calendarToolsAllowed } from '../shared/calendar/audience'
+import { musicToolsAllowed, youtubeToolAllowed } from '../shared/music/audience'
+import type { MediaSessionPort } from './media/session'
+import type { SpotifyToolPort } from './spotify/port'
+import { mediaSessionTools } from './tools/media-session'
+import { installSpotifyTool, spotifyTools } from './tools/spotify'
+import { youtubeTool } from './tools/youtube'
 import { calendarListEventsTool } from './tools/calendar'
 import { calendarWriteTools } from './tools/calendar-write'
 import { googleToolsAllowed } from '../shared/calendar/google/policy'
@@ -119,6 +125,10 @@ export interface RunContext {
   routineJudge?: RoutineJudgePort
   /** Spec 050: the calendars; the tool is offered only where `calendarToolsAllowed` says so. */
   calendars?: CalendarToolPort | null
+  /** Spec 046: the person's own Spotify login; the tools are offered only where `musicToolsAllowed` says so and it is connected. */
+  spotify?: SpotifyToolPort | null
+  /** Spec 046 Step 1: the Windows media session; the tools are offered wherever music is, and answer a failure when it is absent. */
+  media?: MediaSessionPort | null
   /** Spec 053: the write tools' port; offered only where `googleToolsAllowed` says so and an account is connected. */
   calendarsWrite?: CalendarWritePort | null
   /** Spec 036: how the run began; an unattended run with none counts as not asked for, so it gets no browser. */
@@ -209,11 +219,19 @@ export function appTools(ctx: RunContext): ToolDefinition[] {
     ...(offersFollowups({ depth: ctx.depth, unattended: ctx.unattended, hasSeat: !!ctx.company, hasHost: !!ctx.followups }) ? [followUpTool] : []),
     ...(ctx.calendars && calendarToolsAllowed({ companyAgent: !!ctx.company, subagent: ctx.depth > 0 || !!ctx.unattended, contactConversation: ctx.ownerTurn === false }) ? [calendarListEventsTool] : []),
     ...(ctx.calendarsWrite && ctx.getSettings().calendars.google.accounts.length && googleToolsAllowed({ companyAgent: !!ctx.company, subagent: ctx.depth > 0, contact: ctx.ownerTurn === false, channel: ctx.thread.channel, unattended: !!ctx.unattended }) ? calendarWriteTools : []),
+    ...(musicOffered(ctx) ? [...(youtubeOffered(ctx) ? [youtubeTool] : []), ...mediaSessionTools, ...(ctx.spotify?.connected() ? [...spotifyTools, installSpotifyTool] : [])] : []),
     ...(ctx.depth === 0 && ctx.thread.channel === 'voice' ? [endVoiceConversationTool] : []),
     ...(browserOffered(ctx) ? browserTools : []),
     ...(browserActionsOffered(ctx) ? browserActionTools : [])
   ]
 }
+
+/** Spec 046 Q31: the YouTube tool plays in Alma's browser, so it follows the browser's audience and is never given to an unattended run. */
+const youtubeOffered = (ctx: RunContext): boolean =>
+  youtubeToolAllowed({ depth: ctx.depth, unattended: !!ctx.unattended, unattendedAsked: ctx.runKind?.asked ?? false, hasSeat: !!ctx.company, channel: ctx.thread.channel, ownerTurn: ctx.ownerTurn ?? true, switchOn: true, doRun: ctx.runKind?.do === true })
+
+/** Spec 046: the music tools (YouTube for attended runs, Spotify when connected) and their guide share one audience rule. */
+const musicOffered = (ctx: Pick<RunContext, 'company' | 'ownerTurn'>): boolean => musicToolsAllowed({ companyAgent: !!ctx.company, contactConversation: ctx.ownerTurn === false })
 
 /** "Tuesday, 10/21/2026, 10:05 (America/Argentina/Buenos_Aires)": models need the local day and time to schedule. English whatever the app language: the model reads it (AC-4.3). */
 export function localNow(now = new Date()): string {
@@ -282,6 +300,7 @@ export function promptInputs(profile: AgentProfile, ctx: RunContext, canDelegate
     browser,
     channel: ctx.depth === 0 && ctx.thread.channel ? CHANNEL_GUIDES[ctx.thread.channel] : undefined,
     seat: ctx.company ? companyContext(ctx.company, ctx.getSettings()) : undefined,
+    music: musicOffered(ctx) ? musicGuide({ spotifyOffered: !!ctx.spotify?.connected(), youtubeOffered: youtubeOffered(ctx) }) : undefined,
     home: !ctx.company && ctx.home && ctx.getSettings().home.enabled ? HOME_GUIDE : undefined,
     office: profile.tools.some((t) => t.startsWith('office_')) ? OFFICE_GUIDE : undefined,
     skills,
@@ -455,6 +474,7 @@ async function runLoop(profile: AgentProfile, messages: ChatMessage[], ctx: RunC
     let notice: string | undefined
     if (turn.stopReason === 'refusal') notice = turn.stopDetail ? translate(ctx.language, 'run.refusedWith', { detail: turn.stopDetail }) : translate(ctx.language, 'run.refused')
     else if (turn.stopReason === 'max_tokens') notice = translate(ctx.language, 'run.maxTokens')
+    if (turn.notice) notice = notice ? `${notice}\n${turn.notice}` : turn.notice
 
     const assistant: ChatMessage = {
       role: 'assistant',
@@ -549,12 +569,15 @@ async function executeTool(
     // The read tool needs its port in the call too (spec 050); the write port only where the tools are offered (spec 053).
     calendars: ctx.calendars ?? undefined,
     calendarsWrite: ctx.calendarsWrite ?? undefined,
+    spotify: ctx.spotify ?? undefined,
+    media: ctx.media ?? undefined,
     inputs: ctx.inputs,
     inputOrigin: inputOriginOf({ unattended: ctx.unattended, inCompany: Boolean(ctx.company), depth: ctx.depth, channel: ctx.inputChannel }),
     followups: ctx.followups ?? undefined,
     routineJudge: ctx.routineJudge,
     sendTelegramPhoto: ctx.sendTelegramPhoto,
     runKind: ctx.runKind,
+    depth: ctx.depth,
     doNeedsPerson: ctx.doNeedsPerson,
     personTexts: ctx.runKind?.kind === 'unattended' ? [] : personTextsOf(messages),
     browserLog: browserLogOf(ctx)
@@ -600,6 +623,7 @@ async function executeTool(
     autoApprove: [...(ctx.company ? [...(profile.autoApproveTools ?? []), ...COMPANY_AUTO_APPROVE] : (profile.autoApproveTools ?? [])), ...(ctx.autoApprove ?? [])],
     preview,
     alwaysAsk: builtin?.alwaysAsk?.(input, toolContext) ?? false,
+    askNote: builtin?.alwaysAskNote,
     standing: standingOf(builtin, input, toolContext, preview),
     rememberSiteAllow: ctx.rememberSiteAllow,
     webRead: browserLogOf(ctx).read,

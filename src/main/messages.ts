@@ -4,7 +4,7 @@ import type { Language } from '../shared/i18n/language'
 import { type MessageKey, translate } from '../shared/i18n/messages'
 import type { RemoteConfirmation } from '../shared/remote/confirmations'
 import type { ConfirmationOwed } from '../shared/settings-policy'
-import type { McpServerConfig, ProviderId, Settings } from '../shared/types'
+import type { CloudProviderId, McpServerConfig, Settings } from '../shared/types'
 
 export function trayMenu(language: Language): { open: string; quit: string; tooltip: string; remoteOff: string } {
   return {
@@ -106,7 +106,7 @@ export function remoteDialog(
 }
 
 /** The providers an allowed Send files dialog covers: they join the desktop notice list (spec 031 AC-1.4). */
-export function acknowledgedProviders(confirmations: readonly RemoteConfirmation[]): ProviderId[] {
+export function acknowledgedProviders(confirmations: readonly RemoteConfirmation[]): CloudProviderId[] {
   return confirmations.flatMap((c) => (c.kind === 'attachments' ? c.providers : []))
 }
 

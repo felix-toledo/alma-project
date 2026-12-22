@@ -159,6 +159,17 @@ describe('agent loop', () => {
     expect(existsSync(join(workspace, 'x.txt'))).toBe(false)
   })
 
+  it('(061) a notice that comes with the turn lands on the assistant message, next to the loop\'s own', async () => {
+    script = () => ({ ...turn([text('hola')]), notice: 'Este modelo trabaja sin herramientas.' })
+    await start('hola')
+    expect(thread.messages.at(-1)?.notice).toBe('Este modelo trabaja sin herramientas.')
+    script = () => ({ ...turn([text('corto')], 'max_tokens'), notice: 'Aviso del proveedor.' })
+    await start('otra')
+    const joined = thread.messages.at(-1)?.notice ?? ''
+    expect(joined).toContain('Aviso del proveedor.')
+    expect(joined.split('\n').length).toBe(2)
+  })
+
   it('does not run tools from a turn cut off by max_tokens', async () => {
     settings.approvalMode = 'always-allow'
     let calls = 0

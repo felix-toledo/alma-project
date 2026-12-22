@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { InboxView, OwnerRequestView } from '../../shared/contacts/view'
 import { loginNotices } from '../../shared/oauth'
 import { firstChatNotice, reopen } from '../../shared/onboarding/flow'
+import { acceptRecommendationPatch } from '../../shared/recommendation/settings'
 import type { LinkTarget } from '../../shared/onboarding/screens'
 import type { KnowledgeStatus, McpServerStatus, PendingApproval, PublicSettings, RoutineState, TelegramStatus, WhatsAppStatus, Thread, ThreadSummary, VoiceStatus } from '../../shared/types'
 import { VoiceLayer } from './voice/VoiceLayer'
@@ -400,7 +401,7 @@ export function App(): React.JSX.Element {
   }
 
   const defaultProvider = settings?.agents.find((a) => a.id === settings.defaultAgentId)?.provider
-  const providerState = defaultProvider ? settings?.providers[defaultProvider] : undefined
+  const providerState = defaultProvider && defaultProvider !== 'ollama' ? settings?.providers[defaultProvider] : undefined
   const notice = justOnboarded && settings ? firstChatNotice({ name: settings.onboarding.profile.name, defaultAgentProviderHasKey: !!(providerState?.hasKey || providerState?.fromEnv) }) : 'none'
   const noticeText = notice === 'greeting' ? t('onboarding.greeting', { name: settings?.onboarding.profile.name ?? '' }) : notice === 'no-key' ? t('onboarding.noKeyHint') : undefined
 
@@ -516,6 +517,7 @@ export function App(): React.JSX.Element {
       {mode === 'recommendations' ? (
         <RecommendationsView
           view={recommendationPanel}
+          onEnable={() => settings && void updateSettings({ recommendations: acceptRecommendationPatch(settings.recommendations, { enabled: true }) })}
           onOpenChat={(id) => {
             setMode('chat')
             void openThread(id)

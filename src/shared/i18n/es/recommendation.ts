@@ -22,6 +22,7 @@ export const recommendation = {
   'recommendation.state.interrupted': 'Se interrumpió al reiniciar',
   'recommendation.settings.title': 'Tareas recomendadas',
   'recommendation.settings.switch': 'Que Alma me recomiende tareas',
+  'recommendation.turnOn': 'Encender',
   'recommendation.settings.spend': 'Gasto de hoy',
   'recommendation.blocked.panelFull': 'El panel está lleno.',
   'tool.browser.doNeedsPerson': 'The person is not here: this step needs them. Stop and say so; they will open this conversation and press Do again while watching.',

@@ -9,8 +9,14 @@ export interface Capture {
 
 /** Streams the microphone as 80 ms chunks of mono 16 kHz Int16 PCM (Chromium resamples to the context's rate). */
 export async function startCapture(deviceId: string, onChunk: (pcm: ArrayBuffer) => void): Promise<Capture> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { deviceId: deviceId ? { exact: deviceId } : undefined, channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+  const open = (id: string): Promise<MediaStream> =>
+    navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: id ? { exact: id } : undefined, channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    })
+  // A saved microphone that was unplugged or renamed fails with an OverconstrainedError (empty message): use the default one.
+  const stream = await open(deviceId).catch((error: Error) => {
+    if (deviceId && (error.name === 'OverconstrainedError' || error.name === 'NotFoundError')) return open('')
+    throw error
   })
   const context = new AudioContext({ sampleRate: 16000 })
   await context.audioWorklet.addModule(workletUrl)

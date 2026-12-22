@@ -32,6 +32,8 @@ export interface TurnResult {
   stopDetail?: string
   usage?: Usage
   model: string
+  /** One line the provider wants shown with the answer, already translated; the loop appends it to the message's own notice. */
+  notice?: string
 }
 
 /** Verdict from the auto-review model on one tool call. */

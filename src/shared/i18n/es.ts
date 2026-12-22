@@ -24,6 +24,8 @@ import { skills } from './es/skills'
 import { languages } from './es/languages'
 import { mail } from './es/mail'
 import { main } from './es/main'
+import { music } from './es/music'
+import { ollama } from './es/ollama'
 import { onboarding } from './es/onboarding'
 import { performance } from './es/performance'
 import { settings } from './es/settings'
@@ -39,4 +41,4 @@ import { remote } from './es/remote'
 import type { Message } from './messages'
 
 // es.ts is the source of the keys: `en` must define exactly the same ones.
-export const es = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...homeAddress, ...cameraFind, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...simulation, ...tools, ...vault, ...voice, ...remote } satisfies Record<string, Message>
+export const es = { ...ambience, ...ask, ...attach, ...browser, ...calendar, ...calendarGoogle, ...channels, ...chat, ...companies, ...common, ...contacts, ...coordinator, ...dream, ...format, ...general, ...home, ...homeAddress, ...cameraFind, ...initiative, ...recommendation, ...instructions, ...skills, ...catalog, ...languages, ...mail, ...main, ...music, ...ollama, ...onboarding, ...performance, ...routines, ...search, ...settings, ...settingsTool, ...shell, ...simulation, ...tools, ...vault, ...voice, ...remote } satisfies Record<string, Message>

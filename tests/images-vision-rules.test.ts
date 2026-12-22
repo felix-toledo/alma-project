@@ -4,7 +4,7 @@ import { en } from '../src/shared/i18n/en'
 import { es } from '../src/shared/i18n/es'
 import { acceptImagesPatch, migrateLegacyVision, omitLegacyVision, resolveVision, sanitizeImagesSettings } from '../src/shared/images/vision'
 import { acknowledgeNotice, pickVisionModel, planSeeModelSave, planSeeProvider, threadReaders } from '../src/shared/attach/readers'
-import type { AgentProfile, ProviderId, Settings } from '../src/shared/types'
+import type { AgentProfile, CloudProviderId, Settings } from '../src/shared/types'
 
 type Images = Settings['images']
 
@@ -152,9 +152,9 @@ describe('038 patching the images settings', () => {
 })
 
 describe('038 who looks (the acknowledgement gate and the fallback chain)', () => {
-  const agent = (id: string, provider: ProviderId, model = `${provider}-model`): AgentProfile => ({ ...defaultSettings().agents[0], id, provider, model })
+  const agent = (id: string, provider: CloudProviderId, model = `${provider}-model`): AgentProfile => ({ ...defaultSettings().agents[0], id, provider, model })
   // house agent h (deepseek), default agent d (xai), others a (anthropic) and z (vercel)
-  const world = (vision: Settings['images']['vision'], noticeAcknowledged: ProviderId[] = []): Settings => {
+  const world = (vision: Settings['images']['vision'], noticeAcknowledged: CloudProviderId[] = []): Settings => {
     const settings = defaultSettings()
     settings.agents = [agent('a', 'anthropic'), agent('d', 'xai'), agent('h', 'deepseek'), agent('z', 'vercel')]
     settings.defaultAgentId = 'd'
@@ -163,7 +163,7 @@ describe('038 who looks (the acknowledgement gate and the fallback chain)', () =
     settings.attachments = { noticeAcknowledged }
     return settings
   }
-  const keys = (...providers: ProviderId[]) => (provider: ProviderId) => providers.includes(provider)
+  const keys = (...providers: CloudProviderId[]) => (provider: CloudProviderId) => providers.includes(provider)
   const ALL = keys('anthropic', 'xai', 'deepseek', 'vercel', 'meta')
 
   it('AC-4.6 (038) gate table', () => {
@@ -247,9 +247,9 @@ describe('038 who looks (the acknowledgement gate and the fallback chain)', () =
 })
 
 describe('038 the notice names who looks', () => {
-  const agent = (id: string, provider: ProviderId, model = `${provider}-model`): AgentProfile => ({ ...defaultSettings().agents[0], id, provider, model })
+  const agent = (id: string, provider: CloudProviderId, model = `${provider}-model`): AgentProfile => ({ ...defaultSettings().agents[0], id, provider, model })
   // the conversation's agent `chat` answers on meta; the house agent is on deepseek; only deepseek has a key unless a test says otherwise
-  const world = (vision: Images['vision'], noticeAcknowledged: ProviderId[] = []): Settings => {
+  const world = (vision: Images['vision'], noticeAcknowledged: CloudProviderId[] = []): Settings => {
     const settings = defaultSettings()
     for (const id of ['anthropic', 'xai', 'deepseek', 'vercel', 'meta'] as const) settings.providers[id].apiKey = ''
     settings.providers.deepseek.apiKey = 'k'
@@ -299,7 +299,7 @@ describe('038 the notice names who looks', () => {
 
   it('AC-4.4 (038) the notice and the look name the same provider for every outcome', () => {
     const env = { META_API_KEY: 'k' }
-    const hasKey = (settings: Settings) => (p: ProviderId) => !!settings.providers[p].apiKey || (p === 'meta' && !!env.META_API_KEY)
+    const hasKey = (settings: Settings) => (p: CloudProviderId) => !!settings.providers[p].apiKey || (p === 'meta' && !!env.META_API_KEY)
     const outcomes: Images['vision'][] = [
       { provider: 'xai', model: 'grok-4' }, // typed
       { provider: 'xai', model: '' }, // provider only
@@ -307,7 +307,7 @@ describe('038 the notice names who looks', () => {
       { provider: '', model: '' } // automatic
     ]
     for (const vision of outcomes) {
-      for (const acknowledged of [[], ['xai', 'deepseek']] as ProviderId[][]) {
+      for (const acknowledged of [[], ['xai', 'deepseek']] as CloudProviderId[][]) {
         const settings = world(vision, acknowledged)
         const named = threadReaders(settings, thread, true, env)
         const look = resolveVision(settings, hasKey(settings))
@@ -432,7 +432,7 @@ describe('038 carrying the old Casa setting over', () => {
   })
 
   it('AC-4.8 (038) planSeeProvider asks only for an unacknowledged provider and saves provider, empty model and acknowledgement in one patch', () => {
-    const current = (noticeAcknowledged: ProviderId[], vision: Images['vision'] = { provider: 'anthropic', model: 'claude-x' }) => ({
+    const current = (noticeAcknowledged: CloudProviderId[], vision: Images['vision'] = { provider: 'anthropic', model: 'claude-x' }) => ({
       images: { provider: 'openai', model: 'gpt-image-1', vision } as Images,
       attachments: { noticeAcknowledged }
     })
@@ -452,7 +452,7 @@ describe('038 carrying the old Casa setting over', () => {
     expect('attachments' in quiet.patch).toBe(false)
 
     // "Automatic" never asks and clears both fields
-    for (const acknowledged of [[], ['xai']] as ProviderId[][]) {
+    for (const acknowledged of [[], ['xai']] as CloudProviderId[][]) {
       const auto = planSeeProvider(current(acknowledged), '')
       expect(auto.ask).toBe(false)
       expect(auto.needsModel).toBe(false)
@@ -467,7 +467,7 @@ describe('038 carrying the old Casa setting over', () => {
   })
 
   it('AC-1.3 (038) changing a provider clears the model in the patch', () => {
-    const settings = { images: { provider: 'meta', model: '', vision: { provider: 'anthropic', model: 'claude-x' } } as Images, attachments: { noticeAcknowledged: ['anthropic', 'xai'] as ProviderId[] } }
+    const settings = { images: { provider: 'meta', model: '', vision: { provider: 'anthropic', model: 'claude-x' } } as Images, attachments: { noticeAcknowledged: ['anthropic', 'xai'] as CloudProviderId[] } }
     // another provider: the model leaves with the old provider
     expect(planSeeProvider(settings, 'xai').patch.images.vision).toEqual({ provider: 'xai', model: '' })
     // the same provider picked again: also saved empty (a new pick starts without a model)
@@ -476,7 +476,7 @@ describe('038 carrying the old Casa setting over', () => {
   })
 
   it('AC-4.8 (038) a provider with no rule needs a model before it can be confirmed (owner decision on G5)', () => {
-    const settings = { images: base(), attachments: { noticeAcknowledged: [] as ProviderId[] } }
+    const settings = { images: base(), attachments: { noticeAcknowledged: [] as CloudProviderId[] } }
     for (const provider of ['deepseek', 'vercel'] as const) {
       const empty = planSeeProvider(settings, provider)
       expect(empty.ask, provider).toBe(true)
@@ -494,9 +494,9 @@ describe('038 carrying the old Casa setting over', () => {
   })
 
   it('AC-4.8 (038) the dialog opens for an unacknowledged provider and, even if acknowledged, for one that still needs a model (G5)', () => {
-    const settings = (noticeAcknowledged: ProviderId[]) => ({ images: base(), attachments: { noticeAcknowledged } })
+    const settings = (noticeAcknowledged: CloudProviderId[]) => ({ images: base(), attachments: { noticeAcknowledged } })
     // [provider, acknowledged, typed model] -> [dialog, Confirm disabled]
-    const table: [ProviderId | '', boolean, string, boolean, boolean][] = [
+    const table: [CloudProviderId | '', boolean, string, boolean, boolean][] = [
       ['xai', false, '', true, false], // asks, can confirm at once
       ['xai', true, '', false, false], // already acknowledged and finds its own model: saved with no dialog
       ['deepseek', false, '', true, true], // asks and a model is required
@@ -520,7 +520,7 @@ describe('038 carrying the old Casa setting over', () => {
   })
 
   it('AC-4.8 (038) saving the typed model goes through the same gate as picking the provider (a typed pair is never used before the dialog)', () => {
-    const settings = (noticeAcknowledged: ProviderId[]) => ({ images: base(), attachments: { noticeAcknowledged } })
+    const settings = (noticeAcknowledged: CloudProviderId[]) => ({ images: base(), attachments: { noticeAcknowledged } })
     // held: a provider chosen but not acknowledged, then a model typed and saved -> the dialog, nothing written yet
     for (const provider of ['xai', 'anthropic', 'meta', 'deepseek'] as const) expect(planSeeModelSave(settings([]), provider, 'some-model').action, provider).toBe('confirm')
     // acknowledged: one direct patch with the trimmed model and no acknowledgement
@@ -530,7 +530,7 @@ describe('038 carrying the old Casa setting over', () => {
     // a rule provider cleared back to "find it yourself" is allowed
     expect(planSeeModelSave(settings(['xai']), 'xai', '').action).toBe('apply')
     // no rule and no model is blocked, acknowledged or not, whitespace included
-    for (const ack of [[], ['deepseek', 'vercel']] as ProviderId[][]) {
+    for (const ack of [[], ['deepseek', 'vercel']] as CloudProviderId[][]) {
       for (const provider of ['deepseek', 'vercel'] as const) for (const model of ['', '   ']) expect(planSeeModelSave(settings(ack), provider, model).action, `${provider} ${JSON.stringify(model)}`).toBe('blocked')
     }
     // a model that looks like an API key is never saved

@@ -15,10 +15,15 @@ import type { MessageAttachment } from './attach/compose'
 import type { RefusalReason } from './attach/rules'
 import type { PresenceEvent } from './presence'
 import type { ChatSettings } from './chat/toolActivity'
-import type { BrowserActionRequest, BrowserHostRequest } from './browser/host'
+import type { BrowserActionRequest, BrowserHostRequest, BrowserRun } from './browser/host'
 import type { BrowserSettings } from './browser/settings'
 import type { BrowserSubmitView } from './browser/submit'
 import type { CalendarSettings } from './calendar/settings'
+import type { SpotifySettings } from './spotify/settings'
+import type { OllamaSettings } from './ollama/settings'
+import type { PullEvent } from './ollama/progress'
+import type { OllamaStatus } from './ollama/status'
+import type { OllamaConfirmRequest, OllamaRequest } from './ollama/types'
 import type { CalendarColor } from './calendar/types'
 import type { CalendarCardView } from './calendar/google/card'
 import type { GoogleAccess } from './calendar/google/types'
@@ -38,7 +43,10 @@ import type { ContactsSettings } from './contacts/settings'
 import type { InitiativeStatusView } from './initiative/status'
 import type { FlowStep,HomeEngineStatus, HomePlan, HomeSettings, HomeSnapshot, JudgmentRule, CameraWatch, HomeAutomation } from './home'
 
-export type ProviderId = 'anthropic' | 'xai' | 'deepseek' | 'vercel' | 'meta'
+export type ProviderId = 'anthropic' | 'xai' | 'deepseek' | 'vercel' | 'meta' | 'ollama'
+
+/** The providers that are a cloud service: they need a key, and every list that is not an agent's own choice takes this type (spec 061 AC-4.9). */
+export type CloudProviderId = Exclude<ProviderId, 'ollama'>
 
 /** The four approval modes of the approval-mode switcher. */
 export type ApprovalMode = 'needs-approval' | 'auto-review' | 'always-allow' | 'blocked'
@@ -71,7 +79,7 @@ export type ImageProviderId = 'xai' | 'openai' | 'meta'
 
 /** The provider and model that look at pictures (spec 038); '' = not set, an empty model = "the newest that can see". */
 export interface VisionChoice {
-  provider: ProviderId | ''
+  provider: CloudProviderId | ''
   model: string
 }
 
@@ -365,7 +373,7 @@ export interface Settings {
   defaultAgentId: string
   agents: AgentProfile[]
   approvalMode: ApprovalMode
-  autoReview: { provider: ProviderId; model: string; instructions: string }
+  autoReview: { provider: CloudProviderId; model: string; instructions: string }
   /** Tool names that skip approval ("Siempre permitir"). */
   alwaysAllowTools: string[]
   mcpServers: Record<string, McpServerConfig>
@@ -379,7 +387,7 @@ export interface Settings {
   /** Conversations untouched for this many days are deleted; 0 keeps them. */
   privacy: { threadRetentionDays: number }
   /** Providers the person was already told receive attached content (spec 030 AC-3.1). */
-  attachments: { noticeAcknowledged: ProviderId[] }
+  attachments: { noticeAcknowledged: CloudProviderId[] }
   /** What the chat draws of the tools Alma uses (spec 040). */
   chat: ChatSettings
   /** The nightly dream (spec 033): on by default (owner), with a nightly cost cap in USD. */
@@ -394,6 +402,10 @@ export interface Settings {
   recommendations: RecommendationSettings
   /** The calendar registry (spec 050): no address in it, those are sealed in the credential store. */
   calendars: CalendarSettings
+  /** The person's own Spotify app (spec 046): only the client id; tokens are sealed in the credential store. Only the coordinator writes it. */
+  spotify: SpotifySettings
+  /** The local model server (spec 061): whether it is installed and the chosen default model. Only the coordinator writes it. */
+  ollama: OllamaSettings
   /** Trusted contacts per number (spec 043); a chat never edits it. */
   contacts: ContactsSettings
   /** First-run onboarding progress (spec 042): screen ids and non-secret answers only. */
@@ -883,6 +895,15 @@ export type CoordinatorRequest =
   | { method: 'calendar.google.disconnect'; account: string }
   | { method: 'calendar.google.reconnect'; account: string; access?: GoogleAccess }
   | { method: 'calendar.google.cancel' }
+  /** The Spotify account (spec 046). The client id is not a secret; tokens never travel to the window. */
+  | OllamaRequest
+  | { method: 'spotify.status' }
+  | { method: 'spotify.saveClient'; clientId: string }
+  | { method: 'spotify.connect' }
+  | { method: 'spotify.cancel' }
+  | { method: 'spotify.disconnect' }
+  /** The Step 1 line of the Music tab: which apps have a Windows media session (spec 046). */
+  | { method: 'media.status' }
   /** Starts a login in the system browser; the only way one starts (spec 051 BR-3). */
   | { method: 'mcp.login'; name: string }
   | { method: 'mcp.logout'; name: string }
@@ -1094,6 +1115,9 @@ export type LiveEvent =
   | { type: 'voice.play'; playback: VoicePlayback; last: boolean }
   /** Stop playing immediately (barge-in). */
   | { type: 'voice.stop' }
+  /** The local model server's status and a model download under way (spec 061); `pull: null` = none. */
+  | { type: 'ollama.status'; status: OllamaStatus }
+  | { type: 'ollama.pull'; pull: PullEvent | null }
   | { type: 'home.engine'; status: HomeEngineStatus }
   | { type: 'home.snapshot'; snapshot: HomeSnapshot }
   | { type: 'home.plan'; plan: HomePlan }
@@ -1140,6 +1164,8 @@ export type ParentToCoordinator =
 /** Things only the main process can do for the coordinator: it owns windows and the browser session. */
 export type HostRequest =
   | BrowserHostRequest
+  /** The native confirmation before Alma downloads and runs the local model server (spec 061 BR-2); main derives host, file and version itself. */
+  | OllamaConfirmRequest
   /** The approval card was the person's gate; main validates again and never trusts the model's patch. Reply message: 'applied', 'invalid:<code>' or 'noWindow' (spec 056 §3.7). */
   | { action: 'skills.apply'; change: SkillChange; origin: { tool: string; threadId: string } }
   | BrowserActionRequest
@@ -1155,13 +1181,27 @@ export type HostRequest =
   | { action: 'remote.confirm'; kind: 'pair' | 'serve' | 'revokeAll'; params: Record<string, string> }
   /** Opens one fixed page in the browser (spec 026 AC-2.2); main chooses the URL, never the coordinator. */
   | { action: 'remote.open'; target: 'tailscale-download' | 'tailscale-terms' }
+  /** Opens a YouTube search in the default browser (spec 046 BR-12); main opens it only if `url` is exactly the fixed search. */
+  | { action: 'youtube.open'; url: string }
+  /** Plays the first organic YouTube result in Alma's own browser (spec 046 group 7); the reply `message` is JSON `{ ok, playing, title }` or `{ ok: false, reason }`. `run` is the coordinator's own fact, never the model's. */
+  | { action: 'youtube.play'; query: string; run: BrowserRun }
+  /** Ends the step of the YouTube flow that runs for this thread, when the run was cancelled after the start; the page is left as it is (AC-7.6). */
+  | { action: 'youtube.play.cancel'; threadId: string }
+  /** Opens the Spotify app by its constant address (spec 046 AC-5.7): no field, so no model text can reach it. */
+  | { action: 'spotify.launch' }
+  /** Read-only check of the Spotify app and winget (spec 046 AC-6.1); the reply `message` is JSON `{ install, winget }`. */
+  | { action: 'spotify.state' }
+  /** Installs Spotify with winget (spec 046 AC-6.3): no field, the package and the flags are constants of the shared rules. The reply `message` is a reason code on a failure. */
+  | { action: 'spotify.install' }
+  /** Ends the winget process an install started, when the run was cancelled after the start (AC-6.13). */
+  | { action: 'spotify.install.cancel' }
   /** The OS network flag, no probe (spec 026 PD-13). */
   | { action: 'net.online' }
   /** Opens a stored attachment with the system app (spec 030 BR-25); main re-checks the store root and the type. */
   | { action: 'attachment.open'; path: string }
   /** OAuth login (spec 051, ADR 0024). The reply `message` is JSON: see `OAuthHostReply`. */
   | { action: 'oauth.listen'; loginId: string; port: 'any' | number }
-  | { action: 'oauth.authorize'; loginId: string; url: string; state: string; serverUrl: string }
+  | { action: 'oauth.authorize'; loginId: string; url: string; state: string; serverUrl: string; strictState?: boolean }
   | { action: 'oauth.cancel'; loginId: string }
   /** Sealed credential slots; the reply `message` of `credential.get` is the opened JSON text, `ok: false` when there is none. */
   | { action: 'credential.get'; slot: string }
@@ -1185,7 +1225,7 @@ export type HostRequest =
 export type OAuthHostReply =
   | { ok: true; redirectUrl: string }
   | { ok: true; code: string }
-  | { ok: false; reason: 'port-busy' | 'denied' | 'timed-out' | 'cancelled' | 'browser-failed' | 'bad-url' }
+  | { ok: false; reason: 'port-busy' | 'denied' | 'timed-out' | 'cancelled' | 'browser-failed' | 'bad-url' | 'bad-state' }
 
 /** A request for input as the desktop card shows it (spec 054). */
 export interface InputRequestView {

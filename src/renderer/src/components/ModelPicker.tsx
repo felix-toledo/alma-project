@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { CLAUDE_MODELS, isChatModel, PROVIDER_NAMES } from '../../../shared/defaults'
-import type { AgentProfile, ModelChoice, ProviderId, PublicSettings } from '../../../shared/types'
+import type { AgentProfile, ModelChoice, CloudProviderId, PublicSettings } from '../../../shared/types'
 import { useT } from '../i18n/useT'
 import { request } from '../lib/coordinator'
 
-const ORDER: ProviderId[] = ['meta', 'anthropic', 'xai', 'deepseek', 'vercel']
-const listed = new Map<ProviderId, Promise<string[]>>()
+const ORDER: CloudProviderId[] = ['meta', 'anthropic', 'xai', 'deepseek', 'vercel']
+const listed = new Map<CloudProviderId, Promise<string[]>>()
 
 /** Model ids of a provider, asked once per session (Claude's are built in). */
-function modelsOf(provider: ProviderId): Promise<string[]> {
+function modelsOf(provider: CloudProviderId): Promise<string[]> {
   if (provider === 'anthropic') return Promise.resolve(CLAUDE_MODELS)
   let ids = listed.get(provider)
   if (!ids) {
@@ -26,7 +26,7 @@ const keyOf = (c: ModelChoice): string => `${c.provider}|${c.model}`
 /** "Who answers": the model of this conversation, over the agent's own. */
 export function ModelPicker({ settings, agent, value, disabled, onChange }: { settings: PublicSettings; agent?: AgentProfile; value?: ModelChoice; disabled: boolean; onChange(choice: ModelChoice | null): void }): React.JSX.Element {
   const t = useT()
-  const [models, setModels] = useState<Partial<Record<ProviderId, string[]>>>({})
+  const [models, setModels] = useState<Partial<Record<CloudProviderId, string[]>>>({})
   useEffect(() => {
     for (const provider of ORDER) {
       const { hasKey, fromEnv } = settings.providers[provider]
@@ -48,7 +48,7 @@ export function ModelPicker({ settings, agent, value, disabled, onChange }: { se
         disabled={disabled}
         onChange={(e) => {
           const [provider, ...rest] = e.target.value.split('|')
-          onChange(e.target.value ? { provider: provider as ProviderId, model: rest.join('|') } : null)
+          onChange(e.target.value ? { provider: provider as CloudProviderId, model: rest.join('|') } : null)
         }}
       >
         <option value="">{agent ? t('model.agentDefault', { name: agent.name, provider: PROVIDER_NAMES[agent.provider], model: agent.model || t('model.auto') }) : t('model.noAgent')}</option>

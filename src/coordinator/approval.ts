@@ -1,5 +1,5 @@
 import type { AgentProfile, Language, LiveEvent, PendingApproval, ProviderId, Settings, ToolText } from '../shared/types'
-import { translate } from '../shared/i18n/messages'
+import { translate, type MessageKey } from '../shared/i18n/messages'
 import { APPROVAL_INPUT_LIMIT, canAnswerFrom, type AnswerChannel } from '../shared/companyAuthoring'
 import { autoReviewPrompt, BOSS_SYSTEM, bossReviewPrompt, REVIEW_SYSTEM } from './prompts/review'
 import { getProvider } from './providers'
@@ -119,6 +119,8 @@ export interface AuthorizationRequest {
   rememberSiteAllow?(entry: { host: string; kind: 'submit' | 'upload' }): void
   /** The tool says this call must ask the person, whatever the mode, the reviewer or any stored allowance (spec 041 BR-8). */
   alwaysAsk?: boolean
+  /** The note of that card, when the tool has its own (spec 046 AC-6.2); the settings note otherwise. */
+  askNote?: MessageKey
   /** Spec 036 AC-5.6: this run has read web pages, so the card says so. */
   webRead?: boolean
   signal: AbortSignal
@@ -218,7 +220,7 @@ export async function authorize(request: AuthorizationRequest): Promise<Authoriz
   // Spec 079 BR-3: a rehearsal sends nothing, whatever the mode, the rules or the reviewer say.
   if (request.testMode && request.risk === 'publish') return deny(language, 'testMode')
   // Before every allowance: a call that widens what agents may do is never covered by "Always allow", the mode or the reviewer.
-  if (request.alwaysAsk) return askUser(request, false, translate(language, 'settingsTool.sensitiveNote'), false)
+  if (request.alwaysAsk) return askUser(request, false, translate(language, request.askNote ?? 'settingsTool.sensitiveNote'), false)
   if (request.risk === 'memory') return { allowed: true, note: translate(language, 'approval.note.memory') }
   if (request.risk === 'home') return { allowed: true, note: translate(language, 'approval.note.home') }
   // Spec 037 BR-1: clicking and typing never ask and never reach a reviewer; «Solo lectura» denied them above.

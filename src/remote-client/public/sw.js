@@ -12,7 +12,7 @@
 // v12: a paired phone no longer re-runs the spent pairing fragment, a refused token is renewed instead of wiping the key, a lost relay handshake is retried, and the pairing screen has Retry.
 // v14: the install screen offers an Install app button where the browser allows it, and the manifest ships the Android icons (spec 045).
 // v15: an initiative's push shows its own fixed text (spec 035).
-const SHELL = 'alma-shell-v15'
+const SHELL = 'alma-shell-v16'
 const CORE = ['./', './index.html', './manifest.webmanifest', './logo.svg']
 
 self.addEventListener('install', (event) => {

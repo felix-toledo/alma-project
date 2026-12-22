@@ -1,4 +1,5 @@
 // Agent coordinator: runs in an Electron utilityProcess and talks to renderers over MessagePorts.
+import { hostname } from 'node:os'
 import type { MessagePortMain } from 'electron'
 import { audit, initAudit } from '../shared/audit'
 import { runKindOf } from '../shared/browser/offers'
@@ -41,6 +42,17 @@ import { GoogleAccountsService } from './calendar/google/accounts-service'
 import { createGoogleCalendarApi } from './calendar/google/api'
 import { createGoogleAuth } from './calendar/google/auth'
 import { createGoogleSource } from './calendar/google/source'
+import { SpotifySaveClientRequestSchema } from '../shared/spotify/request'
+import { MEDIA_TIMEOUT_MS, createMediaSessionPort, realPowerShellRun } from './media/powershell'
+import { toMediaStatus } from './media/session'
+import { abortableSleep, createSpotifyApi } from './spotify/api'
+import { createSpotifyAuth } from './spotify/auth'
+import { hostSpotifyPort } from './spotify/host-port'
+import { createSpotifyPort } from './spotify/port'
+import { createSpotifyService } from './spotify/service'
+import { createOllamaDeps } from './ollama/real'
+import { handleOllamaRequest } from './ollama/requests'
+import { OllamaServer } from './ollama/server'
 import { createWritePort } from './calendar/google/write-port'
 import { shouldNotifyReconnect } from '../shared/calendar/google/status'
 import { calendarExport } from '../shared/calendar/export'
@@ -133,7 +145,7 @@ import { WorkerEmbedder } from './knowledge/embedder'
 import { RoutineJudge } from './routines/judge'
 import { McpManager } from './mcp'
 import { hostOAuthPort, mcpConnectPort, mcpToolPort } from './mcp-oauth'
-import { getProvider } from './providers'
+import { getProvider, useLocalServer } from './providers'
 import { RoutineRunner } from './routines'
 import { isUntitled, ThreadStore, summarize, untitledTitle } from './store'
 import { imageDataUrl } from './tools/media'
@@ -182,6 +194,8 @@ const routineJudge = new RoutineJudge({
 /** Conversations with a run the person started themselves: what "busy" means for the desktop (spec 035 Q10). */
 const personRuns = new Set<string>()
 let dataDir = ''
+/** The local model server (spec 061): built at init from files only, so nothing is downloaded or started at launch (AC-5.3). */
+let ollama: OllamaServer
 let catalog: CatalogEntry[] = []
 let embedder: WorkerEmbedder | null = null
 let knowledge: KnowledgeBase | null = null
@@ -268,6 +282,21 @@ const quiet = quietForPhoneRuns((threadId) => remote?.startedByPhone(threadId) ?
 const calendarCredentials = hostCalendarCredentials((request) => host.request(request))
 const googleAuth = createGoogleAuth({ host: hostOAuthPort((request) => host.request(request)), credentials: calendarCredentials, fetch: (url, init) => fetch(url, init), clientId: () => settings.calendars.google.clientId, now: () => Date.now(), newId: () => crypto.randomUUID() })
 const googleApi = createGoogleCalendarApi({ fetch: (url, init) => fetch(url, init) })
+// The person's own Spotify login (spec 046): the same loopback and sealed store as the Google account, with no client secret.
+let spotifyConnected = false
+const spotifyAuth = createSpotifyAuth({ host: hostOAuthPort((request) => host.request(request)), credentials: calendarCredentials, fetch: (url, init) => fetch(url, init), clientId: () => settings.spotify.clientId, now: () => Date.now(), newId: () => crypto.randomUUID() })
+const spotifyApi = createSpotifyApi({ auth: spotifyAuth, fetch: (url, init) => fetch(url, init), sleep: abortableSleep })
+const spotifyPort = createSpotifyPort({ api: spotifyApi, connected: () => spotifyConnected, launch: { host: hostSpotifyPort((request) => host.request(request)), sleep: abortableSleep, computerName: () => hostname() } })
+const spotifyService = createSpotifyService({
+  auth: spotifyAuth,
+  clientId: () => settings.spotify.clientId,
+  saveClientId: (clientId) => patchSettings({ spotify: { clientId } }),
+  persistent: () => calendarCredentials.persistent(),
+  audit,
+  setConnected: (on) => void (spotifyConnected = on)
+})
+// The Windows media session (spec 046 Step 1): no account, one fixed PowerShell script behind a port.
+const mediaPort = createMediaSessionPort({ run: realPowerShellRun, platform: process.platform })
 const reconnectNoticed = new Set<string>()
 // One desktop notice per account until it is reconnected or removed (spec 053 AC-3.2, Q16).
 function notifyReconnect(account: { id: string; address: string }): void {
@@ -507,6 +536,9 @@ function startRun(threadId: string, text: string, options: { noAsk?: boolean; au
     calendars,
     // The write tools: `googleToolsAllowed` decides who is offered them (spec 053 AC-5.9).
     calendarsWrite: calendarWrite,
+    // `musicToolsAllowed` and the login decide who is offered the Spotify tools (spec 046 AC-3.9).
+    spotify: spotifyPort,
+    media: mediaPort,
     sendTelegramPhoto: (jpeg, caption) => telegram.notifyPhoto(jpeg, caption),
     summarise: (texts) => summariseExternal(summariserDeps(), texts, controller.signal),
     onUsage: company
@@ -1844,6 +1876,36 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
     case 'calendar.google.cancel':
       googleAuth.cancel()
       return null
+    case 'ollama.status':
+    case 'ollama.install':
+    case 'ollama.update':
+    case 'ollama.cancel':
+    case 'ollama.start':
+    case 'ollama.stop':
+    case 'ollama.test':
+    case 'ollama.models':
+    case 'ollama.pull':
+    case 'ollama.pullCancel':
+    case 'ollama.remove':
+    case 'ollama.setDefault':
+    case 'ollama.uninstall':
+      return handleOllamaRequest(ollama, request)
+    case 'spotify.status':
+      return spotifyService.status()
+    case 'spotify.saveClient': {
+      const input = SpotifySaveClientRequestSchema.safeParse(request)
+      return input.success ? spotifyService.saveClientId(input.data.clientId) : { ok: false, error: 'malformed-id' }
+    }
+    case 'spotify.connect':
+      return spotifyService.connect()
+    case 'spotify.cancel':
+      spotifyService.cancel()
+      return null
+    case 'spotify.disconnect':
+      await spotifyService.disconnect()
+      return null
+    case 'media.status':
+      return mediaPort.sessions(AbortSignal.timeout(MEDIA_TIMEOUT_MS + 1000)).then(toMediaStatus, () => ({ failed: true }))
     case 'calendar.setSource':
       patchSettings({ calendars: { ...settings.calendars, source: request.on } })
       if (!request.on) calendars.dispose()
@@ -1866,6 +1928,8 @@ async function handle(request: CoordinatorRequest): Promise<unknown> {
       mcp.cancelLogin(request.name)
       return mcp.statuses()
     case 'models.list':
+      // Never starts the server: a stopped one answers with an error that says so (AC-4.6)
+      if (request.provider === 'ollama') return (await ollama.models(AbortSignal.timeout(15_000))).map((m) => m.name).sort()
       return (await getProvider(request.provider, settings).listModels()).sort()
     case 'images.models':
       return listImageModels(settings, request.provider)
@@ -2130,6 +2194,20 @@ process.parentPort.on('message', (event) => {
       packaged = message.packaged
       defaultVaultPath = message.defaultVaultPath
       initAudit(dataDir, 'coordinator')
+      ollama = new OllamaServer(
+        createOllamaDeps({
+          dataDir,
+          settings: () => settings,
+          patchSettings: (patch) => patchSettings(patch),
+          host,
+          emit: (event) => broadcast(event),
+          secrets: () => Object.values(settings.providers).flatMap((p) => ('apiKey' in p && typeof p.apiKey === 'string' ? [p.apiKey] : []))
+        })
+      )
+      ollama.reconcile()
+      useLocalServer(ollama)
+      // The tools are offered only while a login is stored (spec 046 AC-3.9); the service keeps it current after this.
+      void spotifyAuth.account().then((account) => void (spotifyConnected = !!account)).catch(() => {})
       protectFolder(join(dataDir, 'skills'))
       searchSpend = new SearchSpendStore(join(dataDir, 'search-spend.json'))
       attachments = new AttachmentStore(inboxDir(), { opened: (id, at) => store.markOpened(id, at), log: attachmentLog(audit) })
@@ -2217,6 +2295,8 @@ process.parentPort.on('message', (event) => {
     case 'settings':
       settings = message.settings
       if (!settings.recommendations.enabled) stopRecommendationPass?.()
+      // The panel says "off" from these settings, so it is told again when they change.
+      if (recommendations) broadcast({ type: 'recommendation.panel', view: recommendations.view() })
       dream?.settingsChanged()
       presence?.consumersChanged()
       applyRetention()
@@ -2297,6 +2377,7 @@ const shutdown = (): void => {
     telegram.stop(),
     voice?.close(),
     home?.stop(),
+    ollama?.shutdown(),
     tailscaleController?.unserve(),
     remote?.stop()
   ]).finally(() => process.exit(0))

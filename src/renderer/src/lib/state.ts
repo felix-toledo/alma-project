@@ -191,6 +191,9 @@ function applyEvent(state: AppState, event: LiveEvent): AppState {
     case 'company.simulation':
     case 'company.whatsapp':
     // The Casa view keeps its own state (useHome).
+    // The Providers card keeps its own state (spec 061).
+    case 'ollama.status':
+    case 'ollama.pull':
     case 'home.engine':
     case 'home.snapshot':
     case 'home.plan':

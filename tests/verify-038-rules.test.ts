@@ -15,18 +15,18 @@ import {
   seeCandidates
 } from '../src/shared/images/models'
 import { acceptImagesPatch, migrateLegacyVision, omitLegacyVision, resolveVision, sanitizeImagesSettings } from '../src/shared/images/vision'
-import type { ImageProviderId, ProviderId, Settings, VisionChoice } from '../src/shared/types'
+import type { ImageProviderId, CloudProviderId, ProviderId, Settings, VisionChoice } from '../src/shared/types'
 
 // Independent verification of spec 038, pure logic. Written from spec.md only.
 
-const PROVIDERS = Object.keys(PROVIDER_NAMES) as ProviderId[]
+const PROVIDERS = (Object.keys(PROVIDER_NAMES) as ProviderId[]).filter((p): p is CloudProviderId => p !== 'ollama')
 
 function permutations<T>(items: T[]): T[][] {
   if (items.length <= 1) return [items]
   return items.flatMap((item, i) => permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [item, ...rest]))
 }
 
-const withVision = (vision: VisionChoice, acked: ProviderId[] = [], over: Partial<Settings> = {}): Settings => {
+const withVision = (vision: VisionChoice, acked: CloudProviderId[] = [], over: Partial<Settings> = {}): Settings => {
   const s = defaultSettings('en')
   return { ...s, images: { ...s.images, vision }, attachments: { noticeAcknowledged: acked }, ...over }
 }
@@ -209,26 +209,27 @@ describe('AC-2.7 / BR-4 (038 verify) the creation classification', () => {
 // The gate (BR-14, AC-4.6, AC-4.7, AC-2.9), against an oracle written from the spec text and the pre-change chain.
 // ---------------------------------------------------------------------------------------------------------------------
 
-const KEY_SETS: ProviderId[][] = [[], ['meta'], ['xai'], ['deepseek'], ['anthropic'], ['vercel', 'deepseek'], PROVIDERS]
+const KEY_SETS: CloudProviderId[][] = [[], ['meta'], ['xai'], ['deepseek'], ['anthropic'], ['vercel', 'deepseek'], PROVIDERS]
 
-function chain(s: Settings, keyed: (p: ProviderId) => boolean): { provider: ProviderId; model: string } {
+function chain(s: Settings, keyed: (p: CloudProviderId) => boolean): { provider: CloudProviderId; model: string } {
   const house = s.agents.find((a) => a.id === s.home.agentId)
   const dflt = s.agents.find((a) => a.id === s.defaultAgentId)
-  for (const a of [house, dflt, ...s.agents]) if (a && keyed(a.provider)) return { provider: a.provider, model: a.model }
-  return { provider: s.agents[0].provider, model: s.agents[0].model }
+  // the agents of these cases never use the local server
+  for (const a of [house, dflt, ...s.agents]) if (a && keyed(a.provider as CloudProviderId)) return { provider: a.provider as CloudProviderId, model: a.model }
+  return { provider: s.agents[0].provider as CloudProviderId, model: s.agents[0].model }
 }
 
 describe('BR-14 (038 verify) the acknowledgement gate, every combination', () => {
   it('AC-4.6 (038 verify) provider x model x acknowledged x keys x house agent, against the oracle', () => {
     let cases = 0
-    for (const provider of ['', ...PROVIDERS] as (ProviderId | '')[]) {
+    for (const provider of ['', ...PROVIDERS] as (CloudProviderId | '')[]) {
       for (const model of ['', 'some-model']) {
         for (const acked of [false, true]) {
           for (const keys of KEY_SETS) {
             for (const houseAgent of ['', 'grok', 'nope']) {
               const base = withVision({ provider, model }, acked && provider ? [provider] : [])
               const s: Settings = { ...base, home: { ...base.home, agentId: houseAgent } }
-              const keyed = (p: ProviderId): boolean => keys.includes(p)
+              const keyed = (p: CloudProviderId): boolean => keys.includes(p)
               const got = resolveVision(s, keyed)
               const label = JSON.stringify({ provider, model, acked, keys, houseAgent })
               if (provider && model) expect(got, label).toEqual({ provider, model, via: 'chosen' })
@@ -325,7 +326,7 @@ describe('BR-14 (038 verify) the acknowledgement gate, every combination', () =>
 
 describe('AC-4.1 / AC-4.2 / AC-4.4 (038 verify) the notice names who the look would use', () => {
   it('AC-4.4 (038 verify) pickVisionModel, threadReaders and resolveVision agree for every combination', () => {
-    for (const provider of ['', ...PROVIDERS] as (ProviderId | '')[]) {
+    for (const provider of ['', ...PROVIDERS] as (CloudProviderId | '')[]) {
       for (const model of ['', 'm']) {
         for (const acked of [false, true]) {
           for (const keys of KEY_SETS) {
@@ -379,7 +380,7 @@ describe('AC-4.1 / AC-4.2 / AC-4.4 (038 verify) the notice names who the look wo
 })
 
 describe('AC-4.8 (038 verify) planSeeProvider', () => {
-  const plan = (provider: ProviderId | '', model = '', acked: ProviderId[] = [], vision: VisionChoice = { provider: '', model: '' }) => {
+  const plan = (provider: CloudProviderId | '', model = '', acked: CloudProviderId[] = [], vision: VisionChoice = { provider: '', model: '' }) => {
     const s = withVision(vision, acked)
     return { s, ...planSeeProvider(s, provider, model) }
   }
@@ -445,7 +446,7 @@ describe('AC-4.8 (038 verify) planSeeProvider', () => {
     const b = acknowledgeNotice(a, ['xai', 'meta'])
     expect(b.noticeAcknowledged.sort()).toEqual(a.noticeAcknowledged.sort())
     // an unknown id is dropped
-    expect(acknowledgeNotice({ noticeAcknowledged: [] }, ['openai' as ProviderId, 'ghost' as ProviderId]).noticeAcknowledged).toEqual([])
+    expect(acknowledgeNotice({ noticeAcknowledged: [] }, ['openai' as CloudProviderId, 'ghost' as CloudProviderId]).noticeAcknowledged).toEqual([])
   })
 
   it('AC-4.8 (038 verify) cancel = nothing changes: planning does not mutate the settings it is given', () => {

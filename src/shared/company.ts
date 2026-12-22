@@ -77,7 +77,9 @@ export const PRICES: Record<ProviderId, { input: number; output: number; cacheRe
   // The gateway bills each model at its own price; this is a Sonnet-class guess.
   vercel: { input: 3, output: 15, cacheRead: 0.3 },
   // Muse Spark 1.3 (standard); Wonder costs more.
-  meta: { input: 1.25, output: 4.25, cacheRead: 0.15 }
+  meta: { input: 1.25, output: 4.25, cacheRead: 0.15 },
+  // Runs on the person's own PC (spec 061 AC-4.10)
+  ollama: { input: 0, output: 0, cacheRead: 0 }
 }
 
 /** USD for a usage at a price per million tokens; the dream prices its economy models with it too (spec 033). */

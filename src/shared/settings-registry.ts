@@ -22,6 +22,10 @@ export const SECTION_STATUS: Record<keyof Settings, 'registry' | 'secret' | 'exc
   routines: 'excluded',
   // Spec 050 (041 Q2): the registry holds the person's calendars, and adding one means holding a secret address.
   calendars: 'excluded',
+  // Spec 046: the client id decides where a Spotify login goes, so a chat must never change it.
+  spotify: 'excluded',
+  // Spec 061 AC-5.6: a chat never installs, starts, downloads or picks a model.
+  ollama: 'excluded',
   background: 'registry',
   privacy: 'registry',
   attachments: 'excluded',
@@ -80,6 +84,8 @@ const bool = z.boolean()
 const text = z.string().max(20_000)
 const short = z.string().max(500)
 const provider = z.enum(['anthropic', 'xai', 'deepseek', 'vercel', 'meta'])
+/** An agent may run on the local server; the reviewer and vision may not (spec 061 AC-4.9). */
+const agentProvider = z.enum(['anthropic', 'xai', 'deepseek', 'vercel', 'meta', 'ollama'])
 const range = (b: { min: number; max: number }): z.ZodNumber => z.number().min(b.min).max(b.max)
 const whole = (b: { min: number; max: number }): z.ZodNumber => z.number().int().min(b.min).max(b.max)
 const oneOf = (...values: number[]): z.ZodType => z.number().refine((v) => values.includes(v))
@@ -202,7 +208,7 @@ export const settingDef = (id: string): SettingDef | undefined => BY_ID.get(id)
 
 /** The fields of an agent a chat change may set (Q9 and Q5): the model it uses, its tools and its instructions. */
 export const AGENT_FIELDS = {
-  provider,
+  provider: agentProvider,
   model: short,
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']),
   tools: z.array(short).max(200),

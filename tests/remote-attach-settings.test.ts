@@ -9,7 +9,7 @@ import { translate } from '../src/shared/i18n/messages'
 import { acknowledgeNotice, threadReaders } from '../src/shared/attach/readers'
 import { planRemoteChange, runConfirmations, stripRemotePatch } from '../src/shared/remote/confirmations'
 import { defaultRemote, sanitizeRemote } from '../src/shared/remote/settings'
-import type { ProviderId, RemoteSettings } from '../src/shared/types'
+import type { CloudProviderId, RemoteSettings } from '../src/shared/types'
 import { readSources } from './support/arch'
 
 const chatOn = { chat: true, approve: false, home: false, cameras: false, vault: false, history: false }
@@ -48,7 +48,7 @@ describe('the Send files sub-switch setting (spec 031)', () => {
 })
 
 describe('planRemoteChange and the Send files sub-switch (spec 031)', () => {
-  const plan = (before: RemoteSettings, after: RemoteSettings, attachReaders: ProviderId[] = ['meta']) =>
+  const plan = (before: RemoteSettings, after: RemoteSettings, attachReaders: CloudProviderId[] = ['meta']) =>
     planRemoteChange(before, after, ['Pixel'], { activeVault: 'C:/Notes', attachReaders })
   const scopes = (over: Partial<RemoteSettings['scopes']> = {}) => ({ ...chatOn, history: true, ...over })
   const on = (over: Partial<RemoteSettings> = {}): RemoteSettings => ({ ...defaultRemote(), enabled: true, scopes: scopes(), ...over })
@@ -110,7 +110,7 @@ describe('planRemoteChange and the Send files sub-switch (spec 031)', () => {
   })
 
   it('AC-1.4 (031) the confirmation carries a copy of the providers', () => {
-    const readers: ProviderId[] = ['xai']
+    const readers: CloudProviderId[] = ['xai']
     const { confirmations } = plan(on(), on({ sendFiles: true }), readers)
     readers.push('meta')
     expect(confirmations).toEqual([{ kind: 'attachments', providers: ['xai'] }])
@@ -192,7 +192,7 @@ describe('the Send files native dialog and PC labels (spec 031 T40)', () => {
   })
 
   it('AC-1.4 (031) the text names the 30 days, the model provider and the provider names, in es and en', () => {
-    const providers: ProviderId[] = ['xai', 'meta']
+    const providers: CloudProviderId[] = ['xai', 'meta']
     const names = `${PROVIDER_NAMES.xai}, ${PROVIDER_NAMES.meta}`
     const es = remoteDialog('es', { kind: 'attachments', providers })
     expect(es.message).toBe(translate('es', 'main.remote.attachments', { providers: names }))
@@ -224,7 +224,7 @@ describe('the acknowledgment recorded when the Send files dialog is allowed (spe
   })
 
   it('AC-1.4 (031) Allow merges the providers into the same list as the desktop notice, once each', () => {
-    const current = { noticeAcknowledged: ['xai' as ProviderId] }
+    const current = { noticeAcknowledged: ['xai' as CloudProviderId] }
     expect(acknowledgeNotice(current, acknowledgedProviders([{ kind: 'attachments', providers: ['xai', 'meta'] }]))).toEqual({ noticeAcknowledged: ['xai', 'meta'] })
     expect(acknowledgeNotice(current, acknowledgedProviders([]))).toEqual(current)
   })

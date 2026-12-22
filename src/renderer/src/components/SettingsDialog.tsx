@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { planSeeModelSave, planSeeProvider } from '../../../shared/attach/readers'
 import { BUILTIN_TOOLS, CLAUDE_MODELS, looksLikeApiKey, PROVIDER_NAMES, READ_ONLY_TOOLS } from '../../../shared/defaults'
 import { hasSeeRule, SEE_PROVIDERS, seeCandidates } from '../../../shared/images/models'
@@ -10,6 +10,7 @@ import { ECONOMY_MODELS } from '../../../shared/dream/model'
 import { followupRow, type FollowupView } from '../../../shared/followup/tool'
 import type { DreamFailure } from '../../../shared/dream/schedule'
 import { acceptDreamPatch, DREAM_CAP, type DreamStatusView } from '../../../shared/dream/settings'
+import { acceptRecommendationPatch } from '../../../shared/recommendation/settings'
 import { acceptInitiativePatch, INITIATIVE_BOUNDS, INITIATIVE_CHANNELS, INITIATIVE_SOURCES, type InitiativeSettings } from '../../../shared/initiative/settings'
 import type { InitiativeStatusView } from '../../../shared/initiative/status'
 import { KEYED_PROVIDERS, NATIVE_PRICE_PER_1000_USD, testVerdict, type KeyedProvider } from '../../../shared/search/rules'
@@ -25,6 +26,7 @@ import type {
   McpServerConfig,
   McpLoginView,
   McpServerStatus,
+  CloudProviderId,
   ProviderId,
   PublicSettings,
   SearchTestResult,
@@ -40,6 +42,9 @@ import { enrollmentPhrases, kokoroVoices, windowsVoices } from '../../../shared/
 import { recordFor } from '../voice/audio'
 import { onEvent, request } from '../lib/coordinator'
 import { ContactsCard } from './ContactsCard'
+import { OllamaCard } from './OllamaCard'
+import type { OllamaModelView } from '../../../shared/ollama/capability'
+import { agentModelWarning } from '../../../shared/ollama/view'
 import { approvalModes, toolLabel } from '../lib/format'
 import { Copy, Loader2, LogIn, LogOut, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { isComplete, MAIL_ACCOUNT_LIMIT } from '../../../shared/mail/accounts'
@@ -56,6 +61,7 @@ import { InstructionsSettings } from './InstructionsSettings'
 import { McpCatalogView } from './McpCatalogView'
 import { ProfileSkills, SkillsSettings } from './SkillsSettings'
 import { CalendarsSettings } from './CalendarsSettings'
+import { MusicSettings } from './MusicSettings'
 import { HomeSettings } from '../home/HomeSettings'
 import { RemoteSettings } from '../remote/RemoteSettings'
 
@@ -73,8 +79,8 @@ interface Props {
   onReopenOnboarding?(): void
 }
 
-export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'browser' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience' | 'performance' | 'instructions' | 'skills' | 'calendars'
-const TABS: Tab[] = ['providers', 'agents', 'teams', 'approvals', 'telegram', 'whatsapp', 'email', 'voice', 'images', 'instagram', 'browser', 'home', 'remote', 'mcp', 'instructions', 'skills', 'calendars', 'general', 'ambience', 'performance']
+export type Tab = 'providers' | 'agents' | 'teams' | 'approvals' | 'images' | 'telegram' | 'whatsapp' | 'email' | 'voice' | 'instagram' | 'browser' | 'mcp' | 'home' | 'remote' | 'general' | 'ambience' | 'instructions' | 'skills' | 'calendars' | 'music' | 'performance'
+const TABS: Tab[] = ['providers', 'agents', 'teams', 'approvals', 'telegram', 'whatsapp', 'email', 'voice', 'images', 'instagram', 'browser', 'home', 'remote', 'mcp', 'instructions', 'skills', 'calendars', 'music', 'general', 'ambience', 'performance']
 const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 export function SettingsDialog(props: Props): React.JSX.Element {
@@ -123,6 +129,7 @@ export function SettingsDialog(props: Props): React.JSX.Element {
             {tab === 'instructions' && <InstructionsSettings settings={props.settings} onChange={props.onChange} />}
             {tab === 'skills' && <SkillsSettings settings={props.settings} />}
             {tab === 'calendars' && <CalendarsSettings settings={props.settings} />}
+            {tab === 'music' && <MusicSettings />}
             {tab === 'general' && <GeneralTab {...props} />}
             {tab === 'performance' && <PerformanceSettings />}
             {tab === 'ambience' && (
@@ -177,11 +184,11 @@ const PROVIDER_INFO: Record<ModelProviderId, { envVar: string; source: ModelSour
 const CHAT_PROVIDERS = ['meta', 'anthropic', 'xai', 'deepseek', 'vercel'] as const
 
 /** The provider choices of the agent and reviewer selects. */
-function ProviderOptions(): React.JSX.Element {
+function ProviderOptions({ local = false }: { local?: boolean }): React.JSX.Element {
   const t = useT()
   return (
     <>
-      {CHAT_PROVIDERS.map((provider) => (
+      {(local ? [...CHAT_PROVIDERS, 'ollama' as const] : CHAT_PROVIDERS).map((provider) => (
         <option key={provider} value={provider}>
           {t(`providers.option.${provider}`)}
         </option>
@@ -192,6 +199,7 @@ function ProviderOptions(): React.JSX.Element {
 
 /** What an empty model field means for providers that have a default (the agent's field, and the reviewer's placeholder). */
 function emptyModelHint(provider: ProviderId, t: T, key: 'agents' | 'approvals'): string {
+  if (provider === 'ollama') return t('agents.modelHint.ollama')
   return provider === 'anthropic' ? '' : t(`${key}.modelHint.${provider}`)
 }
 
@@ -286,6 +294,7 @@ function ProvidersTab(props: Props): React.JSX.Element {
       <ProviderCard provider="vercel" {...props} />
       <ProviderCard provider="meta" {...props} />
       <ProviderCard provider="openai" {...props} />
+      <OllamaCard settings={props.settings} />
       <SearchCard {...props} />
     </>
   )
@@ -432,8 +441,16 @@ function AgentsTab({ settings, onChange }: Props): React.JSX.Element {
   const deepseek = useModels('deepseek')
   const vercel = useModels('vercel')
   const meta = useModels('meta')
-  const models = { xai: grok, deepseek, vercel, meta, anthropic: claude }[draft?.provider ?? 'anthropic']
+  const ollama = useModels('ollama')
+  const models = { xai: grok, deepseek, vercel, meta, anthropic: claude, ollama }[draft?.provider ?? 'anthropic']
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(selected), [draft, selected])
+  const [local, setLocal] = useState<OllamaModelView[]>([])
+  const onLocal = draft?.provider === 'ollama'
+  useEffect(() => {
+    if (!onLocal) return setLocal([])
+    void request<OllamaModelView[]>({ method: 'ollama.models' }).then(setLocal).catch(() => setLocal([]))
+  }, [onLocal])
+  const localWarning = onLocal && draft ? agentModelWarning(draft.model, local, settings.ollama.defaultModel) : null
 
   const saveAgents = (agents: AgentProfile[]): Promise<void> => onChange({ agents })
   const set = <K extends keyof AgentProfile>(key: K, value: AgentProfile[K]): void => setDraft((d) => (d ? { ...d, [key]: value } : d))
@@ -492,7 +509,7 @@ function AgentsTab({ settings, onChange }: Props): React.JSX.Element {
                 setDraft({ ...draft, provider, model: provider === 'anthropic' ? CLAUDE_MODELS[0] : '' })
               }}
             >
-              <ProviderOptions />
+              <ProviderOptions local />
             </select>
           </label>
           <label className="field grow">
@@ -509,6 +526,7 @@ function AgentsTab({ settings, onChange }: Props): React.JSX.Element {
               ))}
             </datalist>
             {models.error && <span className="text-danger small">{models.error}</span>}
+            {localWarning && <span className="text-warn small" role="alert">{t(localWarning)}</span>}
           </label>
           <label className="field">
             <span>{t('agents.effort')}</span>
@@ -642,7 +660,7 @@ function ApprovalsTab({ settings, onChange }: Props): React.JSX.Element {
         <div className="row">
           <label className="field">
             <span>{t('approvals.reviewerProvider')}</span>
-            <select value={review.provider} onChange={(e) => setReview({ ...review, provider: e.target.value as ProviderId, model: e.target.value === 'anthropic' ? CLAUDE_MODELS[0] : '' })}>
+            <select value={review.provider} onChange={(e) => setReview({ ...review, provider: e.target.value as CloudProviderId, model: e.target.value === 'anthropic' ? CLAUDE_MODELS[0] : '' })}>
               <ProviderOptions />
             </select>
           </label>
@@ -1114,6 +1132,17 @@ function GeneralTab({ settings, onChange, onReopenOnboarding }: Props): React.JS
       </div>
       <DreamCard settings={settings} onChange={onChange} />
       <InitiativeCard settings={settings} onChange={onChange} />
+      <div className="card">
+        <h3>{t('recommendation.settings.title')}</h3>
+        <label className="check touch-target">
+          <input
+            type="checkbox"
+            checked={settings.recommendations.enabled}
+            onChange={(e) => void onChange({ recommendations: acceptRecommendationPatch(settings.recommendations, { enabled: e.target.checked }) })}
+          />
+          {t('recommendation.settings.switch')}
+        </label>
+      </div>
       <FollowupList />
       <PrivacyCard settings={settings} onChange={onChange} />
     </>
@@ -1485,7 +1514,7 @@ function CreateGroup({ settings, onChange }: Props): React.JSX.Element {
 }
 
 /** The model field of the see group; keyed by provider so the suggestions and the typed text restart when the provider changes. */
-function SeeModel({ provider, settings, onChange, onAsk }: Pick<Props, 'settings' | 'onChange'> & { provider: ProviderId; onAsk(provider: ProviderId, model: string): void }): React.JSX.Element {
+function SeeModel({ provider, settings, onChange, onAsk }: Pick<Props, 'settings' | 'onChange'> & { provider: CloudProviderId; onAsk(provider: CloudProviderId, model: string): void }): React.JSX.Element {
   const t = useT()
   const saved = settings.images.vision.model
   const [model, setModel] = useState(saved)
@@ -1521,12 +1550,12 @@ function SeeModel({ provider, settings, onChange, onAsk }: Pick<Props, 'settings
 
 function SeeGroup({ settings, onChange }: Props): React.JSX.Element {
   const t = useT()
-  const [asking, setAsking] = useState<{ provider: ProviderId; model: string } | null>(null)
+  const [asking, setAsking] = useState<{ provider: CloudProviderId; model: string } | null>(null)
   const { vision } = settings.images
-  const hasKey = (provider: ProviderId): boolean => settings.providers[provider].hasKey || settings.providers[provider].fromEnv
+  const hasKey = (provider: CloudProviderId): boolean => settings.providers[provider].hasKey || settings.providers[provider].fromEnv
   const target = resolveVision(settings, hasKey)
   const { held } = target
-  const choose = (provider: ProviderId | ''): void => {
+  const choose = (provider: CloudProviderId | ''): void => {
     const plan = planSeeProvider(settings, provider)
     if (provider && plan.dialog) setAsking({ provider, model: '' })
     else void onChange(plan.patch)
@@ -1538,7 +1567,7 @@ function SeeGroup({ settings, onChange }: Props): React.JSX.Element {
       <div className="row">
         <label className="field">
           <span>{t('images.see.provider')}</span>
-          <select value={vision.provider} onChange={(e) => choose(e.target.value as ProviderId | '')}>
+          <select value={vision.provider} onChange={(e) => choose(e.target.value as CloudProviderId | '')}>
             <option value="">{t('images.see.auto')}</option>
             {SEE_PROVIDERS.map((p) => (
               <option key={p} value={p}>
@@ -1898,6 +1927,11 @@ function VoiceTab({ settings, onChange, onSettingsReplaced }: Props): React.JSX.
   const [elevenKey, setElevenKey] = useState('')
   const [elevenVoices, setElevenVoices] = useState<{ id: string; name: string; preview: string; labels: string }[]>([])
   const [busy, setBusy] = useState('')
+  const messageRef = useRef<HTMLParagraphElement>(null)
+  // The result sits at the bottom of the tab: bring it into view so a failure is not missed.
+  useEffect(() => {
+    if (message) messageRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [message])
 
   useEffect(() => {
     void navigator.mediaDevices.enumerateDevices().then((devices) => setMics(devices.filter((d) => d.kind === 'audioinput')))
@@ -1915,7 +1949,7 @@ function VoiceTab({ settings, onChange, onSettingsReplaced }: Props): React.JSX.
       const result = await work()
       if (result) setMessage(result)
     } catch (error) {
-      setMessage(t('voice.error', { message: (error as Error).message }))
+      setMessage(t('voice.error', { message: (error as Error).message || (error as Error).name }))
     } finally {
       setBusy('')
     }
@@ -2193,7 +2227,11 @@ function VoiceTab({ settings, onChange, onSettingsReplaced }: Props): React.JSX.
         </button>
       </div>
 
-      {message && <p className="small">{message}</p>}
+      {message && (
+        <p className="small" ref={messageRef}>
+          {message}
+        </p>
+      )}
     </>
   )
 }
