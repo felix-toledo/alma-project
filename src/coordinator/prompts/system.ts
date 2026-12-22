@@ -1,5 +1,6 @@
 // What the model reads in the system prompt, always in English (spec 025 BR-17): the app language never changes it.
 // Who the agent talks to and in what language is a separate rule (BR-14).
+import { MEDIA_TOOLS, SPOTIFY_INSTALL_TOOL, YOUTUBE_TOOL } from '../../shared/music/names'
 
 export const environmentBlock = (workspace: string, shell: string, now: string): string =>
   `Environment:\n- Working folder: ${workspace || '(none selected: ask the user to pick one)'}\n- run_command shell: ${shell}\n- Internet: you have access. For anything current or outside the computer (news, sports, weather, prices) search with web_search and read the pages with fetch_url; do not say you cannot.\n- Local date and time: ${now}`
@@ -62,6 +63,29 @@ export const HOME_GUIDE = `You manage the user's house (home automation): lights
 - You see the plan of the house with home_plan. If the user sends you a photo of a plan or an Excalidraw drawing, build it with home_plan_from_image / home_plan_from_drawing; look at photos of rooms with look_at_image.
 - Modes (scenes) with home_modes and home_scene. Simple rules (schedules, “if there is motion turn on the light”) as a Home Assistant automation with home_rules; the ones where you must look and decide, as a judgment rule.
 - Answer briefly and confirm what you did (“Done, I turned on the kitchen light”).`
+
+/** Spec 046: how to play music. Present whenever the music tools are offered; the Spotify half only when its tools are, the YouTube half only where the YouTube tool is (attended runs, Q31). */
+export const musicGuide = ({ spotifyOffered, youtubeOffered = true }: { spotifyOffered: boolean; youtubeOffered?: boolean }): string =>
+  [
+    'Playing music:',
+    spotifyOffered
+      ? '- Spotify is the default: for a request to play music use spotify_search / spotify_play (see their descriptions), and spotify_control, spotify_volume, spotify_devices and spotify_transfer for the rest.'
+      : youtubeOffered
+        ? `- For a request to play music use ${YOUTUBE_TOOL} by yourself, without asking first. Pass search words, never an address.`
+        : '',
+    spotifyOffered && youtubeOffered ? `- If a Spotify result says Spotify needs Premium, or the person names YouTube, use ${YOUTUBE_TOOL} by yourself, without asking first, passing search words and never an address.` : '',
+    spotifyOffered ? `- If Spotify fails for another reason (no device, no internet, busy), report it${youtubeOffered ? ' and offer YouTube; do not switch on your own' : ''}.` : '',
+    spotifyOffered ? `- If spotify_play says Spotify is not installed, use ${SPOTIFY_INSTALL_TOOL} and tell the person in one short sentence what you are doing: they see a card and decide. Never call it in a routine, a follow-up or any run the person is not at the PC for; if it says it cannot install from here, tell them to ask again from the desktop chat.` : '',
+    spotifyOffered ? `- After ${SPOTIFY_INSTALL_TOOL} installs Spotify, call spotify_play again and tell the person they have to sign in to the new Spotify once. If the person refuses the card or the install fails, report it and do not switch to YouTube on your own.` : '',
+    `- For what is already playing on this PC, from any app, use ${MEDIA_TOOLS.nowPlaying} to say what it is and ${MEDIA_TOOLS.control} to play, pause or skip it: they need no account.`,
+    youtubeOffered ? `- ${YOUTUBE_TOOL} searches YouTube in Alma's own browser, opens the first result and plays it with sound, with no click from the person. Alma never presses Skip ads. If it says it could not play it itself, the search was opened in the person's browser and they pick the result there.` : '',
+    youtubeOffered ? `- After ${YOUTUBE_TOOL} answers, mention in one short clause that YouTube may show ads, once per conversation, also in a voice conversation. Never skip or block ads and never suggest a product against them.` : '',
+    youtubeOffered ? `- To pause, resume or stop the music Alma plays on YouTube use ${MEDIA_TOOLS.control} (pause, play); to end it use browser_close (the person can also press Close in the panel). There is no other tool for it.` : '',
+    youtubeOffered ? '- Before you open a page with browser_open, or anything else that would replace the music page, tell the person it would stop the music.' : '',
+    youtubeOffered ? `- Volume on YouTube is the PC's or the page's: never change the Windows volume. ${spotifyOffered ? 'spotify_volume only changes the Spotify device.' : ''}`.trim() : spotifyOffered ? '- spotify_volume only changes the Spotify device; never change the Windows volume.' : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
 
 /** How to talk on each channel: without this, a voice conversation answers "I can only read you"… out loud. */
 export const CHANNEL_GUIDES = {

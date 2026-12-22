@@ -100,6 +100,7 @@ coordinator right after it is saved.
 ### Dialog: Proveedores (US-3)
 - **AC-4.1** (US-3) The tab shows one card each for Anthropic, xAI, DeepSeek, Vercel AI Gateway, Meta (Muse) and OpenAI, with a badge «Key guardada» / «Usa <VAR>» / «Sin configurar»; a password input, «Guardar» (disabled when empty) and, when a key exists, «Borrar». [manual] Open Configuración → Proveedores, save and delete a key, and watch the badge.
   *Amended 2026-11-28 by spec 044: the Providers tab also holds the «Búsqueda web» card with three new secret slots (`tavily`, `exa`, `brave`), a key test, and the opt-in native search switch with its monthly cap. The model provider cards do not list them.**
+  *Amended 2026-12-20 by [061](../061-local-ollama-provider/spec.md): the Providers tab also holds a «Modelos locales (Ollama)» card (experimental label, install, start and stop, models and downloads, uninstall); it has no key field, and `settings.ollama` (installed, default model) is written only by the coordinator, never from the window or by the settings tool (061 AC-5.6, AC-1.1 to AC-3.8).*
 - **AC-4.2** (US-3) The key input is cleared after saving and the stored value is never shown (placeholder «•••••••• (escribí una nueva para reemplazarla)»). [manual] Save a key and confirm the field is empty and no value is displayed.
 - **AC-4.3** (US-3) The xAI card has an editable «URL base» with «Guardar URL» (enabled only when changed). [manual] Edit the URL and watch the button enable.
 - **AC-4.4** (US-3) «Probar conexión» lists the provider's models and shows «Conectado · N modelos disponibles» or the error text. [manual] Click it with a valid and an invalid key.
@@ -192,3 +193,7 @@ New tabs: Instructions (two fields and a read-only view of the prompt) and Skill
 ## Amendments (spec 057, recommended tasks)
 
 - Settings gain a recommendations section (master switch, origins, sources, the two Do caps); it is edited only by the person, never by a chat (`excluded` in the settings registry).
+
+## Amendments (spec 046, music)
+
+- Settings gain a «Música» tab and a `spotify` section (the client id only; `excluded` in the settings registry, so a chat never edits it, and written only by the coordinator). The Spotify tokens are not a settings secret slot: they live in the credential store of spec 051. No other behavior of this spec changes.

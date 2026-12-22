@@ -13,6 +13,8 @@ Alma starts speaking first. Besides answering, it now offers and tells things on
 
 *Amended 2026-12-16 by [049](../049-multiple-mail-accounts/spec.md): the mail source reads every complete account under the one existing switch (off by default), with the check markers kept per account; a follow-up record also names the account that sent its mail, and a follow-up whose account was removed or became incomplete ends as `cannot` with no fallback to another account.*
 
+*Reference 2026-12-21 by [046](../046-media-control-and-spotify/spec.md) (owner answer Q31): the YouTube tool of 046 is never offered to an unattended run, so an initiative or a follow-up (whether Alma created it by herself or the person asked for it) plays no YouTube music; nothing else of this spec changes.*
+
 ## 2. Problem and goal
 Alma only speaks when spoken to; the one exception, the morning greeting of 033, has never reached the owner. Facts (verified in code and specs on 2026-11-28):
 - `ECONOMY_MODELS` in `src/shared/dream/model.ts` is an empty table (033 task T5, blocked on confirmed prices), so `pickDreamModel` returns null, no dream has ever run, and therefore no greeting was ever written (033 BR-27: no dream result, no greeting). This is the likely cause of "the dream didn't tell me anything"; it is a 033 blocker, not something this spec fixes, but this spec must not depend on it silently.

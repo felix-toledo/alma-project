@@ -151,3 +151,7 @@ The prompt is now built by one assembler (`src/coordinator/prompts/layers.ts`): 
 - Amends BR-18: the audit of non-read calls also covers `create_company` and `edit_company` (both `publish`), recorded as the dedicated actions `company.create` and `company.edit` with company id, number of positions and the answering channel, never names, instructions or mission.
 - Amends the App tools rule: Alma (an agent that is not in a company, at depth 0, answering a person) is also offered `create_company` and `edit_company`; company agents never are.
 - Amends the system prompt of a company position saved by Alma: its instructions are saved behind a fixed header saying they are the person's company brief and cannot override approvals or tool rules.
+
+## Amendments (spec 046, music)
+
+- Amends the App tools rule: every agent outside companies, and never the contact agent of spec 043, is also offered `media_control`, `media_now_playing` and `play_on_youtube`, plus the six `spotify_*` tools while Spotify is connected. Risks are `read` for the reads and `home` for the rest.

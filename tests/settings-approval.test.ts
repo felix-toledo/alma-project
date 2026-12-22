@@ -106,3 +106,22 @@ describe('update_settings approvals', () => {
     expect((await run(removed.request, removed.broker)).asked).toBe(true)
   })
 })
+
+describe('the note of a call that always asks (spec 046 AC-6.2)', () => {
+  const noteOf = async (over: Partial<AuthorizationRequest>): Promise<string | undefined> => {
+    const { broker, request } = setup({}, { alwaysAsk: true, ...over })
+    const pending = authorize(request)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const card = broker.pending()[0]
+    broker.respond(card.approvalId, 'allow', 'desktop')
+    await pending
+    return card.reason
+  }
+
+  it('AC-6.2 (046) an alwaysAsk tool can supply its own note and the settings note stays the default', async () => {
+    expect(await noteOf({})).toBe('This change gives agents more power, so it always asks')
+    const own = await noteOf({ askNote: 'tool.spotify.installNote' })
+    expect(own).toMatch(/installs software/)
+    expect(own).not.toMatch(/agents more power/)
+  })
+})

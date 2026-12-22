@@ -60,6 +60,10 @@ _Avoid_: workspace, project
 The domotics feature: a Home Assistant engine Alma manages, plus Alma's own 2D floor plan of the home.
 _Avoid_: smart home, hub
 
+**Local model server** (spec 061):
+The Ollama program that Alma itself downloads at the person's click (the standalone Windows ZIP of one pinned version, hash-checked and signature-checked), unzips into its own folder and runs on request, listening on a fixed port of the loopback address only. It is the only server the provider "Ollama" talks to: Alma never adopts an Ollama the person installed, and never starts, updates or removes anything of it without a click. What it keeps off the cloud is the model call of an agent whose provider is Ollama, and nothing else (web search, voice, mail, channels and the other providers are unchanged).
+_Avoid_: local LLM, own Ollama, Ollama install, "everything stays on your PC"
+
 ## Language: chat and conversations
 
 **Thread**:
@@ -99,7 +103,7 @@ The Anthropic server-side beta (`server-side-fallback-2026-07-01`) that Alma swi
 _Avoid_: retry, safety fallback
 
 **App tools**:
-The tools every agent gets whatever its profile lists (routines, `web_search`, `fetch_url`, `send_telegram`, `look_at_image`, and vault, mail, WhatsApp and house tools when those exist). A profile's `tools` list only limits the built-in file and command tools.
+The tools every agent gets whatever its profile lists (routines, `web_search`, `fetch_url`, `send_telegram`, `look_at_image`, and vault, mail, WhatsApp and house tools when those exist; and, from spec 046, the music tools: `media_control`, `media_now_playing`, `play_on_youtube`, and the six `spotify_*` tools while Spotify is connected, offered to every agent outside companies and never to the contact agent of spec 043; spec 046 amended 2026-12-21: `play_on_youtube` plays in Alma's own browser, `spotify_play` opens the Spotify app when none is active, and an install tool for Spotify exists, class `exec`, always asks; the Spotify, media and install tools keep that audience, but `play_on_youtube` follows the narrower audience of Alma's browser (the owner's own top-level turns) and is never offered to an unattended run: a routine, a follow-up, a house rule or a Do run; owner decision Q31 of 046, 2026-12-21). A profile's `tools` list only limits the built-in file and command tools.
 _Avoid_: built-in tools (those are the profile-listed file and command tools), core tools
 
 **Subagent run**:
@@ -215,7 +219,7 @@ The state of a remote MCP connector that answers 401 asking for a login, or whos
 _Avoid_: unauthorized, logged out
 
 **Credential store**:
-The sealed file `oauth-credentials.json` in the user data folder, owned by `main`, that holds the logins of remote connectors (and, later, of calendar accounts), one slot per name and origin. Never inside `settings.json`, never shown to the window, the model, the logs or the audit trail. Not a secret slot of settings.
+The sealed file `oauth-credentials.json` in the user data folder, owned by `main`, that holds the logins of remote connectors (and, later, of calendar accounts) and the Spotify login (spec 046: one slot, the access and refresh tokens; there is no client secret, the login is PKCE and the client id is in settings), one slot per name and origin. Never inside `settings.json`, never shown to the window, the model, the logs or the audit trail. Not a secret slot of settings.
 _Avoid_: token store, keychain
 
 **Own OAuth app** (advanced):
@@ -275,7 +279,7 @@ A local, loopback or LAN address that `fetch_url` refuses to reach.
 _Avoid_: internal URL, localhost (the rule is wider than localhost)
 
 **Secret slot**:
-One of the named places where an encrypted secret lives in settings (`anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, and the web search keys `tavily`, `exa`, `brave`), plus one mailbox password per company and, from spec 049, one per personal mail account (keyed by the account's id; the single `email` slot goes away).
+One of the named places where an encrypted secret lives in settings (`anthropic`, `xai`, `deepseek`, `vercel`, `meta`, `openai`, `telegram`, `elevenlabs`, and the web search keys `tavily`, `exa`, `brave`), plus one mailbox password per company and, from spec 049, one per personal mail account (keyed by the account's id; the single `email` slot goes away). The Spotify login is not a secret slot of settings: its tokens are a slot of the credential store, and only the client id (not a secret) is in `settings.spotify`.
 _Avoid_: key store, credential
 
 **Mail account** (spec 049):
@@ -551,7 +555,7 @@ _Avoid_: task run, execution (a routine's execution is a **Routine run**)
 Specs [036](../.specify/specs/036-alma-browser-read-only/spec.md) and [037](../.specify/specs/037-alma-browser-session-and-actions/spec.md), built (037 apart from its manual walks and the cookie-encryption switch). Terms below come from the owner's answers of 2026-11-08 and 2026-12-03; the engine is decided ([ADR 0026](adr/0026-alma-browser-in-process-in-main.md), accepted). Spec 036 has no open question left; 037 waits on the draft spec [054](../.specify/specs/054-channel-input-prompts-and-secret-replies/spec.md) (how a secret or an input is asked for on Telegram and the other channels).
 
 **Alma's browser**:
-A browser built into the app, driven by agents with the `browser_*` tools and watched by the person in the browser panel docked on the right of the main window (spec 055, ADR 0027; it was a separate window until 2026-12-03), with a Stop button. The person can also move it to another page themself. It introduces itself with the name «BROWSER» (owner's wording). Not the Chrome DevTools preset (an MCP connector that drives the person's own Chrome), which stays as an optional extra and is not covered by these rules. Read-only in spec 036; acts in spec 037.
+A browser built into the app, driven by agents with the `browser_*` tools and watched by the person in the browser panel docked on the right of the main window (spec 055, ADR 0027; it was a separate window until 2026-12-03), with a Stop button. The person can also move it to another page themself. It introduces itself with the name «BROWSER» (owner's wording). Not the Chrome DevTools preset (an MCP connector that drives the person's own Chrome), which stays as an optional extra and is not covered by these rules. Read-only in spec 036; acts in spec 037. Since 2026-12-21 (owner, spec 046) it is also where Alma plays YouTube music by herself: she searches, opens the first result and presses play (it is unmuted only for that page and only on `www.youtube.com`, the 5-minute idle close does not run while it plays sound, it keeps playing while the panel is collapsed or the window minimized, and it stops with a pause by voice or chat, the panel's Close or `browser_close`; a later page replaces it; decided in 046, 2026-12-21).
 _Avoid_: embedded browser, agent browser, built-in Chrome
 
 **Blocked site**:
@@ -649,6 +653,18 @@ _Avoid_: public link, ICS URL (in user-facing text)
 **Calendar account**:
 A Google account connected to Alma through a sign-in, from which the person picks calendars; allows creating and editing events when the person connects it "Read and edit" (spec 053). Each write is shown on a card and always asks. Needs the person's own Google client, set up with a step-by-step guide.
 _Avoid_: Google login (that is the sign-in step, not the account)
+
+**Media session** (spec 046):
+What Windows publishes for an app that is currently playing (title, artist, album, status and which controls work), read and driven through the WinRT `GlobalSystemMediaTransportControlsSessionManager` by one fixed PowerShell script (`media_now_playing`, `media_control`). It needs no account and no key. A browser tab playing a video is a session only if the browser publishes it.
+_Avoid_: player, now playing
+
+**Spotify launch** (spec 046, owner decision 2026-12-21):
+Alma opening the Spotify app on the PC by herself when no Spotify device is active, so she can play there: through one fixed action of `main` that takes no text from the model, without asking, in every context where `spotify_play` runs ("always"), then waiting for the PC to appear as a device. It never transfers playback to another device. Only `spotify_play` launches it (the other Spotify tools keep answering "no active device"); the step is part of `spotify_play` and shares its class `home`; Alma waits up to 15 seconds (about one look a second) for the PC to appear; the PC is the Computer-type device named as the Windows computer, else the single new Computer device after the open; if the PC's own Spotify is already listed but idle, she plays on it without opening anything (Q39 to Q41 of 046, accepted by the owner 2026-12-21).
+_Avoid_: start Spotify, wake Spotify
+
+**Spotify install** (spec 046, owner decision 2026-12-21):
+Alma installing the Spotify app with `winget` (package `Spotify.Spotify`) when it is not on the PC, only after the person allows a card that says exactly what is installed. Class `exec`, always asks (no «Always allow», no mode or rule allows it), never in an unattended context (only a top-level run the person started in the desktop chat installs; every other origin, Telegram, voice and the phone app included, answers that an install needs the person at the PC; Q44 of 046), only offered while Spotify is connected, the card says that allowing it accepts Spotify's license terms and the winget source terms, 5 minutes at most, only that package, no input from the model. The first action of Alma that installs software.
+_Avoid_: setup, download Spotify
 
 ## Language: instructions, skills and catalog
 

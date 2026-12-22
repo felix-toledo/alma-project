@@ -17,11 +17,13 @@ import { fieldRefusal, isAllowedKey } from '../../shared/browser/typing'
 import { normalizeTypedAddress, type TypedAddress } from '../../shared/browser/dock'
 import { checkUrl, hostMatches, type LoadFailure } from '../../shared/browser/url'
 import { actionsAllowed } from '../../shared/browser/watch'
+import { isYoutubeAudioUrl, youtubePageKey } from '../../shared/youtube-play'
 import { doClosedHosts, doUsesPersistent } from '../../shared/recommendation/browser'
 import { maskSecrets } from '../../shared/attach/secrets'
 import type { Settings } from '../../shared/types'
 import type { PanelCommands } from './panel-ipc'
 import { PERSISTENT_PARTITION } from './session'
+import type { BrowserFlowPort } from './youtube-play'
 
 export type Refusal = Extract<RequestVerdict, { allow: false }>['reason']
 
@@ -85,6 +87,10 @@ export interface EnginePage {
   title(): string
   setStatus(key: string, params?: Record<string, string>): void
   /** The card of AC-4.9 in the window's bar. */
+  /** Sound on or off for the page; the manager keeps it off except for the YouTube tool's own page (spec 046 AC-7.3). */
+  setAudio?(on: boolean): void
+  /** The page is making sound now (spec 046 AC-7.13). */
+  audible?(): boolean
   askEntry(host: string, category: string, typed?: boolean): Promise<'allow' | 'deny'>
   onClosedByPerson(cb: () => void): void
   onStop(cb: () => void): void
@@ -189,6 +195,11 @@ interface Session {
   entered: Set<string>
   notes: BrowserNote[]
   hasPage: boolean
+  /** The YouTube tool started this page's sound (046 Q29): it holds only while the page stays on youtube.com. */
+  music?: boolean
+  /** The page the sound was turned on for: another video or page ends it (046 AC-7.3, AC-7.14). */
+  musicVideo?: string
+  cancelSound?: () => void
   outline?: Outline
   fingerprint?: string
   pageGen: number
@@ -424,6 +435,7 @@ export class BrowserManager {
     if ('code' in loaded) return fail(loaded.code)
     const result = loaded.value
     if ('failed' in result) return this.failure(s, result.failed)
+    this.syncAudio(s)
     // A second look at where the load ended: nothing the filter missed is read.
     const finalVerdict = classifySite(hostOf(result.finalUrl), config)
     if (finalVerdict.blocked && !(finalVerdict.why.kind === 'category' && [...s.entered].some((e) => hostMatches(e, hostOf(result.finalUrl))))) return this.blockedReply(finalVerdict.why, finalVerdict)
@@ -489,15 +501,80 @@ export class BrowserManager {
     }
   }
 
-  /** The tree after the page stopped changing; the numbering restarts when the page is not the one the last outline came from (AC-1.12). */
-  private async snapshot(s: Session, signal: AbortSignal, maxChars: number): Promise<Outline> {
-    const url = (): string => s.page.currentUrl()
-    await waitUntilSettled({
+  /** The browser as the fixed YouTube flow of spec 046 drives it (Q35): the manager's own open (filter, site rules, limits, one session), a read and one click, no model-facing tool. */
+  flowPort(run: BrowserRun, signal: AbortSignal): BrowserFlowPort {
+    const mine = (): Session | undefined => (this.session?.run.threadId === run.threadId ? this.session : undefined)
+    // Stop ends the step that runs now, as the panel's Stop does.
+    const onAbort = (): void => mine()?.inflight?.controller.abort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    return {
+      release: () => signal.removeEventListener('abort', onAbort),
+      open: async (url) => {
+        if (!this.deps.settings().browser.enabled) return { ok: false, reason: 'browser-off' }
+        const request = { action: 'browser.open', run, url, maxChars: BROWSER_LIMITS.outlineMin } as const
+        const reply = await this.open(request)
+        this.writeAudit(request, reply)
+        const s = mine()
+        if (s) this.touch(s)
+        if (reply.ok) return { ok: true }
+        return { ok: false, reason: ['private', 'category', 'own-list', 'entry-denied'].includes(reply.code) ? 'blocked-site' : reply.code === 'timeout' ? 'timeout' : 'other' }
+      },
+      read: async () => {
+        const s = mine()
+        if (!s?.hasPage) return undefined
+        const done = await this.guarded(s, undefined, async (flight) => {
+          await this.settle(s, flight)
+          return s.page.tree()
+        })
+        return 'code' in done ? undefined : { tree: done.value, url: s.page.currentUrl() }
+      },
+      press: async (nodeId) => {
+        const s = mine()
+        const acting = s?.page.acting
+        if (!s || !acting) return false
+        return !('code' in (await this.guarded(s, undefined, () => acting.click(nodeId))))
+      },
+      unmute: async () => {
+        const s = mine()
+        if (!s) return
+        s.music = isYoutubeAudioUrl(s.page.currentUrl())
+        s.musicVideo = youtubePageKey(s.page.currentUrl())
+        this.syncAudio(s)
+        if (s.music && !s.cancelSound) this.watchSound(s)
+      }
+    }
+  }
+
+  /** Sound is on only for a page the YouTube tool started and only on youtube.com; any move away ends it for good (046 AC-7.3, AC-7.14). */
+  private syncAudio(s: Session): void {
+    const here = s.page.currentUrl()
+    if (s.music && (!isYoutubeAudioUrl(here) || youtubePageKey(here) !== s.musicVideo)) s.music = false
+    s.page.setAudio?.(s.music === true)
+  }
+
+  /** A page the YouTube tool started that makes sound is not idle (046 AC-7.13, no cap): every poll that hears it restarts the idle timer, so the close comes 5 minutes after the last sound. */
+  private watchSound(s: Session): void {
+    s.cancelSound = this.deps.after(BROWSER_LIMITS.audiblePollMs, () => {
+      s.cancelSound = undefined
+      if (this.session !== s || !s.music) return
+      if (s.page.audible?.()) this.touch(s)
+      this.watchSound(s)
+    })
+  }
+
+  private settle(s: Session, signal: AbortSignal): Promise<unknown> {
+    return waitUntilSettled({
       sample: async () => JSON.stringify(await s.page.tree()),
       now: this.deps.now,
       sleep: (ms) => new Promise<void>((resolve) => this.deps.after(ms, resolve)),
       signal
     }, { maxMs: BROWSER_LIMITS.settleMs })
+  }
+
+  /** The tree after the page stopped changing; the numbering restarts when the page is not the one the last outline came from (AC-1.12). */
+  private async snapshot(s: Session, signal: AbortSignal, maxChars: number): Promise<Outline> {
+    const url = (): string => s.page.currentUrl()
+    await this.settle(s, signal)
     const tree = await s.page.tree()
     const fingerprint = `${url()}\n${JSON.stringify(tree)}`
     if (fingerprint !== s.fingerprint) {
@@ -1061,6 +1138,8 @@ export class BrowserManager {
       approvals: 0
     }
     live.s = s
+    // Audio is off in Alma's browser; only the YouTube tool turns it on, for its own page (036 §3, 046 AC-7.3).
+    page.setAudio?.(false)
     const closeSinks = (): void => {
       for (const sink of s.sinks) sink.close()
       s.sinks.clear()
@@ -1091,7 +1170,10 @@ export class BrowserManager {
     page.onTakeControl?.(take)
     page.onGiveBack?.(give)
     page.onPanelEvent?.((event) => {
-      if (event.kind === 'navigated') this.touch(s)
+      if (event.kind === 'navigated') {
+        this.syncAudio(s)
+        this.touch(s)
+      }
       else void this.personAction(s, event)
     })
     this.session = s
@@ -1110,6 +1192,7 @@ export class BrowserManager {
 
   private destroy(s: Session): void {
     s.cancelIdle?.()
+    s.cancelSound?.()
     s.cancelHandoffTimer?.()
     for (const sink of s.sinks) sink.close()
     s.sinks.clear()

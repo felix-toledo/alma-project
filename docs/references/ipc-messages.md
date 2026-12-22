@@ -382,6 +382,13 @@ The coordinator wraps these in `host.request(...)` (`Host` in `src/coordinator/t
 | `credential.get` / `credential.set` / `credential.delete` | `slot` (and `value`) | OAuth login, token refresh | Reads, seals and writes, or deletes one slot of `oauth-credentials.json`; `get` replies the opened JSON text in `message` | none |
 | `credential.deleteWhere` | `prefix` | `McpManager.sync` | Deletes every slot that starts with the prefix (`mcp:<name>@`) | none |
 | `input.supply` (spec 054) | `requestId, value` | `InputBroker` (a secret typed on Telegram, or the option of a choice) | Gives the value once to the sink the consumer registered (`deliver`); `ok` says whether the sink accepted it | none; the value is never logged, and an error from the sink is not returned |
+| `youtube.open` (spec 046) | `url` | `play_on_youtube` fallback (`tools/youtube.ts`) | Opens the address in the default browser (`openYoutube`); audits `youtube.open` | Only exactly `https://www.youtube.com/results?search_query=<encoded words>` (`isYoutubeSearchUrl`) |
+| `youtube.play` (spec 046) | `query, run: BrowserRun` | `play_on_youtube` (`tools/youtube.ts`) | Runs the fixed flow in Alma's browser (`playOnYoutube`, `src/main/browser/youtube-play.ts`); reply `message` is the JSON `{ ok, playing, title? } \| { ok: false, reason }`; audits `youtube.play` | Zod again on the words and the run; only the search and watch address forms are loaded; never presses «Skip ads» |
+| `youtube.play.cancel` (spec 046) | none | `play_on_youtube` when the run is aborted | Aborts the flow that runs now | none |
+| `spotify.launch` (spec 046) | none | `spotify_play` with no active device (`spotify/port.ts`) | Hands the constant `spotify:` to the system (`launchSpotify`); audits `spotify.launch` | none needed: no payload |
+| `spotify.state` (spec 046) | none | `spotify_play`, `install_spotify` | Read-only check; `message` is the JSON `{ install: 'installed' \| 'not-installed' \| 'unknown', winget }` (`readInstallState`) | none needed: no payload |
+| `spotify.install` (spec 046) | none | `install_spotify` after its card was allowed | Runs `winget` with `SPOTIFY_INSTALL_ARGS` (`installSpotify`, no shell, 5-minute kill, one at a time); `message` is empty on success or a reason code (`offline`, `not-found`, `blocked`, `cancelled`, `timeout`, `other`); audits `spotify.install` | none beyond the coordinator's approval: no payload |
+| `spotify.install.cancel` (spec 046) | none | `install_spotify` when the run is aborted | Aborts the winget process that runs now | none |
 
 Reply: `{ ok: boolean, message: string }`; for `secret.*` the result text is in `message`, so an error text and a secret travel in the same field.
 

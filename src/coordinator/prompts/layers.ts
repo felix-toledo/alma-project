@@ -17,6 +17,8 @@ export interface PromptInputs {
   /** The company seat or the house guide: a run has one or the other. */
   seat?: string
   home?: string
+  /** Spec 046: how to play music, present whenever the music tools are offered. */
+  music?: string
   office?: string
   /** Already the output of `skillsBlock().text`, or ''. */
   skills?: string
@@ -41,6 +43,7 @@ export function assembleSections(i: PromptInputs): PromptSection[] {
     { kind: 'perRun', text: i.channel ?? '' },
     { kind: 'perRun', text: i.seat ?? '' },
     { kind: 'perRun', text: i.home ?? '' },
+    { kind: 'perRun', text: i.music ?? '' },
     { kind: 'core', text: i.office ?? '' },
     { kind: 'skills', text: i.skills ?? '' },
     { kind: 'perRun', text: i.knowledge ?? '' }

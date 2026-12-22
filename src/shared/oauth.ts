@@ -11,7 +11,7 @@ export function loopbackRedirectUrl(port: number): string {
   return `http://127.0.0.1:${port}${OAUTH_CALLBACK_PATH}`
 }
 
-export type AuthorizeResult = { ok: true; code: string } | { ok: false; reason: 'denied' | 'timed-out' | 'cancelled' | 'browser-failed' | 'bad-url' }
+export type AuthorizeResult = { ok: true; code: string } | { ok: false; reason: 'denied' | 'timed-out' | 'cancelled' | 'browser-failed' | 'bad-url' | 'bad-state' }
 export type ListenResult = { ok: true; redirectUrl: string } | { ok: false; reason: 'port-busy' }
 
 export type CallbackVerdict =
@@ -44,6 +44,23 @@ export function validateCallback(input: { method: string; url: string; expectedS
   const code = one('code')
   if (!code) return { kind: 'reject', status: 400 }
   return { kind: 'code', code }
+}
+
+/**
+ * Spec 046 AC-2.3: a request to the callback whose `state` is missing or not the one this login made. Only a login that asks for it
+ * (`strictState`) ends on it; MCP and Google keep waiting (051 AC-3.4). A stray path, another method or a broken URL is not it.
+ */
+export function isWrongState(input: { method: string; url: string; expectedState: string }): boolean {
+  if (input.method !== 'GET' || input.url.length > MAX_CALLBACK_URL) return false
+  let url: URL
+  try {
+    url = new URL(input.url, 'http://127.0.0.1')
+  } catch {
+    return false
+  }
+  if (url.pathname !== OAUTH_CALLBACK_PATH) return false
+  const states = url.searchParams.getAll('state')
+  return states.length !== 1 || states[0] !== input.expectedState
 }
 
 /** BR-13: a URL taken from a server's metadata is `https` and public, unless the server itself is private: then only that same host (any scheme). */

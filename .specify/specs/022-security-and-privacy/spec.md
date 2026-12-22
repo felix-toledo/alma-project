@@ -166,3 +166,7 @@ Agents run with the person's rights on their computer and read untrusted content
 ## Amendments (spec 057, recommended tasks)
 
 - New flows and stored data (mail text, note excerpts, conversation text to the cheapest provider; `recommendations.json` with 90-day history, exported and erased with the history) and the injection-to-action risk are in `docs/security` (PRIVACY, RISKS R-28, CONTROLS).
+
+## Amendments (spec 046, music)
+
+- New third parties (Spotify; YouTube/Google through the person's own browser), the Spotify tokens in the credential store, the login listener on the fixed port with `strictState`, the fixed-origin `youtube.open` rule, the fixed PowerShell script, and the audit actions `spotify.client`, `spotify.connect`, `spotify.disconnect` and `youtube.open` (outcome and reason code only) are in `docs/security` (PRIVACY, RISKS R-29, CONTROLS). Local media-session text reaches the model provider when `media_now_playing` runs.

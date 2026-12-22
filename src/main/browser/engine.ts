@@ -127,6 +127,10 @@ export function electronEngine(deps: EngineDeps): Engine {
         push({ address: url, ...history() })
         panelEvent({ kind: 'navigated' })
       }
+      // A page that is being left makes no sound while the next one loads; the manager turns it on again only for the page it started (046 AC-7.3).
+      contents.on('did-start-navigation', (event) => {
+        if (event.isMainFrame && !event.isSameDocument) contents.setAudioMuted(true)
+      })
       contents.on('did-navigate', (_event, url) => moved(url))
       contents.on('did-navigate-in-page', (_event, url) => moved(url))
       contents.on('did-start-loading', () => push({ loading: true }))
@@ -212,6 +216,8 @@ export function electronEngine(deps: EngineDeps): Engine {
         title: () => (destroyed ? '' : contents.getTitle()),
         setStatus: (key, params) => push({ status: { key, ...(params ? { params } : {}) } }),
         setBusy: (busy) => push({ busy }),
+        setAudio: (on) => contents.setAudioMuted(!on),
+        audible: () => !destroyed && contents.isCurrentlyAudible(),
         setAddressNote: (note) => push({ addressNote: note ?? undefined }),
         onPanelEvent: (cb) => {
           panelEvent = cb
